@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Clock3, Hand, Layers3, LocateFixed, Minus, Palette, PencilLine, Plus, Repeat2, SlidersHorizontal, Star, X } from "lucide-react";
+import { CalendarRange, Clock3, Hand, Layers3, LocateFixed, Minus, Palette, PencilLine, Plus, Repeat2, SlidersHorizontal, Star, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { importantKindLabels } from "../../importantEvents";
 import type { EventCategoryRecord, ImportantEventKind, PresentationRecord, TimelineOrientation, TimelineViewRecord } from "../../types";
@@ -19,6 +19,8 @@ interface Props {
   onCategoryFilterChange: (id: string) => void;
   eventScope: "all" | "regular" | "important";
   onEventScopeChange: (scope: "all" | "regular" | "important") => void;
+  dateScope: "all" | "past" | "future";
+  onDateScopeChange: (scope: "all" | "past" | "future") => void;
   importantKind: "all" | ImportantEventKind;
   onImportantKindChange: (kind: "all" | ImportantEventKind) => void;
   importantVisibility: { rail: boolean; anchored: boolean };
@@ -59,6 +61,7 @@ export function MobileTimelineControls(props: Props) {
         <button type="button" className="grid h-8 w-8 place-items-center text-muted-foreground" onClick={props.onZoomIn} title="放大" aria-label="放大"><Plus className="h-3.5 w-3.5"/></button>
       </div>
       <select aria-label="切换时间线视图" value={props.activeViewId} onChange={(event) => props.onViewChange(event.target.value)} className="h-9 max-w-32 shrink-0 rounded-lg border bg-background px-2 text-[11px] outline-none">{props.timelineViews.map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
+      <button type="button" data-mobile-date-scope={props.dateScope} onClick={() => props.onDateScopeChange(props.dateScope === "all" ? "past" : props.dateScope === "past" ? "future" : "all")} className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium ${props.dateScope === "all" ? "bg-background text-muted-foreground" : "border-primary bg-accent text-accent-foreground"}`} title="切换全部日期、只看过去或只看将来"><CalendarRange className="h-3.5 w-3.5"/>{props.dateScope === "all" ? "全部日期" : props.dateScope === "past" ? "只看过去" : "只看将来"}</button>
       <button type="button" data-mobile-tools-toggle onClick={() => setToolsOpen(true)} className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-[11px] font-medium text-muted-foreground"><SlidersHorizontal className="h-3.5 w-3.5"/>设置</button>
     </div>
 
@@ -76,6 +79,17 @@ export function MobileTimelineControls(props: Props) {
             <div className="flex h-8 items-center rounded-md border bg-card p-0.5" role="group" aria-label="时间线布局方向">
               <button type="button" data-mobile-orientation="vertical" aria-pressed={props.orientation === "vertical"} onClick={() => props.onOrientationChange("vertical")} className={`h-7 rounded px-2 text-[10px] font-medium ${props.orientation === "vertical" ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}>竖向</button>
               <button type="button" data-mobile-orientation="horizontal" aria-pressed={props.orientation === "horizontal"} onClick={() => props.onOrientationChange("horizontal")} className={`h-7 rounded px-2 text-[10px] font-medium ${props.orientation === "horizontal" ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}>横向</button>
+            </div>
+          </div>
+
+          <div className="rounded-xl border bg-background p-2.5">
+            <div className="mb-2 flex items-center justify-between gap-3"><span className="text-xs font-medium">日期范围</span><span className="text-[9px] text-muted-foreground">今天与进行中的跨日事件会同时保留</span></div>
+            <div className="grid grid-cols-3 gap-1 rounded-lg border bg-card p-1">
+              {([
+                ["all", "全部日期"],
+                ["past", "只看过去"],
+                ["future", "只看将来"],
+              ] as const).map(([value, label]) => <button key={value} type="button" data-mobile-date-scope-option={value} aria-pressed={props.dateScope === value} onClick={() => props.onDateScopeChange(value)} className={`h-8 rounded-md text-[10px] font-medium ${props.dateScope === value ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}>{label}</button>)}
             </div>
           </div>
 

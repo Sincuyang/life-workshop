@@ -10,7 +10,7 @@ import { PresentationDialog } from "../../components/PresentationDialog";
 import { canvasThemes } from "../../presentations";
 import { ImportantEventsLayer } from "./ImportantEventsLayer";
 import { ImportantEventsDialog } from "../../components/ImportantEventsDialog";
-import { importantKindLabels } from "../../importantEvents";
+import { importantKindLabels, localDateKey } from "../../importantEvents";
 import type { ImportantEventKind } from "../../types";
 import { AnchoredImportantEventsLayer } from "./AnchoredImportantEventsLayer";
 import { TimelineScaleOverlay } from "./TimelineScaleOverlay";
@@ -43,6 +43,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
   const [presentationOpen, setPresentationOpen] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [eventScope, setEventScope] = useState<"all" | "regular" | "important">("all");
+  const [dateScope, setDateScope] = useState<"all" | "past" | "future">("all");
   const [importantKind, setImportantKind] = useState<"all" | ImportantEventKind>("all");
   const [importantDialogOpen, setImportantDialogOpen] = useState(false);
   const [importantEditId, setImportantEditId] = useState<string | null>(null);
@@ -668,8 +669,15 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     return !viewTypes.length || viewTypes.includes(type);
   };
   const importantInView = !viewTypes.length || viewTypes.includes("important");
-  const visibleEvents = eventScope === "important" ? [] : events.filter((event) => event.collectionId === activeCollectionId && matchesView(event) && (categoryFilter === "all" || event.categoryId === categoryFilter));
-  const visibleImportantEvents = eventScope === "regular" || !importantInView ? [] : importantEvents.filter((event) => importantKind === "all" || event.kind === importantKind);
+  const todayKey = localDateKey();
+  const matchesDateScope = (date: string) => dateScope === "all" || (dateScope === "past" ? date <= todayKey : date >= todayKey);
+  const matchesImportantDateScope = (event: (typeof importantEvents)[number]) => {
+    if (dateScope === "all") return true;
+    const endDate = event.endDate || event.startDate;
+    return dateScope === "past" ? event.startDate <= todayKey : endDate >= todayKey;
+  };
+  const visibleEvents = eventScope === "important" ? [] : events.filter((event) => event.collectionId === activeCollectionId && matchesView(event) && matchesDateScope(event.date) && (categoryFilter === "all" || event.categoryId === categoryFilter));
+  const visibleImportantEvents = eventScope === "regular" || !importantInView ? [] : importantEvents.filter((event) => matchesImportantDateScope(event) && (importantKind === "all" || event.kind === importantKind));
   const orientationControl = <div className="flex h-8 items-center rounded-md border bg-background p-0.5" role="group" aria-label="时间线布局方向" data-timeline-orientation-control><button type="button" aria-pressed={timelineOrientation === "vertical"} onClick={() => changeOrientation("vertical")} className={`h-7 rounded px-2 text-[10px] font-medium ${timelineOrientation === "vertical" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`}>竖向排列</button><button type="button" aria-pressed={timelineOrientation === "horizontal"} onClick={() => changeOrientation("horizontal")} className={`h-7 rounded px-2 text-[10px] font-medium ${timelineOrientation === "horizontal" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`}>横向排列</button></div>;
 
   return (
@@ -679,6 +687,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         <select aria-label="切换时间线视图" value={activeView?.id ?? "view_all"} onChange={(event) => { void selectTimelineView(event.target.value); selectEvent(null); }} className="h-8 shrink-0 rounded-md border bg-background px-2 text-[11px] outline-none">{timelineViews.map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
         <select aria-label="按事件分类筛选" value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); selectEvent(null); }} className="h-8 shrink-0 rounded-md border bg-background px-2 text-[11px] outline-none"><option value="all">全部分类</option>{eventCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
         <select aria-label="时间线显示范围" value={eventScope} onChange={(event) => setEventScope(event.target.value as typeof eventScope)} className="h-8 shrink-0 rounded-md border bg-background px-2 text-[11px] outline-none"><option value="all">全部内容</option><option value="regular">仅事件与卡片</option><option value="important">仅关键倒计时</option></select>
+        <select aria-label="按日期查看过去或将来" value={dateScope} onChange={(event) => { setDateScope(event.target.value as typeof dateScope); selectEvent(null); }} className="h-8 shrink-0 rounded-md border bg-background px-2 text-[11px] outline-none" title="今天与进行中的跨日事件会同时保留"><option value="all">全部日期</option><option value="past">只看过去</option><option value="future">只看将来</option></select>
         {orientationControl}
         <Button data-manage-timeline-views size="sm" variant="secondary" className="h-8 shrink-0 px-2 text-[10px]" onClick={() => setTimelineViewsOpen(true)}><Layers3 className="h-3.5 w-3.5"/>时间线视图</Button>
         <Button size="sm" variant="secondary" className="h-8 shrink-0 px-2 text-[10px]" onClick={() => { setImportantEditId(null); setImportantDialogOpen(true); }}><Star className="h-3.5 w-3.5"/>重要事件</Button>
@@ -698,6 +707,8 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         onCategoryFilterChange={(id) => { setCategoryFilter(id); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }}
         eventScope={eventScope}
         onEventScopeChange={(scope) => { setEventScope(scope); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }}
+        dateScope={dateScope}
+        onDateScopeChange={(scope) => { setDateScope(scope); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }}
         importantKind={importantKind}
         onImportantKindChange={setImportantKind}
         importantVisibility={importantLayerVisibility}
@@ -734,9 +745,10 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
           <select aria-label="切换时间线视图" value={activeView?.id ?? "view_all"} onChange={(e) => { void selectTimelineView(e.target.value); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 max-w-36 rounded-md border bg-background px-2 text-[11px] outline-none" title="切换多时间线视图">{timelineViews.map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
           <Button data-manage-timeline-views size="sm" variant="secondary" className="h-8 px-2 text-[10px]" onClick={() => setTimelineViewsOpen(true)} title="新建、编辑和删除专题时间线"><Layers3 className="h-3.5 w-3.5"/>时间线视图</Button>
           <select aria-label="时间线显示范围" value={eventScope} onChange={(e) => { setEventScope(e.target.value as "all" | "regular" | "important"); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 rounded-md border bg-background px-2 text-[11px] outline-none" title="选择显示全部、普通事件或重要事件"><option value="all">全部事件</option><option value="regular">仅普通事件</option><option value="important">仅重要事件</option></select>
+          <select aria-label="按日期查看过去或将来" value={dateScope} onChange={(e) => { setDateScope(e.target.value as typeof dateScope); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 rounded-md border bg-background px-2 text-[11px] outline-none" title="今天与进行中的跨日事件会同时保留"><option value="all">全部日期</option><option value="past">只看过去</option><option value="future">只看将来</option></select>
           {eventScope !== "regular" && <select aria-label="重要事件类型筛选" value={importantKind} onChange={(e) => setImportantKind(e.target.value as "all" | ImportantEventKind)} className="h-8 rounded-md border bg-background px-2 text-[11px] outline-none" title="筛选悬浮的重要事件类型"><option value="all">全部重要类型</option>{(Object.entries(importantKindLabels) as Array<[ImportantEventKind, string]>).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}
           {eventScope !== "important" && <select aria-label="按事件分类筛选" value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 rounded-md border bg-background px-2 text-[11px] outline-none" title="按事件分类筛选"><option value="all">全部分类</option>{eventCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}
-          <Button data-open-important-events size="sm" variant="secondary" onClick={() => { setImportantEditId(null); setImportantDialogOpen(true); }} title="管理重要事件、假期、考试和截止日期"><Star className="h-3.5 w-3.5" />重要事件<span className="rounded bg-secondary px-1.5 py-0.5 text-[9px] text-muted-foreground">{importantEvents.length}</span></Button>
+          <Button data-open-important-events size="sm" variant="secondary" onClick={() => { setImportantEditId(null); setImportantDialogOpen(true); }} title="管理重要事件、假期、考试和截止日期"><Star className="h-3.5 w-3.5" />重要事件<span className="rounded bg-secondary px-1.5 py-0.5 text-[9px] text-muted-foreground">{visibleImportantEvents.length}</span></Button>
           <div className="flex h-8 items-center rounded-md border bg-background p-0.5" role="group" aria-label="重要事件显示方式">
             <button type="button" data-important-layer-toggle="rail" aria-pressed={importantLayerVisibility.rail} onClick={() => void setImportantLayerVisibility("rail", !importantLayerVisibility.rail)} className={`h-7 rounded px-2 text-[10px] font-medium transition-colors ${importantLayerVisibility.rail ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`} title="开启或关闭顶部关键倒计时栏">顶部倒计时</button>
             <button type="button" data-important-layer-toggle="anchored" aria-pressed={importantLayerVisibility.anchored} onClick={() => void setImportantLayerVisibility("anchored", !importantLayerVisibility.anchored)} className={`h-7 rounded px-2 text-[10px] font-medium transition-colors ${importantLayerVisibility.anchored ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`} title="开启或关闭时间轴内按真实日期刷新显示的关键倒计时">时间轴显示</button>
