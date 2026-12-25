@@ -10,6 +10,7 @@ import { CategoriesPage } from "./pages/CategoriesPage";
 import { TemplatesPage } from "./pages/TemplatesPage";
 import { ContentLibraryPage } from "./pages/ContentLibraryPage";
 import { EventContentWorkspace } from "./pages/EventContentWorkspace";
+import { DownloadPage } from "./pages/DownloadPage";
 import { useAppStore } from "./store";
 
 export default function App() {
@@ -34,6 +35,7 @@ export default function App() {
         <Route path="templates" element={<TemplatesPage />} />
         <Route path="content-library" element={<ContentLibraryPage />} />
         <Route path="events/:eventId" element={<EventContentWorkspace />} />
+        <Route path="download" element={<DownloadPage />} />
       </Route>
     </Routes>
   );
