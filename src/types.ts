@@ -1,0 +1,328 @@
+export type EventCategory = string;
+export type TimelineOrientation = "vertical" | "horizontal";
+export type EventContentType = "text" | "image" | "mixed";
+export type TimelineEventType = "normal" | "anniversary" | "holiday" | "deadline" | "countdown" | "milestone";
+export interface SpecialEventConfig {
+  endDate?: string;
+  yearly?: boolean;
+  holidayType?: "statutory" | "school" | "personal" | "other";
+  dueTime?: string;
+  reminderMinutes?: number;
+  completed?: boolean;
+  targetTime?: string;
+  countdownTheme?: "blue" | "indigo" | "violet";
+  keepAfterArrival?: boolean;
+  stage?: string;
+}
+export type EventLayoutMode = "auto" | "center" | "left" | "balanced" | "typography";
+export type EventFontSize = "auto" | "small" | "medium" | "large";
+export interface EventTypographySettings {
+  mode?: EventLayoutMode;
+  fontSize?: EventFontSize;
+  horizontalAlign?: "auto" | "left" | "center";
+  verticalAlign?: "auto" | "top" | "center" | "bottom";
+  showDescription?: boolean;
+  showDate?: boolean;
+}
+export type TimelineViewContentType = TimelineEventType | "important";
+export interface TimelineViewRecord {
+  id: string;
+  name: string;
+  description: string;
+  builtIn?: boolean;
+  contentTypes: TimelineViewContentType[];
+  categoryIds: string[];
+  tags: string[];
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+export type TimelineViewInput = Pick<TimelineViewRecord, "name" | "description" | "contentTypes" | "categoryIds" | "tags">;
+export type ImportantEventKind = "exam" | "holiday" | "deadline" | "milestone" | "anniversary" | "custom";
+export type ImportantEventPriority = "P0" | "P1" | "P2";
+
+export interface ImportantEventRecord {
+  id: string;
+  title: string;
+  description: string;
+  kind: ImportantEventKind;
+  priority: ImportantEventPriority;
+  startDate: string;
+  endDate?: string;
+  builtIn?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ImportantEventInput = Pick<ImportantEventRecord, "title" | "description" | "kind" | "priority" | "startDate"> & {
+  endDate?: string;
+};
+
+export interface TimelineEvent {
+  id: string;
+  title: string;
+  description: string;
+  date: string;
+  category: EventCategory;
+  tags: string[];
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  mockImage?: string;
+  coverAssetId?: string;
+  createdAt: string;
+  updatedAt: string;
+  workspaceId?: string;
+  collectionId?: string;
+  categoryId?: string;
+  templateVersionId?: string;
+  contentType?: EventContentType;
+  cardTint?: string;
+  eventType?: TimelineEventType;
+  specialConfig?: SpecialEventConfig;
+  typography?: EventTypographySettings;
+  cardLayout?: "multi-image";
+}
+
+export interface WorkspaceRecord {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CollectionType = "timeline" | "life" | "study" | "project" | "travel";
+
+export interface CollectionRecord {
+  id: string;
+  workspaceId: string;
+  name: string;
+  type: CollectionType;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type GlobalEntityType = "event" | "asset" | "collection" | "workspace";
+
+export interface RecentVisit {
+  key: string;
+  type: GlobalEntityType;
+  id: string;
+  visitedAt: string;
+}
+
+export type RelationTargetType = "event" | "collection";
+export type RelationType = "related" | "participates" | "belongs" | "evidence" | "place" | "outcome";
+
+export interface ContentRelation {
+  id: string;
+  sourceEventId: string;
+  targetType: RelationTargetType;
+  targetId: string;
+  relationType: RelationType;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssetRecord {
+  id: string;
+  eventId?: string;
+  kind: "image" | "video" | "document" | "attachment";
+  name: string;
+  type: string;
+  size: number;
+  category: string;
+  tags: string[];
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AssetReference {
+  id: string;
+  assetId: string;
+  eventId: string;
+  role: AssetRecord["kind"];
+  targetType?: "event" | "contentNode" | "libraryItem";
+  targetId?: string;
+  createdAt: string;
+}
+
+export interface BlobRecord {
+  id: string;
+  blob: Blob;
+}
+
+export interface SettingRecord {
+  key: string;
+  value: unknown;
+}
+
+export interface CameraState {
+  panX: number;
+  panY: number;
+  zoom: number;
+}
+
+export type PresentationTheme = "rainbow" | "ocean" | "forest" | "sunset" | "mono";
+export type CardStyle = "elevated" | "outline" | "editorial";
+export type PresentationDensity = "compact" | "balanced" | "airy";
+export type PresentationFont = "sans" | "editorial" | "rounded";
+export type PresentationShadow = "none" | "soft" | "strong";
+
+export interface PresentationRecord {
+  id: string;
+  name: string;
+  builtIn: boolean;
+  theme: PresentationTheme;
+  cardStyle: CardStyle;
+  accentColor: string;
+  fontFamily: PresentationFont;
+  density: PresentationDensity;
+  radius: number;
+  shadow: PresentationShadow;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EventInput {
+  title: string;
+  description: string;
+  date: string;
+  category: EventCategory;
+  categoryId?: string;
+  tags: string[];
+  files: File[];
+  position?: Pick<TimelineEvent, "x" | "y" | "width" | "height">;
+  templateVersionId?: string;
+  templateRootIds?: string[];
+  contentType?: EventContentType;
+  eventType?: TimelineEventType;
+  specialConfig?: SpecialEventConfig;
+  mockImage?: string;
+  cardLayout?: TimelineEvent["cardLayout"];
+}
+
+export interface EventCategoryRecord {
+  id: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+  builtIn: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ContentBlockType = "text" | "location" | "people" | "checklist" | "expense" | "rating" | "link";
+
+export interface ContentBlock {
+  id: string;
+  eventId: string;
+  type: ContentBlockType;
+  schemaVersion: number;
+  order: number;
+  content: Record<string, unknown>;
+  migratedNodeId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type TemplateNodeKind = "section" | "text" | "number" | "rating" | "link" | "choice" | "assets";
+export type ContentFieldType = "text" | "number" | "rating" | "link" | "boolean";
+
+export interface ContentFieldDefinition {
+  id: string;
+  label: string;
+  type: ContentFieldType;
+  required: boolean;
+  placeholder?: string;
+}
+
+export interface TemplateNodeConfig {
+  description?: string;
+  placeholder?: string;
+  required?: boolean;
+  multiple?: boolean;
+  allowCustom?: boolean;
+  libraryGroupId?: string;
+}
+
+export interface EventTemplateRecord {
+  id: string;
+  name: string;
+  description: string;
+  categoryId?: string;
+  status: "active" | "archived";
+  draftVersionId: string;
+  publishedVersionId?: string;
+  builtIn?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TemplateVersionRecord {
+  id: string;
+  templateId: string;
+  version: number;
+  state: "draft" | "published" | "superseded";
+  createdAt: string;
+  updatedAt: string;
+  publishedAt?: string;
+}
+
+export interface TemplateNodeRecord {
+  id: string;
+  templateVersionId: string;
+  parentId: string | null;
+  title: string;
+  kind: TemplateNodeKind;
+  order: number;
+  config: TemplateNodeConfig;
+  fields: ContentFieldDefinition[];
+  values: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContentLibraryItemRecord {
+  id: string;
+  parentId: string | null;
+  kind: "group" | "option";
+  name: string;
+  description: string;
+  fields: ContentFieldDefinition[];
+  values: Record<string, unknown>;
+  sortOrder: number;
+  archived: boolean;
+  builtIn?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContentSelection {
+  id: string;
+  libraryItemId?: string;
+  label: string;
+  overrides: Record<string, unknown>;
+}
+
+export interface EventContentNode {
+  id: string;
+  eventId: string;
+  templateVersionId?: string;
+  templateNodeId?: string;
+  parentId: string | null;
+  title: string;
+  kind: TemplateNodeKind;
+  order: number;
+  origin: "template" | "custom";
+  config: TemplateNodeConfig;
+  fields: ContentFieldDefinition[];
+  values: Record<string, unknown>;
+  selections: ContentSelection[];
+  createdAt: string;
+  updatedAt: string;
+}

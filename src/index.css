@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 20% 97%;
+    --foreground: 222 24% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 24% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 24% 10%;
+    --primary: 219 59% 50%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 16% 94%;
+    --secondary-foreground: 220 14% 28%;
+    --muted: 220 16% 95%;
+    --muted-foreground: 218 10% 45%;
+    --accent: 219 65% 96%;
+    --accent-foreground: 219 68% 39%;
+    --destructive: 4 62% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 15% 89%;
+    --input: 220 13% 80%;
+    --ring: 219 59% 50%;
+    --radius: 0.625rem;
+  }
+  .dark {
+    --background: 220 14% 7%;
+    --foreground: 220 14% 95%;
+    --card: 220 13% 11%;
+    --card-foreground: 220 14% 95%;
+    --popover: 220 13% 11%;
+    --popover-foreground: 220 14% 95%;
+    --primary: 218 76% 68%;
+    --primary-foreground: 220 14% 8%;
+    --secondary: 220 11% 15%;
+    --secondary-foreground: 220 12% 77%;
+    --muted: 220 11% 14%;
+    --muted-foreground: 218 10% 62%;
+    --accent: 217 30% 18%;
+    --accent-foreground: 216 82% 78%;
+    --destructive: 4 72% 71%;
+    --destructive-foreground: 220 14% 8%;
+    --border: 220 11% 19%;
+    --input: 220 10% 26%;
+    --ring: 218 76% 68%;
+  }
+  * { @apply border-border; }
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: Inter, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  button, input, textarea, select { font: inherit; }
+}
+
+@media (max-width: 1024px) {
+  .timeline-toolbar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .timeline-toolbar::-webkit-scrollbar { display: none; }
+  .timeline-toolbar > * { flex-shrink: 0; }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--input)) transparent;
+  }
+  .theme-swatch-rainbow { background: linear-gradient(90deg,#ff3d6e,#ff7a18,#ffd43b,#37d67a,#18c8d9,#3b82f6,#7c5cff); }
+  .theme-swatch-ocean { background: linear-gradient(90deg,#1d4ed8,#0284c7,#06b6d4,#10b981,#14b8a6); }
+  .theme-swatch-forest { background: linear-gradient(90deg,#15803d,#4d9a16,#84cc16,#eab308,#f59e0b); }
+  .theme-swatch-sunset { background: linear-gradient(90deg,#e11d48,#f43f5e,#fb7185,#f97316,#fbbf24); }
+  .theme-swatch-mono { background: linear-gradient(90deg,#5f6670,#a0a7af,#d5d8dc); }
+}

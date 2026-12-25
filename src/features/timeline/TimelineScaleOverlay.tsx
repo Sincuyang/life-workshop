@@ -1,0 +1,97 @@
+import type { CameraState, PresentationRecord } from "../../types";
+import { AXIS } from "./coords";
+import { buildAdaptiveScale } from "./adaptiveScale";
+import { presentationGradients } from "../../presentations";
+
+/**
+ * The visible time axis, ticks and calendar labels all live in one
+ * screen-space SVG. They stay crisp at every zoom level and cannot be covered
+ * by canvas cards. The gradient is rebuilt for the visible time interval so a
+ * zoomed month still contains several complete rainbow transitions.
+ */
+export function TimelineScaleOverlay({
+  camera,
+  viewport,
+  presentation,
+  thickness,
+}: {
+  camera: CameraState;
+  viewport: { width: number; height: number };
+  presentation: PresentationRecord;
+  thickness: number;
+}) {
+  if (!viewport.width || !viewport.height) return null;
+  const viewStartX = -camera.panX / camera.zoom;
+  const viewEndX = (viewport.width - camera.panX) / camera.zoom;
+  const scale = buildAdaptiveScale(camera.zoom, viewStartX, viewEndX);
+  const axisScreenY = camera.panY + AXIS.y * camera.zoom;
+  const worldAxisStart = camera.panX + AXIS.startX * camera.zoom;
+  const worldAxisEnd = camera.panX + AXIS.endX * camera.zoom;
+  const lineStart = Math.max(-thickness, worldAxisStart);
+  const lineEnd = Math.min(viewport.width + thickness, worldAxisEnd);
+  const fullAxisWidth = Math.max(1, (AXIS.endX - AXIS.startX) * camera.zoom);
+  const visibleFraction = Math.max(0.001, (lineEnd - lineStart) / fullAxisWidth);
+  const cycles = visibleFraction >= 0.72 ? 1 : Math.min(4, Math.ceil(0.88 / visibleFraction));
+  const palette = presentationGradients[presentation.theme];
+  const repeatedColors = Array.from({ length: cycles }, () => palette).flat();
+  const gradientId = "screen-timeline-gradient";
+
+  return <svg
+    data-timeline-scale-overlay
+    data-screen-gradient-cycles={cycles}
+    className="pointer-events-none absolute inset-0 z-[28] h-full w-full overflow-hidden"
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY}>
+        {repeatedColors.map((color, index) => <stop
+          key={`${presentation.theme}-${index}`}
+          data-axis-color={color}
+          offset={repeatedColors.length <= 1 ? 0 : index / (repeatedColors.length - 1)}
+          stopColor={color}
+        />)}
+      </linearGradient>
+    </defs>
+
+    {lineEnd > lineStart && <>
+      <line data-timeline-axis-visible x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY} stroke="none" strokeWidth={thickness / camera.zoom} opacity="0" />
+      <line data-screen-axis-shadow x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY} stroke="hsl(var(--background))" strokeWidth={thickness + 2} strokeLinecap="round" opacity=".72" />
+      <line data-screen-axis x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY} stroke={`url(#${gradientId})`} strokeWidth={thickness} strokeLinecap="round" />
+    </>}
+
+    {scale.ticks.map((tick) => {
+      const x = camera.panX + tick.x * camera.zoom;
+      if (x < -20 || x > viewport.width + 20) return null;
+      return <line
+        key={`screen-tick-${tick.key}`}
+        data-screen-tick={tick.key.split("-")[0]}
+        x1={x}
+        y1={axisScreenY - tick.length}
+        x2={x}
+        y2={axisScreenY + tick.length}
+        stroke="hsl(var(--foreground))"
+        strokeWidth={tick.width}
+        strokeOpacity={Math.min(0.82, tick.opacity + 0.12)}
+      />;
+    })}
+
+    {scale.labels.map((label) => {
+      const x = camera.panX + label.x * camera.zoom;
+      const y = axisScreenY + label.offsetY;
+      if (x < -100 || x > viewport.width + 100 || y < 8 || y > viewport.height - 8) return null;
+      const fill = label.tone === "accent" ? "hsl(var(--primary))" : label.tone === "foreground" ? "hsl(var(--foreground))" : "hsl(var(--muted-foreground))";
+      return <text
+        key={`screen-${label.key}`}
+        data-screen-scale-label={label.key.split("-")[0]}
+        x={x}
+        y={y}
+        textAnchor="middle"
+        fill={fill}
+        fontSize={label.fontSize}
+        fontWeight={label.weight}
+        opacity={label.opacity}
+        style={{ paintOrder: "stroke", stroke: "hsl(var(--background))", strokeWidth: label.tone === "foreground" ? 3 : 2.4, strokeLinejoin: "round" }}
+      >{label.text}</text>;
+    })}
+  </svg>;
+}
