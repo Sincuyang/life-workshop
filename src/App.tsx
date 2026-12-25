@@ -11,7 +11,9 @@ import { TemplatesPage } from "./pages/TemplatesPage";
 import { ContentLibraryPage } from "./pages/ContentLibraryPage";
 import { EventContentWorkspace } from "./pages/EventContentWorkspace";
 import { DownloadPage } from "./pages/DownloadPage";
+import { CloudSyncPage } from "./pages/CloudSyncPage";
 import { useAppStore } from "./store";
+import { CloudSyncRuntime } from "./sync/CloudSyncRuntime";
 
 export default function App() {
   const { initialize, ready, error, theme } = useAppStore();
@@ -24,6 +26,8 @@ export default function App() {
   if (error) return <div className="grid h-full place-items-center p-8 text-center"><div><h1 className="text-lg font-semibold">无法打开本地工作空间</h1><p className="mt-2 text-sm text-destructive">{error}</p></div></div>;
   if (!ready) return <div className="grid h-full place-items-center text-sm text-muted-foreground">正在读取本地工作空间…</div>;
   return (
+    <>
+    <CloudSyncRuntime ready={ready} />
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<DashboardPage />} />
@@ -31,6 +35,7 @@ export default function App() {
         <Route path="library" element={<AssetLibraryPage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="backup" element={<BackupPage />} />
+        <Route path="sync" element={<CloudSyncPage />} />
         <Route path="categories" element={<CategoriesPage />} />
         <Route path="templates" element={<TemplatesPage />} />
         <Route path="content-library" element={<ContentLibraryPage />} />
@@ -38,5 +43,6 @@ export default function App() {
         <Route path="download" element={<DownloadPage />} />
       </Route>
     </Routes>
+    </>
   );
 }

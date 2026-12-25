@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { BookOpen, CircleHelp, Database, DatabaseBackup, Download, Folder, Images, LayoutDashboard, LayoutTemplate, Menu, Milestone, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, Sun, Tags, X } from "lucide-react";
+import { BookOpen, CircleHelp, Cloud, Database, DatabaseBackup, Download, Folder, Images, LayoutDashboard, LayoutTemplate, Menu, Milestone, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, Sun, Tags, X } from "lucide-react";
 import { useAppStore } from "../store";
 import { Button } from "./ui/button";
 import { EventDialog } from "./EventDialog";
@@ -13,6 +13,7 @@ const titles: Record<string, { title: string; subtitle: string }> = {
   "/library": { title: "资料库", subtitle: "统一管理图片、视频、文档和附件" },
   "/search": { title: "搜索", subtitle: "跨工作空间、栏目与素材快速定位" },
   "/backup": { title: "备份与恢复", subtitle: "完整导出、校验、恢复与独立保存" },
+  "/sync": { title: "云同步", subtitle: "Cloudflare Workers、D1、R2 多设备增量同步" },
   "/categories": { title: "事件分类", subtitle: "组织事件类型、排序与数量统计" },
   "/templates": { title: "事件模板", subtitle: "定义可复用的多级内容结构、字段与发布版本" },
   "/content-library": { title: "内容库", subtitle: "沉淀可重复使用的服装、道具、动作和菜品定义" },
@@ -39,6 +40,7 @@ export function AppShell() {
     { to: "/library", label: "资料库", icon: Images, count: assets.length },
     { to: "/search", label: "搜索", icon: Search },
     { to: "/backup", label: "备份与恢复", icon: DatabaseBackup },
+    { to: "/sync", label: "云同步", icon: Cloud },
     { to: "/categories", label: "事件分类", icon: Tags },
     { to: "/templates", label: "事件模板", icon: LayoutTemplate },
     { to: "/content-library", label: "内容库", icon: BookOpen },
@@ -94,7 +96,7 @@ export function AppShell() {
         <aside className="flex h-full w-[82vw] max-w-[310px] flex-col bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
           <div className="flex h-16 items-center justify-between border-b px-4"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-sm font-bold text-primary-foreground">坊</span><div><strong className="block text-sm">人生工坊</strong><span className="text-[10px] text-muted-foreground">移动工作空间</span></div></div><Button variant="ghost" size="icon" data-mobile-close onClick={() => setMobileNavOpen(false)}><X className="h-4 w-4" /></Button></div>
           <div className="border-b p-3"><label className="mb-1.5 block text-[10px] font-medium text-muted-foreground">当前工作空间</label><div className="flex gap-1.5"><select value={activeWorkspaceId} onChange={(e) => { void setActiveWorkspace(e.target.value); navigate("/timeline"); setMobileNavOpen(false); }} className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-2 text-sm font-medium outline-none">{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select><Button variant="secondary" size="icon" onClick={() => { setMobileNavOpen(false); setManagerOpen(true); }}><Settings2 className="h-4 w-4" /></Button></div><div className="mt-2 grid grid-cols-2 gap-1.5">{activeCollections.map((collection) => <button key={collection.id} onClick={() => { void setActiveCollection(collection.id); navigate("/timeline"); setMobileNavOpen(false); }} className={`flex h-9 items-center gap-2 rounded-md border px-2 text-xs ${collection.id === activeCollectionId ? "border-primary bg-accent text-accent-foreground" : "bg-background text-muted-foreground"}`}><Folder className="h-3.5 w-3.5" /><span className="truncate">{collection.name}</span></button>)}</div></div>
-          <nav className="flex-1 space-y-1 overflow-auto p-3">{[["/", "工作台", LayoutDashboard], ["/timeline", "时间线", Milestone], ["/library", "资料库", Images], ["/categories", "事件分类", Tags], ["/templates", "事件模板", LayoutTemplate], ["/content-library", "内容库", BookOpen], ["/search", "全局搜索", Search], ["/backup", "备份与恢复", DatabaseBackup], ["/download", "下载应用", Download]].map(([path, label, Icon]) => <NavLink key={path as string} to={path as string} end={path === "/"} onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium ${isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`}><Icon className="h-[18px] w-[18px]" />{label as string}</NavLink>)}</nav>
+          <nav className="flex-1 space-y-1 overflow-auto p-3">{[["/", "工作台", LayoutDashboard], ["/timeline", "时间线", Milestone], ["/library", "资料库", Images], ["/categories", "事件分类", Tags], ["/templates", "事件模板", LayoutTemplate], ["/content-library", "内容库", BookOpen], ["/search", "全局搜索", Search], ["/backup", "备份与恢复", DatabaseBackup], ["/sync", "云同步", Cloud], ["/download", "下载应用", Download]].map(([path, label, Icon]) => <NavLink key={path as string} to={path as string} end={path === "/"} onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium ${isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`}><Icon className="h-[18px] w-[18px]" />{label as string}</NavLink>)}</nav>
           <div className="border-t p-4 text-xs text-muted-foreground"><Database className="mr-2 inline h-3.5 w-3.5" />IndexedDB · 自动保存 · 离线可用</div>
         </aside>
       </div>}

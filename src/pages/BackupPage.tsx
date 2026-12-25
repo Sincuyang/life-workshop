@@ -85,7 +85,7 @@ export function BackupPage() {
           </section>
           <aside className="rounded-xl border bg-card p-5">
             <div className="mb-4 flex items-center gap-2"><DatabaseBackup className="h-4 w-4 text-primary" /><h3 className="text-sm font-semibold">备份策略</h3></div>
-            <div className="space-y-4 text-xs leading-5 text-muted-foreground"><div><strong className="block text-foreground">独立保存</strong>将备份放在电脑、移动硬盘或其他可信位置，不只留在浏览器里。</div><div><strong className="block text-foreground">上次导出</strong>{lastBackupAt ? formatShortDate(lastBackupAt) : "尚未导出完整备份"}</div><div><strong className="block text-foreground">同步不替代备份</strong>后续云端同步会传播删除，只有独立备份可以可靠恢复整库。</div></div>
+            <div className="space-y-4 text-xs leading-5 text-muted-foreground"><div><strong className="block text-foreground">独立保存</strong>将备份放在电脑、移动硬盘或其他可信位置，不只留在浏览器里。</div><div><strong className="block text-foreground">上次导出</strong>{lastBackupAt ? formatShortDate(lastBackupAt) : "尚未导出完整备份"}</div><div><strong className="block text-foreground">同步不替代备份</strong>云端同步会传播删除，只有独立备份可以可靠恢复整库。</div></div>
           </aside>
         </div>
 

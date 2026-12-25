@@ -1,0 +1,131 @@
+import { useEffect, useState } from "react";
+import { CheckCircle2, Cloud, CloudDownload, CloudOff, CloudUpload, KeyRound, RefreshCw, Save, Server, ShieldCheck, TriangleAlert } from "lucide-react";
+import { db } from "../db";
+import { Button } from "../components/ui/button";
+import {
+  clearCloudflareSyncConfig,
+  loadCloudflareSyncConfig,
+  loadLastCloudflareSyncResult,
+  saveCloudflareSyncConfig,
+  syncCloudflare,
+  testCloudflareConnection,
+  type CloudflareSyncResult,
+} from "../sync/cloudflare";
+import { useAppStore } from "../store";
+
+interface RemoteStatus {
+  ok: boolean;
+  cursor: number;
+  records: number;
+  blobs: number;
+  serverTime: string;
+}
+
+export function CloudSyncPage() {
+  const { events, assets, workspaces, initialize } = useAppStore();
+  const existing = loadCloudflareSyncConfig();
+  const [workerUrl, setWorkerUrl] = useState(existing?.workerUrl ?? "");
+  const [token, setToken] = useState(existing?.token ?? "");
+  const [remote, setRemote] = useState<RemoteStatus | null>(null);
+  const [last, setLast] = useState<CloudflareSyncResult | null>(() => loadLastCloudflareSyncResult());
+  const [blobCount, setBlobCount] = useState(0);
+  const [busy, setBusy] = useState<"" | "test" | "sync" | "local" | "cloud">("");
+  const [message, setMessage] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
+
+  useEffect(() => {
+    void db.blobs.count().then(setBlobCount);
+    const onStatus = (event: Event) => setLast((event as CustomEvent<CloudflareSyncResult>).detail);
+    window.addEventListener("life-workshop:sync-status", onStatus);
+    return () => window.removeEventListener("life-workshop:sync-status", onStatus);
+  }, []);
+
+  function persistConfig() {
+    const config = saveCloudflareSyncConfig(workerUrl, token);
+    setWorkerUrl(config.workerUrl);
+    setToken(config.token);
+    return config;
+  }
+
+  async function test() {
+    setBusy("test"); setMessage(null);
+    try {
+      const config = persistConfig();
+      const status = await testCloudflareConnection(config);
+      setRemote(status);
+      setMessage({ type: "success", text: `连接成功：云端有 ${status.records} 条记录、${status.blobs} 个媒体对象，当前游标 #${status.cursor}。` });
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "连接测试失败。" });
+    } finally { setBusy(""); }
+  }
+
+  async function runSync(resolution?: "local" | "cloud") {
+    setBusy(resolution ?? "sync"); setMessage(null);
+    try {
+      const config = persistConfig();
+      const result = await syncCloudflare(resolution);
+      setLast(result);
+      if (result.status === "conflict") {
+        setMessage({ type: "info", text: result.message });
+      } else {
+        setRemote(await testCloudflareConnection(config));
+        await initialize();
+        setBlobCount(await db.blobs.count());
+        setMessage({ type: "success", text: `${result.message} 上传 ${result.pushed} 条、下载 ${result.pulled} 条，媒体上传 ${result.uploadedBlobs} 个、下载 ${result.downloadedBlobs} 个。` });
+      }
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "同步失败。" });
+    } finally { setBusy(""); }
+  }
+
+  function forget() {
+    if (!window.confirm("清除本机保存的 Worker 地址和同步密钥？云端数据不会删除。")) return;
+    clearCloudflareSyncConfig(); setWorkerUrl(""); setToken(""); setRemote(null); setLast(null);
+    setMessage({ type: "info", text: "已清除本机同步配置。" });
+  }
+
+  return <div className="scrollbar-thin h-full overflow-auto">
+    <div className="mx-auto grid w-full max-w-[1060px] gap-6 px-5 py-7 lg:px-8">
+      <section className="flex flex-col justify-between gap-4 rounded-xl border bg-card p-6 shadow-sm sm:flex-row sm:items-center">
+        <div><div className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><Cloud className="h-3.5 w-3.5"/>Cloudflare Workers + D1 + R2</div><h2 className="text-2xl font-semibold tracking-tight">多设备云同步中心</h2><p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">事件和布局按记录增量同步，照片、视频和附件按 SHA-256 存入 R2。同步不会替代独立备份，删除操作也可能同步传播。</p></div>
+        <Button onClick={() => void runSync()} disabled={Boolean(busy) || !workerUrl.trim() || !token.trim()} data-sync-now><RefreshCw className={`h-4 w-4 ${busy === "sync" ? "animate-spin" : ""}`}/>{busy === "sync" ? "正在同步…" : "立即同步"}</Button>
+      </section>
+
+      {message && <div data-sync-message className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-sm ${message.type === "error" ? "border-destructive/35 bg-destructive/10 text-destructive" : message.type === "info" ? "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>{message.type === "success" ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0"/> : <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0"/>}<span>{message.text}</span></div>}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,.72fr)]">
+        <section className="rounded-xl border bg-card p-5">
+          <div className="mb-4 flex items-center gap-2"><Server className="h-4 w-4 text-primary"/><h3 className="text-sm font-semibold">连接配置</h3></div>
+          <div className="grid gap-4">
+            <label className="grid gap-1.5 text-xs font-medium">Worker 地址<input data-sync-worker-url value={workerUrl} onChange={(event) => setWorkerUrl(event.target.value)} placeholder="https://life-workshop-sync.你的子域.workers.dev" className="h-10 rounded-lg border bg-background px-3 text-sm font-normal outline-none focus:ring-2 focus:ring-ring"/></label>
+            <label className="grid gap-1.5 text-xs font-medium">同步密钥<div className="relative"><KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><input data-sync-token type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} placeholder="与 Worker 的 SYNC_TOKEN 相同" className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm font-normal outline-none focus:ring-2 focus:ring-ring"/></div></label>
+            <div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={() => void test()} disabled={Boolean(busy) || !workerUrl.trim() || !token.trim()} data-sync-test>{busy === "test" ? <RefreshCw className="h-4 w-4 animate-spin"/> : <ShieldCheck className="h-4 w-4"/>}测试连接</Button><Button variant="ghost" onClick={forget}>清除本机配置</Button></div>
+          </div>
+          <p className="mt-4 rounded-lg bg-secondary/55 px-3 py-2 text-[11px] leading-5 text-muted-foreground">同步密钥只保存在当前设备的本地存储中，不会写入完整备份。建议为人生工坊单独设置随机长密钥。</p>
+        </section>
+
+        <aside className="rounded-xl border bg-card p-5">
+          <div className="mb-4 flex items-center gap-2"><CloudDownload className="h-4 w-4 text-primary"/><h3 className="text-sm font-semibold">同步状态</h3></div>
+          <div className="grid grid-cols-2 gap-3">
+            {[["本机事件", events.length], ["本机素材", assets.length], ["媒体 Blob", blobCount], ["工作空间", workspaces.length], ["云端记录", remote?.records ?? "—"], ["云端媒体", remote?.blobs ?? "—"]].map(([label, value]) => <div key={label} className="rounded-lg bg-secondary/55 p-3"><span className="block text-[10px] text-muted-foreground">{label}</span><strong className="mt-1 block text-lg font-semibold">{value}</strong></div>)}
+          </div>
+          <div className="mt-4 space-y-1.5 border-t pt-3 text-[11px] text-muted-foreground"><div>云端游标：{remote ? `#${remote.cursor}` : "连接测试后显示"}</div><div>上次同步：{last?.syncedAt ? new Date(last.syncedAt).toLocaleString() : "尚未同步"}</div><div>自动同步：每 60 秒、恢复网络或切回应用时</div></div>
+        </aside>
+      </div>
+
+      {last?.status === "conflict" && <section data-sync-conflicts className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-5">
+        <div className="flex items-start gap-3"><TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"/><div className="min-w-0 flex-1"><h3 className="text-sm font-semibold">检测到同步冲突</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">以下记录在手机和电脑上都发生了不同修改。自动同步已经暂停，不会擅自覆盖任何一边。</p><div className="mt-3 flex flex-wrap gap-1.5">{last.conflicts.slice(0, 12).map((conflict) => <span key={`${conflict.collection}:${conflict.id}`} className="rounded bg-card px-2 py-1 font-mono text-[10px]">{conflict.collection} · {conflict.id}</span>)}</div><div className="mt-4 flex flex-wrap gap-2"><Button data-sync-resolve-local onClick={() => void runSync("local")} disabled={Boolean(busy)}><CloudUpload className="h-4 w-4"/>本机版本覆盖云端</Button><Button variant="secondary" data-sync-resolve-cloud onClick={() => void runSync("cloud")} disabled={Boolean(busy)}><CloudDownload className="h-4 w-4"/>采用云端版本</Button></div></div></div>
+      </section>}
+
+      <section className="rounded-xl border bg-card p-5">
+        <div className="mb-4 flex items-center gap-2"><CloudOff className="h-4 w-4 text-primary"/><h3 className="text-sm font-semibold">首次部署 Cloudflare 免费资源</h3></div>
+        <ol className="grid gap-3 text-xs leading-5 text-muted-foreground sm:grid-cols-2">
+          <li className="rounded-lg bg-secondary/50 p-3"><strong className="block text-foreground">1. 登录并创建 D1</strong><code className="mt-1 block break-all font-mono text-[10px]">npx wrangler login</code><code className="block break-all font-mono text-[10px]">npx wrangler d1 create life-workshop-sync</code></li>
+          <li className="rounded-lg bg-secondary/50 p-3"><strong className="block text-foreground">2. 创建 R2 存储桶</strong><code className="mt-1 block break-all font-mono text-[10px]">npx wrangler r2 bucket create life-workshop-sync-blobs</code></li>
+          <li className="rounded-lg bg-secondary/50 p-3"><strong className="block text-foreground">3. 填写 database_id 并初始化</strong><code className="mt-1 block break-all font-mono text-[10px]">npx wrangler d1 execute life-workshop-sync --remote --file schema.sql</code></li>
+          <li className="rounded-lg bg-secondary/50 p-3"><strong className="block text-foreground">4. 设置密钥并部署</strong><code className="mt-1 block break-all font-mono text-[10px]">npx wrangler secret put SYNC_TOKEN</code><code className="block break-all font-mono text-[10px]">npx wrangler deploy</code></li>
+        </ol>
+        <p className="mt-3 text-[11px] leading-5 text-muted-foreground">项目已包含 <code>cloudflare-sync/wrangler.toml</code>、<code>schema.sql</code> 和 Worker 源码。请在 <code>cloudflare-sync</code> 目录执行上述命令，把 D1 创建后返回的 ID 填入配置。</p>
+      </section>
+    </div>
+  </div>;
+}
