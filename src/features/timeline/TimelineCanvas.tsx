@@ -656,6 +656,29 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     }, 90);
   }
 
+  async function addTemplateAtView(templateId: CardTemplateId) {
+    const template = cardTemplates.find((item) => item.id === templateId);
+    if (!template) return;
+    let date = localDateKey();
+    if (timelineOrientation === "horizontal" && viewportRef.current) {
+      const rect = viewportRef.current.getBoundingClientRect();
+      const world = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2, rect, useAppStore.getState().camera);
+      date = axisXToDate(world.x);
+    }
+    const specialConfig = templateId === "holiday"
+      ? { ...template.create.specialConfig, endDate: addDaysToDateKey(date, 2) }
+      : templateId === "deadline"
+        ? { ...template.create.specialConfig, completed: false }
+        : template.create.specialConfig ? { ...template.create.specialConfig } : undefined;
+    const created = await useAppStore.getState().createEvent({ ...template.create, date, category: "未分类", tags: [], files: [], specialConfig });
+    selectEvent(created.id);
+    if (touchUi) {
+      setCardLibraryOpen(false);
+      localStorage.setItem("lifeWorkshop.cardLibraryOpen", "false");
+      onEventOpened?.();
+    }
+  }
+
   const viewStartX = -camera.panX / camera.zoom;
   const viewEndX = (viewportSize.width - camera.panX) / camera.zoom;
   const cardScreenScale = camera.zoom * cardVisualScale(camera.zoom, fixedCardZoom);
@@ -691,7 +714,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         <Button data-manage-timeline-views size="sm" variant="secondary" className="h-8 shrink-0 px-2 text-[10px]" onClick={() => setTimelineViewsOpen(true)}><Layers3 className="h-3.5 w-3.5"/>时间线视图</Button>
         <Button size="sm" variant="secondary" className="h-8 shrink-0 px-2 text-[10px]" onClick={() => { setImportantEditId(null); setImportantDialogOpen(true); }}><Star className="h-3.5 w-3.5"/>重要事件</Button>
       </div>
-      {eventScope === "important" ? <VerticalTimeline events={[]} importantEvents={visibleImportantEvents} selectedId={selectedEventId} onSelect={selectEvent} onOpen={() => onEventOpened?.()}/> : <VerticalTimeline events={visibleEvents} importantEvents={visibleImportantEvents} selectedId={selectedEventId} onSelect={selectEvent} onOpen={() => onEventOpened?.()}/>}
+      {eventScope === "important" ? <VerticalTimeline events={[]} importantEvents={visibleImportantEvents} selectedId={selectedEventId} onSelect={selectEvent} onOpen={() => onEventOpened?.()} onOpenCardLibrary={() => setCardLibraryOpen(true)}/> : <VerticalTimeline events={visibleEvents} importantEvents={visibleImportantEvents} selectedId={selectedEventId} onSelect={selectEvent} onOpen={() => onEventOpened?.()} onOpenCardLibrary={() => setCardLibraryOpen(true)}/>}
       </> : <>
       {touchUi && <MobileTimelineControls
         mode={interactionMode}
@@ -722,6 +745,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         continuousAdd={continuousAdd}
         onContinuousAddChange={setContinuousAdd}
         onAddEvent={openCreateEvent}
+        onOpenCardLibrary={() => setCardLibraryOpen(true)}
         onLocateToday={locateToday}
         onZoomOut={() => zoomAtCenter(0.55)}
         onZoomIn={() => zoomAtCenter(1.8)}
@@ -789,7 +813,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
       <PresentationDialog open={presentationOpen} onOpenChange={setPresentationOpen} />
       <ImportantEventsDialog open={importantDialogOpen} onOpenChange={(open) => { setImportantDialogOpen(open); if (!open) setImportantEditId(null); }} initialEventId={importantEditId} />
       <TimelineViewsDialog open={timelineViewsOpen} onOpenChange={setTimelineViewsOpen}/>
-      <CardTemplateLibrary open={cardLibraryOpen} onOpenChange={(open) => { setCardLibraryOpen(open); localStorage.setItem("lifeWorkshop.cardLibraryOpen", String(open)); }} dark={theme === "dark"} compact={touchUi} onDragMove={moveTemplateDrag} onDrop={dropTemplate} />
+      <CardTemplateLibrary open={cardLibraryOpen} onOpenChange={(open) => { setCardLibraryOpen(open); localStorage.setItem("lifeWorkshop.cardLibraryOpen", String(open)); }} dark={theme === "dark"} compact={touchUi} onDragMove={moveTemplateDrag} onDrop={(templateId, clientX, clientY) => { void dropTemplate(templateId, clientX, clientY); if (touchUi) { setCardLibraryOpen(false); localStorage.setItem("lifeWorkshop.cardLibraryOpen", "false"); } }} onTapTemplate={(templateId) => void addTemplateAtView(templateId)} />
     </div>
   );
 }

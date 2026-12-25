@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarRange, Clock3, Hand, Layers3, LocateFixed, Minus, Palette, PencilLine, Plus, Repeat2, SlidersHorizontal, Star, X } from "lucide-react";
+import { CalendarRange, Clock3, Hand, Layers3, LayoutGrid, LocateFixed, Minus, Palette, PencilLine, Plus, Repeat2, SlidersHorizontal, Star, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { importantKindLabels } from "../../importantEvents";
 import type { EventCategoryRecord, ImportantEventKind, PresentationRecord, TimelineOrientation, TimelineViewRecord } from "../../types";
@@ -35,6 +35,7 @@ interface Props {
   continuousAdd: boolean;
   onContinuousAddChange: (enabled: boolean) => void;
   onAddEvent: () => void;
+  onOpenCardLibrary: () => void;
   onLocateToday: () => void;
   onZoomOut: () => void;
   onZoomIn: () => void;
@@ -53,6 +54,7 @@ export function MobileTimelineControls(props: Props) {
         <button type="button" data-mobile-mode="browse" aria-pressed={!editing} onClick={() => props.onModeChange("browse")} className={`flex h-8 items-center gap-1 rounded-md px-2 text-[10px] font-medium ${!editing ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}><Hand className="h-3.5 w-3.5"/>浏览</button>
         <button type="button" data-mobile-mode="edit" aria-pressed={editing} onClick={() => props.onModeChange("edit")} className={`flex h-8 items-center gap-1 rounded-md px-2 text-[10px] font-medium ${editing ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}><PencilLine className="h-3.5 w-3.5"/>编辑</button>
       </div>
+      <Button data-mobile-open-card-library size="sm" variant="secondary" onClick={props.onOpenCardLibrary} className="h-9 shrink-0 px-2.5"><LayoutGrid className="h-3.5 w-3.5"/>卡片库</Button>
       <Button data-mobile-add-event size="sm" onClick={props.onAddEvent} className="h-9 shrink-0 px-2.5"><Plus className="h-3.5 w-3.5"/>新增</Button>
       <Button size="sm" variant="secondary" onClick={props.onLocateToday} className="h-9 shrink-0 px-2.5"><LocateFixed className="h-3.5 w-3.5"/>今天</Button>
       <div className="flex h-9 shrink-0 items-center overflow-hidden rounded-lg border bg-background">

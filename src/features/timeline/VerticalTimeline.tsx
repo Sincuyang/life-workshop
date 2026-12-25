@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { CalendarClock, Plus } from "lucide-react";
+import { CalendarClock, LayoutGrid, Plus } from "lucide-react";
 import type { ImportantEventRecord, TimelineEvent } from "../../types";
 import { useAppStore } from "../../store";
 import { EventCard } from "./EventCard";
@@ -13,12 +13,14 @@ export function VerticalTimeline({
   selectedId,
   onSelect,
   onOpen,
+  onOpenCardLibrary,
 }: {
   events: TimelineEvent[];
   importantEvents: ImportantEventRecord[];
   selectedId: string | null;
   onSelect: (id: string) => void;
   onOpen: () => void;
+  onOpenCardLibrary: () => void;
 }) {
   const { presentations, activePresentationId, theme, assets, assetRefs, assetUrls, openCreateEvent, verticalTimelineScrollTop, setVerticalTimelineScrollTop } = useAppStore();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -51,6 +53,7 @@ export function VerticalTimeline({
         {groups.length ? <div className="relative"><div className="absolute bottom-0 left-[7px] top-2 w-px bg-border"/>{groups.map((group) => <section key={group.date} data-vertical-day={group.date} className="relative mb-5 pl-7"><span className="absolute left-[2px] top-1.5 grid h-[11px] w-[11px] place-items-center rounded-full border-2 border-primary bg-background"/><div className="mb-2 flex items-baseline gap-2"><h2 className="text-sm font-semibold tracking-tight">{formatDate(group.date)}</h2><span className="text-[10px] text-muted-foreground">{group.items.length} 个事件</span></div><div className="space-y-3">{group.items.map((event) => { const available = typeof window === "undefined" ? 360 : Math.min(window.innerWidth - 70, 560); const scale = Math.min(1, available / event.width); const media = resolveEventMedia(event, assets, assetUrls); return <div key={event.id} data-vertical-event={event.id} onClick={() => { onSelect(event.id); onOpen(); }} className={`relative cursor-pointer overflow-hidden rounded-xl transition ${selectedId === event.id ? "ring-2 ring-primary/25" : ""}`} style={{ width: event.width * scale, height: event.height * scale, maxWidth: "100%" }}><EventCard event={event} left={0} top={0} presentation={presentation} visualScale={scale} imageUrl={media.imageUrl} videoUrl={media.videoUrl} selected={false} photoCount={assetRefs.filter((ref) => ref.eventId === event.id).length} dragging={false} dark={theme === "dark"} onPointerDown={() => undefined} onResizePointerDown={() => undefined}/></div>; })}</div></section>)}</div> : <div className="grid min-h-64 place-items-center rounded-xl border border-dashed bg-card text-center"><div><p className="text-sm font-medium">这个视图暂时没有事件</p><p className="mt-1 text-xs text-muted-foreground">切换时间线或添加一个事件。</p></div></div>}
       </div>
     </div>
+    <button type="button" data-vertical-open-card-library onClick={onOpenCardLibrary} className="absolute bottom-5 right-[76px] z-20 flex h-11 items-center gap-1.5 rounded-2xl border bg-card px-3 text-xs font-medium text-foreground shadow-lg transition active:scale-95" aria-label="打开卡片素材库"><LayoutGrid className="h-4 w-4 text-primary"/>卡片库</button>
     <button type="button" data-vertical-add-event onClick={openCreateEvent} className="absolute bottom-5 right-5 z-20 grid h-12 w-12 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg transition active:scale-95" aria-label="快速添加事件"><Plus className="h-5 w-5"/></button>
   </div>;
 }
