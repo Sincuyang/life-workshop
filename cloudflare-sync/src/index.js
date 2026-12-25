@@ -161,20 +161,19 @@ async function handleBlobPut(request, env, hash) {
   if (bytes.byteLength > 25 * 1024 * 1024) return json({ error: "blob_too_large" }, 413);
   const key = `blobs/${hash}`;
   const contentType = request.headers.get("Content-Type") || "application/octet-stream";
-  await env.BLOBS.put(key, bytes, { httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" } });
+  await env.BLOBS.put(key, bytes, { metadata: { contentType } });
   await env.DB.prepare("INSERT INTO blob_uploads (sha256, size, content_type, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(sha256) DO UPDATE SET size = excluded.size, content_type = excluded.content_type, updated_at = excluded.updated_at").bind(hash, bytes.byteLength, contentType, new Date().toISOString()).run();
   return json({ ok: true, sha256: hash, size: bytes.byteLength });
 }
 
 async function handleBlobGet(env, hash) {
   if (!/^[a-f0-9]{64}$/.test(hash)) return json({ error: "invalid_hash" }, 400);
-  const object = await env.BLOBS.get(`blobs/${hash}`);
-  if (!object) return json({ error: "not_found" }, 404);
+  const object = await env.BLOBS.getWithMetadata(`blobs/${hash}`, { type: "arrayBuffer" });
+  if (!object.value) return json({ error: "not_found" }, 404);
   const headers = new Headers(CORS);
-  headers.set("Content-Type", object.httpMetadata?.contentType || "application/octet-stream");
+  headers.set("Content-Type", object.metadata?.contentType || "application/octet-stream");
   headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  headers.set("ETag", object.httpEtag);
-  return new Response(object.body, { status: 200, headers });
+  return new Response(object.value, { status: 200, headers });
 }
 
 export default {

@@ -21,10 +21,12 @@ interface RemoteStatus {
   serverTime: string;
 }
 
+const DEFAULT_CLOUDFLARE_WORKER_URL = "https://life-workshop-sync.sincuyang-life-workshop.workers.dev";
+
 export function CloudSyncPage() {
   const { events, assets, workspaces, initialize } = useAppStore();
   const existing = loadCloudflareSyncConfig();
-  const [workerUrl, setWorkerUrl] = useState(existing?.workerUrl ?? "");
+  const [workerUrl, setWorkerUrl] = useState(existing?.workerUrl ?? DEFAULT_CLOUDFLARE_WORKER_URL);
   const [token, setToken] = useState(existing?.token ?? "");
   const [remote, setRemote] = useState<RemoteStatus | null>(null);
   const [last, setLast] = useState<CloudflareSyncResult | null>(() => loadLastCloudflareSyncResult());
@@ -86,7 +88,7 @@ export function CloudSyncPage() {
   return <div className="scrollbar-thin h-full overflow-auto">
     <div className="mx-auto grid w-full max-w-[1060px] gap-6 px-5 py-7 lg:px-8">
       <section className="flex flex-col justify-between gap-4 rounded-xl border bg-card p-6 shadow-sm sm:flex-row sm:items-center">
-        <div><div className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><Cloud className="h-3.5 w-3.5"/>Cloudflare Workers + D1 + R2</div><h2 className="text-2xl font-semibold tracking-tight">多设备云同步中心</h2><p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">事件和布局按记录增量同步，照片、视频和附件按 SHA-256 存入 R2。同步不会替代独立备份，删除操作也可能同步传播。</p></div>
+        <div><div className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><Cloud className="h-3.5 w-3.5"/>Cloudflare Workers + D1 + KV</div><h2 className="mt-1 text-2xl font-semibold tracking-tight">多设备云同步中心</h2><p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">事件和布局按记录增量同步，照片、视频和附件按 SHA-256 存入 Workers KV。同步不会替代独立备份，删除操作也可能同步传播。</p></div>
         <Button onClick={() => void runSync()} disabled={Boolean(busy) || !workerUrl.trim() || !token.trim()} data-sync-now><RefreshCw className={`h-4 w-4 ${busy === "sync" ? "animate-spin" : ""}`}/>{busy === "sync" ? "正在同步…" : "立即同步"}</Button>
       </section>
 
@@ -120,7 +122,7 @@ export function CloudSyncPage() {
         <div className="mb-4 flex items-center gap-2"><CloudOff className="h-4 w-4 text-primary"/><h3 className="text-sm font-semibold">首次部署 Cloudflare 免费资源</h3></div>
         <ol className="grid gap-3 text-xs leading-5 text-muted-foreground sm:grid-cols-2">
           <li className="rounded-lg bg-secondary/50 p-3"><strong className="block text-foreground">1. 登录并创建 D1</strong><code className="mt-1 block break-all font-mono text-[10px]">npx wrangler login</code><code className="block break-all font-mono text-[10px]">npx wrangler d1 create life-workshop-sync</code></li>
-          <li className="rounded-lg bg-secondary/50 p-3"><strong className="block text-foreground">2. 创建 R2 存储桶</strong><code className="mt-1 block break-all font-mono text-[10px]">npx wrangler r2 bucket create life-workshop-sync-blobs</code></li>
+          <li className="rounded-lg bg-secondary/50 p-3"><strong className="block text-foreground">2. 创建 KV 命名空间</strong><code className="mt-1 block break-all font-mono text-[10px]">npx wrangler kv namespace create life-workshop-sync-blobs</code></li>
           <li className="rounded-lg bg-secondary/50 p-3"><strong className="block text-foreground">3. 填写 database_id 并初始化</strong><code className="mt-1 block break-all font-mono text-[10px]">npx wrangler d1 execute life-workshop-sync --remote --file schema.sql</code></li>
           <li className="rounded-lg bg-secondary/50 p-3"><strong className="block text-foreground">4. 设置密钥并部署</strong><code className="mt-1 block break-all font-mono text-[10px]">npx wrangler secret put SYNC_TOKEN</code><code className="block break-all font-mono text-[10px]">npx wrangler deploy</code></li>
         </ol>

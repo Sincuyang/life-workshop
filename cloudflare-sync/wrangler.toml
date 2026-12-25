@@ -5,8 +5,8 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "life-workshop-sync"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "56595459-4f0c-498e-af65-26f5ba58b2f1"
 
-[[r2_buckets]]
+[[kv_namespaces]]
 binding = "BLOBS"
-bucket_name = "life-workshop-sync-blobs"
+id = "5fb2289446af48ab997e96f04613d1ca"

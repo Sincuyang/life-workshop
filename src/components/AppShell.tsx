@@ -13,7 +13,7 @@ const titles: Record<string, { title: string; subtitle: string }> = {
   "/library": { title: "资料库", subtitle: "统一管理图片、视频、文档和附件" },
   "/search": { title: "搜索", subtitle: "跨工作空间、栏目与素材快速定位" },
   "/backup": { title: "备份与恢复", subtitle: "完整导出、校验、恢复与独立保存" },
-  "/sync": { title: "云同步", subtitle: "Cloudflare Workers、D1、R2 多设备增量同步" },
+  "/sync": { title: "云同步", subtitle: "Cloudflare Workers、D1、KV 多设备增量同步" },
   "/categories": { title: "事件分类", subtitle: "组织事件类型、排序与数量统计" },
   "/templates": { title: "事件模板", subtitle: "定义可复用的多级内容结构、字段与发布版本" },
   "/content-library": { title: "内容库", subtitle: "沉淀可重复使用的服装、道具、动作和菜品定义" },

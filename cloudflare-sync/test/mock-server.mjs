@@ -59,12 +59,16 @@ const DB = { prepare: (sql) => new Statement(sql) };
 const R2 = {
   async put(key, value, options) {
     const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
-    blobs.set(`r2:${key}`, { bytes: new Uint8Array(bytes), httpMetadata: options?.httpMetadata, etag: String(++etag) });
+    const contentType = options?.metadata?.contentType ?? options?.httpMetadata?.contentType ?? "application/octet-stream";
+    blobs.set(`r2:${key}`, { bytes: new Uint8Array(bytes), httpMetadata: { contentType }, etag: String(++etag) });
   },
   async get(key) {
+    return this.getWithMetadata(key);
+  },
+  async getWithMetadata(key) {
     const object = blobs.get(`r2:${key}`);
     if (!object) return null;
-    return { body: new Blob([object.bytes]).stream(), httpMetadata: object.httpMetadata, httpEtag: object.etag };
+    return { value: object.bytes.buffer.slice(object.bytes.byteOffset, object.bytes.byteOffset + object.bytes.byteLength), metadata: { contentType: object.httpMetadata?.contentType } };
   },
 };
 
