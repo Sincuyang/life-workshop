@@ -28,6 +28,8 @@ export interface EventMood {
   id: string;
   emoji: string;
   label: string;
+  valence?: number;
+  energy?: number;
 }
 export type EventMediaMode = "video" | "live";
 export type TimelineViewContentType = TimelineEventType | "important";
@@ -90,6 +92,7 @@ export interface TimelineEvent {
   typography?: EventTypographySettings;
   mood?: EventMood;
   mediaMode?: EventMediaMode;
+  focusScore?: number;
   cardLayout?: "multi-image";
 }
 
@@ -212,6 +215,7 @@ export interface EventInput {
   specialConfig?: SpecialEventConfig;
   mood?: EventMood;
   mediaMode?: EventMediaMode;
+  focusScore?: number;
   mockImage?: string;
   cardLayout?: TimelineEvent["cardLayout"];
 }
@@ -222,6 +226,17 @@ export interface EventCategoryRecord {
   color: string;
   sortOrder: number;
   builtIn: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActivityIntervalRecord {
+  id: string;
+  eventId: string;
+  startTime: string;
+  endTime: string;
+  allDay?: boolean;
+  timezone?: string;
   createdAt: string;
   updatedAt: string;
 }

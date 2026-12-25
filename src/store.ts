@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createId, db, DEFAULT_CATEGORY_ID, DEFAULT_COLLECTION_ID, DEFAULT_WORKSPACE_ID, ensureSeeded } from "./db";
 import type {
+  ActivityIntervalRecord,
   AssetRecord,
   AssetReference,
   BlobRecord,
@@ -50,6 +51,7 @@ interface EventPatch {
   typography?: TimelineEvent["typography"];
   mood?: TimelineEvent["mood"];
   mediaMode?: TimelineEvent["mediaMode"];
+  focusScore?: TimelineEvent["focusScore"];
 }
 
 interface AppState {
@@ -71,6 +73,7 @@ interface AppState {
   contentLibraryItems: ContentLibraryItemRecord[];
   eventContentNodes: EventContentNode[];
   importantEvents: ImportantEventRecord[];
+  activityIntervals: ActivityIntervalRecord[];
   importantLayerVisibility: { rail: boolean; anchored: boolean };
   fixedCardZoom: boolean;
   timelineViews: TimelineViewRecord[];
@@ -106,7 +109,7 @@ interface AppState {
   persistEventRect: (id: string) => Promise<void>;
   reprojectEventRects: (from: CameraState, to: CameraState) => void;
   persistEventRects: () => Promise<void>;
-  updateEventFields: (id: string, patch: Partial<Pick<TimelineEvent, "title" | "description" | "date" | "category" | "categoryId" | "tags" | "contentType" | "eventType" | "specialConfig" | "typography" | "mood" | "mediaMode">>) => void;
+  updateEventFields: (id: string, patch: Partial<Pick<TimelineEvent, "title" | "description" | "date" | "category" | "categoryId" | "tags" | "contentType" | "eventType" | "specialConfig" | "typography" | "mood" | "mediaMode" | "focusScore">>) => void;
   persistEventFields: (id: string) => Promise<void>;
   setCamera: (camera: CameraState) => void;
   persistCamera: () => Promise<void>;
@@ -182,6 +185,8 @@ interface AppState {
   selectTimelineView: (id: string) => Promise<void>;
   setTimelineOrientation: (orientation: TimelineOrientation) => Promise<void>;
   setVerticalTimelineScrollTop: (scrollTop: number) => Promise<void>;
+  addActivityInterval: (eventId: string, startTime: string, endTime: string) => Promise<ActivityIntervalRecord | null>;
+  deleteActivityInterval: (id: string) => Promise<void>;
   selectEvent: (id: string | null) => void;
   setTheme: (theme: "light" | "dark") => Promise<void>;
   openCreateEvent: () => void;
@@ -291,7 +296,7 @@ function descendantIds(nodes: Array<{ id: string; parentId: string | null }>, ro
 
 export const useAppStore = create<AppState>((set, get) => {
   async function refreshFromDb() {
-    const [events, assets, assetRefs, presentations, workspaces, collections, contentRelations, eventCategories, contentBlocks, eventTemplates, templateVersions, templateNodes, contentLibraryItems, eventContentNodes, importantEvents, timelineViews, blobs] = await Promise.all([
+    const [events, assets, assetRefs, presentations, workspaces, collections, contentRelations, eventCategories, contentBlocks, eventTemplates, templateVersions, templateNodes, contentLibraryItems, eventContentNodes, importantEvents, timelineViews, activityIntervals, blobs] = await Promise.all([
       db.events.toArray(),
       db.assets.toArray(),
       db.assetRefs.toArray(),
@@ -308,6 +313,7 @@ export const useAppStore = create<AppState>((set, get) => {
       db.eventContentNodes.toArray(),
       db.importantEvents.toArray(),
       db.timelineViews.toArray(),
+      db.activityIntervals.toArray(),
       db.blobs.toArray(),
     ]);
     const blobMap = new Map(blobs.map((item) => [item.id, item.blob]));
@@ -335,6 +341,7 @@ export const useAppStore = create<AppState>((set, get) => {
         eventContentNodes,
         importantEvents: importantEvents.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.priority.localeCompare(b.priority)),
         timelineViews: timelineViews.sort((a, b) => Number(Boolean(b.builtIn)) - Number(Boolean(a.builtIn)) || a.sortOrder - b.sortOrder),
+        activityIntervals: activityIntervals.sort((a, b) => a.startTime.localeCompare(b.startTime)),
         assetUrls: nextUrls,
       };
     });
@@ -359,6 +366,7 @@ export const useAppStore = create<AppState>((set, get) => {
     contentLibraryItems: [],
     eventContentNodes: [],
     importantEvents: [],
+    activityIntervals: [],
     importantLayerVisibility: { rail: true, anchored: false },
     fixedCardZoom: true,
     timelineViews: [],
@@ -546,6 +554,7 @@ export const useAppStore = create<AppState>((set, get) => {
         eventType,
         specialConfig: input.specialConfig,
         mood: input.mood,
+        focusScore: input.focusScore,
         mediaMode: input.mediaMode ?? (visualAsset?.kind === "video" ? "video" : undefined),
         cardLayout: input.cardLayout,
       };
@@ -735,12 +744,14 @@ export const useAppStore = create<AppState>((set, get) => {
       const relationIds = get().contentRelations.filter((relation) => relation.sourceEventId === id || (relation.targetType === "event" && relation.targetId === id)).map((relation) => relation.id);
       const blockIds = get().contentBlocks.filter((block) => block.eventId === id).map((block) => block.id);
       const contentNodeIds = get().eventContentNodes.filter((node) => node.eventId === id).map((node) => node.id);
-      await db.transaction("rw", [db.events, db.assets, db.assetRefs, db.contentRelations, db.contentBlocks, db.eventContentNodes, db.blobs], async () => {
+      const intervalIds = get().activityIntervals.filter((interval) => interval.eventId === id).map((interval) => interval.id);
+      await db.transaction("rw", [db.events, db.assets, db.assetRefs, db.contentRelations, db.contentBlocks, db.eventContentNodes, db.activityIntervals, db.blobs], async () => {
         await db.events.delete(id);
         await db.assetRefs.bulkDelete(eventRefs.map((ref) => ref.id));
         await db.contentRelations.bulkDelete(relationIds);
         await db.contentBlocks.bulkDelete(blockIds);
         await db.eventContentNodes.bulkDelete(contentNodeIds);
+        await db.activityIntervals.bulkDelete(intervalIds);
         await db.assets.bulkDelete(orphanIds);
         await db.blobs.bulkDelete(orphanIds);
       });
@@ -776,6 +787,7 @@ export const useAppStore = create<AppState>((set, get) => {
         createdAt: now,
       }));
       const copiedBlocks = get().contentBlocks.filter((block) => block.eventId === id).map((block) => ({ ...block, id: createId("blk"), eventId: copyId, createdAt: now, updatedAt: now }));
+      const copiedIntervals = get().activityIntervals.filter((interval) => interval.eventId === id).map((interval) => ({ ...interval, id: createId("interval"), eventId: copyId, createdAt: now, updatedAt: now }));
       const copy: TimelineEvent = {
         ...source,
         id: copyId,
@@ -786,11 +798,12 @@ export const useAppStore = create<AppState>((set, get) => {
         createdAt: now,
         updatedAt: now,
       };
-      await db.transaction("rw", db.events, db.assetRefs, db.contentBlocks, db.eventContentNodes, async () => {
+      await db.transaction("rw", db.events, db.assetRefs, db.contentBlocks, db.eventContentNodes, db.activityIntervals, async () => {
         await db.events.put(copy);
         await db.assetRefs.bulkPut(copiedRefs);
         await db.contentBlocks.bulkPut(copiedBlocks);
         if (copiedNodes.length) await db.eventContentNodes.bulkPut(copiedNodes);
+        if (copiedIntervals.length) await db.activityIntervals.bulkPut(copiedIntervals);
       });
       await refreshFromDb();
       set({ selectedEventId: copyId });
@@ -841,7 +854,7 @@ export const useAppStore = create<AppState>((set, get) => {
       const event = get().events.find((item) => item.id === id);
       if (!event) return;
       const updatedAt = new Date().toISOString();
-      await db.events.update(id, { title: event.title, description: event.description, date: event.date, category: event.category, categoryId: event.categoryId, tags: event.tags, contentType: event.contentType, eventType: event.eventType, specialConfig: event.specialConfig, typography: event.typography, mood: event.mood, mediaMode: event.mediaMode, updatedAt });
+      await db.events.update(id, { title: event.title, description: event.description, date: event.date, category: event.category, categoryId: event.categoryId, tags: event.tags, contentType: event.contentType, eventType: event.eventType, specialConfig: event.specialConfig, typography: event.typography, mood: event.mood, mediaMode: event.mediaMode, focusScore: event.focusScore, updatedAt });
       set((state) => ({ events: state.events.map((item) => item.id === id ? { ...item, updatedAt } : item) }));
     },
 
@@ -1704,6 +1717,32 @@ export const useAppStore = create<AppState>((set, get) => {
     setVerticalTimelineScrollTop: async (verticalTimelineScrollTop) => {
       set({ verticalTimelineScrollTop });
       await db.settings.put({ key: "verticalTimelineScrollTop", value: verticalTimelineScrollTop });
+    },
+
+    addActivityInterval: async (eventId, startTime, endTime) => {
+      if (!get().events.some((event) => event.id === eventId)) return null;
+      const start = new Date(startTime);
+      const end = new Date(endTime);
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) throw new Error("结束时间必须晚于开始时间。");
+      if (end.getTime() - start.getTime() > 31 * 24 * 60 * 60 * 1000) throw new Error("单个时间区间不能超过 31 天。");
+      const now = new Date().toISOString();
+      const record: ActivityIntervalRecord = {
+        id: createId("interval"),
+        eventId,
+        startTime: start.toISOString(),
+        endTime: end.toISOString(),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.activityIntervals.put(record);
+      await refreshFromDb();
+      return record;
+    },
+
+    deleteActivityInterval: async (id) => {
+      await db.activityIntervals.delete(id);
+      await refreshFromDb();
     },
 
     selectEvent: (id) => set({ selectedEventId: id }),

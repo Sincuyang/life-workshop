@@ -12,6 +12,7 @@ import { ContentLibraryPage } from "./pages/ContentLibraryPage";
 import { EventContentWorkspace } from "./pages/EventContentWorkspace";
 import { DownloadPage } from "./pages/DownloadPage";
 import { CloudSyncPage } from "./pages/CloudSyncPage";
+import { InsightsPage } from "./pages/InsightsPage";
 import { useAppStore } from "./store";
 import { CloudSyncRuntime } from "./sync/CloudSyncRuntime";
 
@@ -32,6 +33,7 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<DashboardPage />} />
         <Route path="timeline" element={<TimelinePage />} />
+        <Route path="insights" element={<InsightsPage />} />
         <Route path="library" element={<AssetLibraryPage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="backup" element={<BackupPage />} />

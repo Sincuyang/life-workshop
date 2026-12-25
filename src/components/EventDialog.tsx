@@ -5,6 +5,7 @@ import type { EventCategory, EventContentType, EventMediaMode, EventMood, Specia
 import { countdownThemeLabels, holidayTypeLabels, specialEventTypeMeta } from "../features/timeline/specialEvents";
 import { Button } from "./ui/button";
 import { EventMoodPicker } from "./EventMoodPicker";
+import { EventFocusPicker } from "./EventFocusPicker";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 
 const categories: EventCategory[] = ["成长", "生活", "项目", "旅行", "关系", "未分类"];
@@ -36,6 +37,7 @@ export function EventDialog() {
   const [eventType, setEventType] = useState<TimelineEventType>("normal");
   const [specialConfig, setSpecialConfig] = useState<SpecialEventConfig>({});
   const [mood, setMood] = useState<EventMood | undefined>();
+  const [focusScore, setFocusScore] = useState<number | undefined>();
   const [mediaMode, setMediaMode] = useState<EventMediaMode>("video");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -55,6 +57,7 @@ export function EventDialog() {
     setEventType(editing?.eventType ?? "normal");
     setSpecialConfig(editing?.specialConfig ? { ...editing.specialConfig } : {});
     setMood(editing?.mood ? { ...editing.mood } : undefined);
+    setFocusScore(editing?.focusScore);
     setMediaMode(editing?.mediaMode ?? "video");
     setMobileQuick(!editing && window.innerWidth < 768);
     setError("");
@@ -93,9 +96,9 @@ export function EventDialog() {
     setSaving(true);
     try {
       const normalizedSpecial: SpecialEventConfig | undefined = eventType === "normal" ? undefined : eventType === "anniversary" ? { yearly: Boolean(specialConfig.yearly) } : eventType === "holiday" ? { endDate: specialConfig.endDate && specialConfig.endDate >= date ? specialConfig.endDate : date, holidayType: specialConfig.holidayType ?? "other" } : eventType === "deadline" ? { dueTime: specialConfig.dueTime || "18:00", reminderMinutes: specialConfig.reminderMinutes ?? 60, completed: Boolean(specialConfig.completed) } : eventType === "countdown" ? { targetTime: specialConfig.targetTime || "00:00", countdownTheme: specialConfig.countdownTheme ?? "blue", keepAfterArrival: specialConfig.keepAfterArrival !== false } : { stage: specialConfig.stage?.trim() || undefined };
-      const input = { title: title.trim(), description: description.trim(), date, category, categoryId: eventCategories.find((item) => item.name === category)?.id, tags: parseTags(tags), files, templateVersionId: eventType === "normal" && templateVersionId ? templateVersionId : undefined, templateRootIds: eventType === "normal" && templateVersionId ? templateRootIds : undefined, contentType, eventType, specialConfig: normalizedSpecial, mood, mediaMode: videoAssets.length || files.some((file) => file.type.startsWith("video/")) ? mediaMode : undefined };
+      const input = { title: title.trim(), description: description.trim(), date, category, categoryId: eventCategories.find((item) => item.name === category)?.id, tags: parseTags(tags), files, templateVersionId: eventType === "normal" && templateVersionId ? templateVersionId : undefined, templateRootIds: eventType === "normal" && templateVersionId ? templateRootIds : undefined, contentType, eventType, specialConfig: normalizedSpecial, mood, focusScore, mediaMode: videoAssets.length || files.some((file) => file.type.startsWith("video/")) ? mediaMode : undefined };
       if (editing) {
-        await editEvent(editing.id, { title: input.title, description: input.description, date: input.date, category: input.category, categoryId: input.categoryId, tags: input.tags, contentType, eventType, specialConfig: normalizedSpecial, mood, mediaMode: input.mediaMode });
+        await editEvent(editing.id, { title: input.title, description: input.description, date: input.date, category: input.category, categoryId: input.categoryId, tags: input.tags, contentType, eventType, specialConfig: normalizedSpecial, mood, focusScore, mediaMode: input.mediaMode });
         if (files.length) await addAssets(editing.id, files);
       } else {
         await createEvent(input);
@@ -134,6 +137,7 @@ export function EventDialog() {
               <input className="h-10 rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} autoFocus placeholder="例如：完成第一次独立旅行" />
             </label>
             <EventMoodPicker value={mood} onChange={setMood} />
+            <EventFocusPicker value={focusScore} onChange={setFocusScore} />
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1.5 text-sm font-medium">
                 {dateLabel}

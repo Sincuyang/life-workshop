@@ -1,8 +1,8 @@
 import { createId, db } from "./db";
-import type { AssetRecord, AssetReference, BlobRecord, CollectionRecord, ContentBlock, ContentLibraryItemRecord, ContentRelation, EventCategoryRecord, EventContentNode, EventTemplateRecord, ImportantEventRecord, PresentationRecord, SettingRecord, TemplateNodeRecord, TemplateVersionRecord, TimelineEvent, TimelineViewRecord, WorkspaceRecord } from "./types";
+import type { ActivityIntervalRecord, AssetRecord, AssetReference, BlobRecord, CollectionRecord, ContentBlock, ContentLibraryItemRecord, ContentRelation, EventCategoryRecord, EventContentNode, EventTemplateRecord, ImportantEventRecord, PresentationRecord, SettingRecord, TemplateNodeRecord, TemplateVersionRecord, TimelineEvent, TimelineViewRecord, WorkspaceRecord } from "./types";
 
 export const BACKUP_FORMAT = "life-workshop.full-backup";
-export const BACKUP_VERSION = 4;
+export const BACKUP_VERSION = 5;
 
 interface BackupBlob {
   id: string;
@@ -28,6 +28,7 @@ export interface BackupPayload {
   eventContentNodes: EventContentNode[];
   importantEvents: ImportantEventRecord[];
   timelineViews: TimelineViewRecord[];
+  activityIntervals: ActivityIntervalRecord[];
   blobs: BackupBlob[];
   settings: SettingRecord[];
 }
@@ -59,6 +60,7 @@ export interface BackupStats {
   contentNodes: number;
   importantEvents: number;
   timelineViews: number;
+  intervals: number;
   attachments: number;
   attachmentBytes: number;
 }
@@ -101,21 +103,22 @@ function statsOf(payload: BackupPayload): BackupStats {
     contentNodes: payload.eventContentNodes.length,
     importantEvents: payload.importantEvents.length,
     timelineViews: payload.timelineViews.length,
+    intervals: payload.activityIntervals.length,
     attachments: payload.blobs.length,
     attachmentBytes: payload.blobs.reduce((sum, item) => sum + item.size, 0),
   };
 }
 
 export async function createBackup(): Promise<{ backup: BackupPackage; text: string }> {
-  const [workspaces, collections, events, assets, assetRefs, presentations, contentRelations, eventCategories, contentBlocks, eventTemplates, templateVersions, templateNodes, contentLibraryItems, eventContentNodes, importantEvents, timelineViews, blobRecords, settings] = await Promise.all([
-    db.workspaces.toArray(), db.collections.toArray(), db.events.toArray(), db.assets.toArray(), db.assetRefs.toArray(), db.presentations.toArray(), db.contentRelations.toArray(), db.eventCategories.toArray(), db.contentBlocks.toArray(), db.eventTemplates.toArray(), db.templateVersions.toArray(), db.templateNodes.toArray(), db.contentLibraryItems.toArray(), db.eventContentNodes.toArray(), db.importantEvents.toArray(), db.timelineViews.toArray(), db.blobs.toArray(), db.settings.toArray(),
+  const [workspaces, collections, events, assets, assetRefs, presentations, contentRelations, eventCategories, contentBlocks, eventTemplates, templateVersions, templateNodes, contentLibraryItems, eventContentNodes, importantEvents, timelineViews, activityIntervals, blobRecords, settings] = await Promise.all([
+    db.workspaces.toArray(), db.collections.toArray(), db.events.toArray(), db.assets.toArray(), db.assetRefs.toArray(), db.presentations.toArray(), db.contentRelations.toArray(), db.eventCategories.toArray(), db.contentBlocks.toArray(), db.eventTemplates.toArray(), db.templateVersions.toArray(), db.templateNodes.toArray(), db.contentLibraryItems.toArray(), db.eventContentNodes.toArray(), db.importantEvents.toArray(), db.timelineViews.toArray(), db.activityIntervals.toArray(), db.blobs.toArray(), db.settings.toArray(),
   ]);
   const blobs: BackupBlob[] = [];
   for (const record of blobRecords) {
     const bytes = new Uint8Array(await record.blob.arrayBuffer());
     blobs.push({ id: record.id, type: record.blob.type, size: record.blob.size, base64: bytesToBase64(bytes) });
   }
-  const payload: BackupPayload = { workspaces, collections, events, assets, assetRefs, presentations, contentRelations, eventCategories, contentBlocks, eventTemplates, templateVersions, templateNodes, contentLibraryItems, eventContentNodes, importantEvents, timelineViews, blobs, settings };
+  const payload: BackupPayload = { workspaces, collections, events, assets, assetRefs, presentations, contentRelations, eventCategories, contentBlocks, eventTemplates, templateVersions, templateNodes, contentLibraryItems, eventContentNodes, importantEvents, timelineViews, activityIntervals, blobs, settings };
   const checksum = await sha256(JSON.stringify(payload));
   const backup: BackupPackage = {
     format: BACKUP_FORMAT,
@@ -142,7 +145,7 @@ export async function inspectBackupText(text: string): Promise<BackupPackage> {
     throw new Error("文件不是有效的 JSON 备份。");
   }
   if (!candidate || candidate.format !== BACKUP_FORMAT) throw new Error("这不是人生工坊完整备份文件。");
-  if (![1, 2, 3, BACKUP_VERSION].includes(candidate.formatVersion)) throw new Error(`当前版本不支持备份格式 v${candidate.formatVersion}。`);
+  if (![1, 2, 3, 4, BACKUP_VERSION].includes(candidate.formatVersion)) throw new Error(`当前版本不支持备份格式 v${candidate.formatVersion}。`);
   const rawPayload = candidate.payload;
   if (!rawPayload || !validArray(rawPayload.workspaces) || !validArray(rawPayload.collections) || !validArray(rawPayload.events) || !validArray(rawPayload.assets) || !validArray(rawPayload.assetRefs) || !validArray(rawPayload.presentations) || !validArray(rawPayload.contentRelations) || !validArray(rawPayload.eventCategories) || !validArray(rawPayload.contentBlocks) || !validArray(rawPayload.blobs) || !validArray(rawPayload.settings)) {
     throw new Error("备份数据结构不完整。");
@@ -160,6 +163,7 @@ export async function inspectBackupText(text: string): Promise<BackupPackage> {
     eventContentNodes: Array.isArray(rawPayload.eventContentNodes) ? rawPayload.eventContentNodes : [],
     importantEvents: Array.isArray(rawPayload.importantEvents) ? rawPayload.importantEvents : [],
     timelineViews: Array.isArray(rawPayload.timelineViews) ? rawPayload.timelineViews : [],
+    activityIntervals: Array.isArray(rawPayload.activityIntervals) ? rawPayload.activityIntervals : [],
   };
   candidate.payload = payload;
   candidate.stats = statsOf(payload);
@@ -169,8 +173,8 @@ export async function inspectBackupText(text: string): Promise<BackupPackage> {
 export async function restoreBackup(backup: BackupPackage, mode: "merge" | "replace") {
   const payload = backup.payload;
   if (mode === "replace") {
-    await db.transaction("rw", [db.workspaces, db.collections, db.events, db.assets, db.assetRefs, db.presentations, db.contentRelations, db.eventCategories, db.contentBlocks, db.eventTemplates, db.templateVersions, db.templateNodes, db.contentLibraryItems, db.eventContentNodes, db.importantEvents, db.timelineViews, db.blobs, db.settings], async () => {
-      await Promise.all([db.workspaces.clear(), db.collections.clear(), db.events.clear(), db.assets.clear(), db.assetRefs.clear(), db.presentations.clear(), db.contentRelations.clear(), db.eventCategories.clear(), db.contentBlocks.clear(), db.eventTemplates.clear(), db.templateVersions.clear(), db.templateNodes.clear(), db.contentLibraryItems.clear(), db.eventContentNodes.clear(), db.importantEvents.clear(), db.timelineViews.clear(), db.blobs.clear(), db.settings.clear()]);
+    await db.transaction("rw", [db.workspaces, db.collections, db.events, db.assets, db.assetRefs, db.presentations, db.contentRelations, db.eventCategories, db.contentBlocks, db.eventTemplates, db.templateVersions, db.templateNodes, db.contentLibraryItems, db.eventContentNodes, db.importantEvents, db.timelineViews, db.activityIntervals, db.blobs, db.settings], async () => {
+      await Promise.all([db.workspaces.clear(), db.collections.clear(), db.events.clear(), db.assets.clear(), db.assetRefs.clear(), db.presentations.clear(), db.contentRelations.clear(), db.eventCategories.clear(), db.contentBlocks.clear(), db.eventTemplates.clear(), db.templateVersions.clear(), db.templateNodes.clear(), db.contentLibraryItems.clear(), db.eventContentNodes.clear(), db.importantEvents.clear(), db.timelineViews.clear(), db.activityIntervals.clear(), db.blobs.clear(), db.settings.clear()]);
       await db.workspaces.bulkPut(payload.workspaces);
       await db.collections.bulkPut(payload.collections);
       await db.events.bulkPut(payload.events);
@@ -187,6 +191,7 @@ export async function restoreBackup(backup: BackupPackage, mode: "merge" | "repl
       await db.eventContentNodes.bulkPut(payload.eventContentNodes);
       await db.importantEvents.bulkPut(payload.importantEvents);
       await db.timelineViews.bulkPut(payload.timelineViews);
+      await db.activityIntervals.bulkPut(payload.activityIntervals);
       await db.settings.bulkPut(payload.settings.some((item) => item.key === "seeded") ? payload.settings : [...payload.settings, { key: "seeded", value: true }]);
       await db.blobs.bulkPut(payload.blobs.map((blob): BlobRecord => ({ id: blob.id, blob: new Blob([base64ToBytes(blob.base64)], { type: blob.type }) })));
     });
@@ -318,10 +323,13 @@ export async function restoreBackup(backup: BackupPackage, mode: "merge" | "repl
     createdAt: now,
     updatedAt: now,
   }));
+  const activityIntervals: ActivityIntervalRecord[] = payload.activityIntervals
+    .map((item) => ({ ...item, id: createId("interval"), eventId: eventMap.get(item.eventId) ?? "", createdAt: now, updatedAt: now }))
+    .filter((item) => Boolean(item.eventId));
   const blobs = payload.blobs.map((blob) => ({ originalId: blob.id, record: { id: assetMap.get(blob.id) ?? createId("blob"), blob: new Blob([base64ToBytes(blob.base64)], { type: blob.type }) } }));
   const firstCollection = collections[0];
   const activePresentationId = presentationMap.values().next().value ?? "preset_rainbow";
-  await db.transaction("rw", [db.workspaces, db.collections, db.events, db.assets, db.assetRefs, db.presentations, db.contentRelations, db.eventCategories, db.contentBlocks, db.eventTemplates, db.templateVersions, db.templateNodes, db.contentLibraryItems, db.eventContentNodes, db.importantEvents, db.timelineViews, db.blobs, db.settings], async () => {
+  await db.transaction("rw", [db.workspaces, db.collections, db.events, db.assets, db.assetRefs, db.presentations, db.contentRelations, db.eventCategories, db.contentBlocks, db.eventTemplates, db.templateVersions, db.templateNodes, db.contentLibraryItems, db.eventContentNodes, db.importantEvents, db.timelineViews, db.activityIntervals, db.blobs, db.settings], async () => {
     await db.workspaces.bulkPut(workspaces);
     await db.collections.bulkPut(collections);
     await db.events.bulkPut(events);
@@ -338,6 +346,7 @@ export async function restoreBackup(backup: BackupPackage, mode: "merge" | "repl
     if (eventContentNodes.length) await db.eventContentNodes.bulkPut(eventContentNodes);
     if (importantEvents.length) await db.importantEvents.bulkPut(importantEvents);
     if (timelineViews.length) await db.timelineViews.bulkPut(timelineViews);
+    if (activityIntervals.length) await db.activityIntervals.bulkPut(activityIntervals);
     await db.blobs.bulkPut(blobs.map((item) => item.record));
     await db.settings.bulkPut([
       { key: "activeWorkspaceId", value: firstCollection.workspaceId },
@@ -361,6 +370,7 @@ export async function restoreBackup(backup: BackupPackage, mode: "merge" | "repl
     contentNodes: eventContentNodes.length,
     importantEvents: importantEvents.length,
     timelineViews: timelineViews.length,
+    intervals: activityIntervals.length,
     attachments: blobs.length,
     attachmentBytes: payload.blobs.reduce((sum, item) => sum + item.size, 0),
   };

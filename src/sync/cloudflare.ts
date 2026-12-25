@@ -23,6 +23,7 @@ const SYNC_COLLECTIONS = [
   "eventContentNodes",
   "importantEvents",
   "timelineViews",
+  "activityIntervals",
   "settings",
 ] as const;
 
@@ -110,6 +111,7 @@ const LOCAL_TABLES = [
   db.contentRelations, db.eventCategories, db.contentBlocks, db.eventTemplates,
   db.templateVersions, db.templateNodes, db.contentLibraryItems, db.eventContentNodes,
   db.importantEvents, db.timelineViews, db.settings, db.blobs,
+  db.activityIntervals,
 ];
 
 let activeSync: Promise<CloudflareSyncResult> | null = null;

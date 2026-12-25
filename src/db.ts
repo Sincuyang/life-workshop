@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { AssetRecord, AssetReference, BlobRecord, CollectionRecord, ContentBlock, ContentLibraryItemRecord, ContentRelation, EventCategoryRecord, EventContentNode, EventTemplateRecord, ImportantEventRecord, PresentationRecord, SettingRecord, TemplateNodeRecord, TemplateVersionRecord, TimelineEvent, TimelineViewRecord, WorkspaceRecord } from "./types";
+import type { ActivityIntervalRecord, AssetRecord, AssetReference, BlobRecord, CollectionRecord, ContentBlock, ContentLibraryItemRecord, ContentRelation, EventCategoryRecord, EventContentNode, EventTemplateRecord, ImportantEventRecord, PresentationRecord, SettingRecord, TemplateNodeRecord, TemplateVersionRecord, TimelineEvent, TimelineViewRecord, WorkspaceRecord } from "./types";
 import { builtInPresentations } from "./presentations";
 import { defaultContentEngine } from "./contentDefaults";
 import { defaultImportantEvents } from "./importantEvents";
@@ -21,6 +21,7 @@ class LifeWorkshopDatabase extends Dexie {
   eventContentNodes!: EntityTable<EventContentNode, "id">;
   importantEvents!: EntityTable<ImportantEventRecord, "id">;
   timelineViews!: EntityTable<TimelineViewRecord, "id">;
+  activityIntervals!: EntityTable<ActivityIntervalRecord, "id">;
   blobs!: EntityTable<BlobRecord, "id">;
   settings!: EntityTable<SettingRecord, "key">;
 
@@ -236,6 +237,27 @@ class LifeWorkshopDatabase extends Dexie {
       eventContentNodes: "id, eventId, templateVersionId, templateNodeId, parentId, kind, order",
       importantEvents: "id, startDate, endDate, kind, priority, updatedAt",
       timelineViews: "id, builtIn, sortOrder, updatedAt",
+      blobs: "id",
+      settings: "key",
+    });
+    this.version(10).stores({
+      events: "id, date, updatedAt, workspaceId, collectionId, categoryId, templateVersionId",
+      assets: "id, kind, category",
+      assetRefs: "id, assetId, eventId, targetType, targetId",
+      presentations: "id, builtIn, updatedAt",
+      workspaces: "id, updatedAt",
+      collections: "id, workspaceId, type",
+      contentRelations: "id, sourceEventId, targetType, targetId",
+      eventCategories: "id, sortOrder, name",
+      contentBlocks: "id, eventId, type, order",
+      eventTemplates: "id, status, categoryId, publishedVersionId",
+      templateVersions: "id, templateId, state, version",
+      templateNodes: "id, templateVersionId, parentId, kind, order",
+      contentLibraryItems: "id, parentId, kind, archived, sortOrder",
+      eventContentNodes: "id, eventId, templateVersionId, templateNodeId, parentId, kind, order",
+      importantEvents: "id, startDate, endDate, kind, priority, updatedAt",
+      timelineViews: "id, builtIn, sortOrder, updatedAt",
+      activityIntervals: "id, eventId, startTime, endTime, updatedAt",
       blobs: "id",
       settings: "key",
     });

@@ -15,6 +15,7 @@ const COLLECTIONS = new Set([
   "eventContentNodes",
   "importantEvents",
   "timelineViews",
+  "activityIntervals",
   "settings",
 ]);
 
