@@ -48,6 +48,8 @@ interface EventPatch {
   eventType?: TimelineEvent["eventType"];
   specialConfig?: TimelineEvent["specialConfig"];
   typography?: TimelineEvent["typography"];
+  mood?: TimelineEvent["mood"];
+  mediaMode?: TimelineEvent["mediaMode"];
 }
 
 interface AppState {
@@ -104,7 +106,7 @@ interface AppState {
   persistEventRect: (id: string) => Promise<void>;
   reprojectEventRects: (from: CameraState, to: CameraState) => void;
   persistEventRects: () => Promise<void>;
-  updateEventFields: (id: string, patch: Partial<Pick<TimelineEvent, "title" | "description" | "date" | "category" | "categoryId" | "tags" | "contentType" | "eventType" | "specialConfig" | "typography">>) => void;
+  updateEventFields: (id: string, patch: Partial<Pick<TimelineEvent, "title" | "description" | "date" | "category" | "categoryId" | "tags" | "contentType" | "eventType" | "specialConfig" | "typography" | "mood" | "mediaMode">>) => void;
   persistEventFields: (id: string) => Promise<void>;
   setCamera: (camera: CameraState) => void;
   persistCamera: () => Promise<void>;
@@ -192,6 +194,10 @@ function assetKind(file: Pick<File, "type" | "name">): AssetRecord["kind"] {
   if (file.type.startsWith("video/")) return "video";
   if (file.type === "application/pdf" || /\.(docx?|xlsx?|pptx?|txt|md|csv)$/i.test(file.name)) return "document";
   return "attachment";
+}
+
+function isVisualAssetKind(kind: AssetRecord["kind"]): kind is "image" | "video" {
+  return kind === "image" || kind === "video";
 }
 
 function revokeUrls(urls: Record<string, string>) {
@@ -473,11 +479,11 @@ export const useAppStore = create<AppState>((set, get) => {
         tags: [],
         createdAt: now,
       }});
-      const imageAsset = assets.find((asset) => asset.kind === "image");
+      const visualAsset = assets.find((asset) => isVisualAssetKind(asset.kind));
       const refs: AssetReference[] = assets.map((asset) => ({ id: createId("ref"), assetId: asset.id, eventId: id, role: asset.kind, createdAt: now }));
       const templateVersionId = input.templateVersionId && get().templateVersions.some((version) => version.id === input.templateVersionId && version.state === "published") ? input.templateVersionId : undefined;
       const contentNodes = buildTemplateInstanceNodes(templateVersionId, id, input.templateRootIds, get().templateNodes, now);
-      const contentType = input.contentType ?? (imageAsset ? "mixed" : "text");
+      const contentType = input.contentType ?? (visualAsset ? "mixed" : "text");
       const existingEvents = get().events;
       const cardTint = randomCardTint(existingEvents[existingEvents.length - 1]?.cardTint);
       const eventType = input.eventType ?? "normal";
@@ -529,7 +535,7 @@ export const useAppStore = create<AppState>((set, get) => {
         width,
         height,
         mockImage: input.mockImage,
-        coverAssetId: imageAsset?.id,
+        coverAssetId: visualAsset?.id,
         createdAt: now,
         updatedAt: now,
         workspaceId,
@@ -539,6 +545,8 @@ export const useAppStore = create<AppState>((set, get) => {
         cardTint,
         eventType,
         specialConfig: input.specialConfig,
+        mood: input.mood,
+        mediaMode: input.mediaMode ?? (visualAsset?.kind === "video" ? "video" : undefined),
         cardLayout: input.cardLayout,
       };
       await db.transaction("rw", [db.events, db.assets, db.assetRefs, db.contentBlocks, db.eventContentNodes, db.blobs], async () => {
@@ -569,15 +577,20 @@ export const useAppStore = create<AppState>((set, get) => {
       const refs: AssetReference[] = assets.map((asset) => ({ id: createId("ref"), assetId: asset.id, eventId, role: asset.kind, createdAt: now }));
       const event = await db.events.get(eventId);
       if (!event) return;
-      const existingImageRef = get().assetRefs.some((ref) => ref.eventId === eventId && get().assets.find((asset) => asset.id === ref.assetId)?.kind === "image");
-      const firstNewImage = assets.find((asset) => asset.kind === "image");
+      const existingVisualRef = get().assetRefs.some((ref) => {
+        if (ref.eventId !== eventId) return false;
+        const referencedAsset = get().assets.find((asset) => asset.id === ref.assetId);
+        return referencedAsset ? isVisualAssetKind(referencedAsset.kind) : false;
+      });
+      const firstNewVisual = assets.find((asset) => isVisualAssetKind(asset.kind));
       await db.transaction("rw", db.events, db.assets, db.assetRefs, db.blobs, async () => {
         await db.assets.bulkPut(assets);
         await db.assetRefs.bulkPut(refs);
         await db.blobs.bulkPut(files.map((file, i) => ({ id: assets[i].id, blob: file })));
         await db.events.update(eventId, {
-          coverAssetId: event.coverAssetId ?? firstNewImage?.id,
-          mockImage: existingImageRef || firstNewImage ? undefined : event.mockImage,
+          coverAssetId: event.coverAssetId ?? firstNewVisual?.id,
+          mediaMode: event.mediaMode ?? (firstNewVisual?.kind === "video" ? "video" : undefined),
+          mockImage: existingVisualRef || firstNewVisual ? undefined : event.mockImage,
           updatedAt: now,
         });
       });
@@ -606,8 +619,9 @@ export const useAppStore = create<AppState>((set, get) => {
       await db.transaction("rw", db.events, db.assetRefs, async () => {
         await db.assetRefs.put({ id: createId("ref"), assetId, eventId, role: asset.kind, createdAt: now });
         await db.events.update(eventId, {
-          coverAssetId: event.coverAssetId ?? (asset.kind === "image" ? assetId : undefined),
-          mockImage: asset.kind === "image" && !event.coverAssetId ? undefined : event.mockImage,
+          coverAssetId: event.coverAssetId ?? (isVisualAssetKind(asset.kind) ? assetId : undefined),
+          mediaMode: event.mediaMode ?? (!event.coverAssetId && asset.kind === "video" ? "video" : undefined),
+          mockImage: isVisualAssetKind(asset.kind) && !event.coverAssetId ? undefined : event.mockImage,
           updatedAt: now,
         });
       });
@@ -619,11 +633,16 @@ export const useAppStore = create<AppState>((set, get) => {
       const event = get().events.find((item) => item.id === eventId);
       if (!event || !refs.length) return;
       const remainingRefs = get().assetRefs.filter((ref) => ref.eventId === eventId && ref.assetId !== assetId);
-      const nextImage = remainingRefs.map((ref) => get().assets.find((asset) => asset.id === ref.assetId)).find((asset) => asset?.kind === "image");
+      const nextVisual = remainingRefs.map((ref) => get().assets.find((asset) => asset.id === ref.assetId)).find((asset) => asset ? isVisualAssetKind(asset.kind) : false);
       await db.transaction("rw", db.events, db.assetRefs, async () => {
         await db.assetRefs.bulkDelete(refs.map((ref) => ref.id));
         if (event.coverAssetId === assetId) {
-          await db.events.update(eventId, { coverAssetId: nextImage?.id, mockImage: undefined, updatedAt: new Date().toISOString() });
+          await db.events.update(eventId, {
+            coverAssetId: nextVisual?.id,
+            mediaMode: nextVisual?.kind === "video" ? (event.mediaMode ?? "video") : undefined,
+            mockImage: undefined,
+            updatedAt: new Date().toISOString(),
+          });
         }
       });
       await refreshFromDb();
@@ -638,12 +657,22 @@ export const useAppStore = create<AppState>((set, get) => {
       await db.transaction("rw", db.events, db.assets, db.assetRefs, db.blobs, async () => {
         await db.assets.update(assetId, { kind, name: file.name, type: file.type || "application/octet-stream", size: file.size, updatedAt });
         await db.blobs.put({ id: assetId, blob: file });
-        if (kind !== "image") {
+        if (!isVisualAssetKind(kind)) {
           for (const eventId of affectedEventIds) {
             const event = get().events.find((item) => item.id === eventId);
             if (event?.coverAssetId !== assetId) continue;
-            const nextCover = get().assetRefs.filter((ref) => ref.eventId === eventId && ref.assetId !== assetId).map((ref) => get().assets.find((item) => item.id === ref.assetId)).find((item) => item?.kind === "image");
-            await db.events.update(eventId, { coverAssetId: nextCover?.id, mockImage: undefined, updatedAt });
+            const nextCover = get().assetRefs.filter((ref) => ref.eventId === eventId && ref.assetId !== assetId).map((ref) => get().assets.find((item) => item.id === ref.assetId)).find((item) => item ? isVisualAssetKind(item.kind) : false);
+            await db.events.update(eventId, {
+              coverAssetId: nextCover?.id,
+              mediaMode: nextCover?.kind === "video" ? (event.mediaMode ?? "video") : undefined,
+              mockImage: undefined,
+              updatedAt,
+            });
+          }
+        } else if (kind === "video") {
+          for (const eventId of affectedEventIds) {
+            const event = get().events.find((item) => item.id === eventId);
+            if (event?.coverAssetId === assetId && !event.mediaMode) await db.events.update(eventId, { mediaMode: "video", updatedAt });
           }
         }
       });
@@ -681,13 +710,19 @@ export const useAppStore = create<AppState>((set, get) => {
 
     setCover: async (eventId, assetId) => {
       const asset = get().assets.find((item) => item.id === assetId);
-      if (!asset || asset.kind !== "image") return;
+      if (!asset || !isVisualAssetKind(asset.kind)) return;
       const now = new Date().toISOString();
       await db.transaction("rw", db.events, db.assetRefs, async () => {
         if (!get().assetRefs.some((ref) => ref.eventId === eventId && ref.assetId === assetId)) {
-          await db.assetRefs.put({ id: createId("ref"), assetId, eventId, role: "image", createdAt: now });
+          await db.assetRefs.put({ id: createId("ref"), assetId, eventId, role: asset.kind, createdAt: now });
         }
-        await db.events.update(eventId, { coverAssetId: assetId, mockImage: undefined, updatedAt: now });
+        const event = get().events.find((item) => item.id === eventId);
+        await db.events.update(eventId, {
+          coverAssetId: assetId,
+          mediaMode: asset.kind === "video" ? (event?.mediaMode ?? "video") : undefined,
+          mockImage: undefined,
+          updatedAt: now,
+        });
       });
       await refreshFromDb();
     },
@@ -806,7 +841,7 @@ export const useAppStore = create<AppState>((set, get) => {
       const event = get().events.find((item) => item.id === id);
       if (!event) return;
       const updatedAt = new Date().toISOString();
-      await db.events.update(id, { title: event.title, description: event.description, date: event.date, category: event.category, categoryId: event.categoryId, tags: event.tags, contentType: event.contentType, eventType: event.eventType, specialConfig: event.specialConfig, typography: event.typography, updatedAt });
+      await db.events.update(id, { title: event.title, description: event.description, date: event.date, category: event.category, categoryId: event.categoryId, tags: event.tags, contentType: event.contentType, eventType: event.eventType, specialConfig: event.specialConfig, typography: event.typography, mood: event.mood, mediaMode: event.mediaMode, updatedAt });
       set((state) => ({ events: state.events.map((item) => item.id === id ? { ...item, updatedAt } : item) }));
     },
 

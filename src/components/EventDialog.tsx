@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AlarmClock, Award, FileText, Heart, ImagePlus, Sun, Timer, Trash2 } from "lucide-react";
 import { useAppStore } from "../store";
-import type { EventCategory, EventContentType, SpecialEventConfig, TimelineEventType } from "../types";
+import type { EventCategory, EventContentType, EventMediaMode, EventMood, SpecialEventConfig, TimelineEventType } from "../types";
 import { countdownThemeLabels, holidayTypeLabels, specialEventTypeMeta } from "../features/timeline/specialEvents";
 import { Button } from "./ui/button";
+import { EventMoodPicker } from "./EventMoodPicker";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 
 const categories: EventCategory[] = ["成长", "生活", "项目", "旅行", "关系", "未分类"];
@@ -20,8 +21,9 @@ export function EventDialog() {
   const { editorOpen, editingEventId, selectedEventId, events, assets, assetRefs, assetUrls, eventCategories, eventTemplates, templateVersions, templateNodes, closeEditor, createEvent, editEvent, addAssets, removePhoto, setCover } = useAppStore();
   const editing = events.find((event) => event.id === editingEventId);
   const eventAssets = editing ? [...new Set(assetRefs.filter((ref) => ref.eventId === editing.id && (!ref.targetType || ref.targetType === "event")).map((ref) => ref.assetId))].map((assetId) => assets.find((asset) => asset.id === assetId)).filter((asset): asset is NonNullable<typeof asset> => Boolean(asset)) : [];
-  const photos = eventAssets.filter((asset) => asset.kind === "image");
-  const attachments = eventAssets.filter((asset) => asset.kind !== "image");
+  const visualAssets = eventAssets.filter((asset) => asset.kind === "image" || asset.kind === "video");
+  const videoAssets = visualAssets.filter((asset) => asset.kind === "video");
+  const attachments = eventAssets.filter((asset) => asset.kind !== "image" && asset.kind !== "video");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [date, setDate] = useState("2026-06-01");
@@ -33,6 +35,8 @@ export function EventDialog() {
   const [contentType, setContentType] = useState<EventContentType>("mixed");
   const [eventType, setEventType] = useState<TimelineEventType>("normal");
   const [specialConfig, setSpecialConfig] = useState<SpecialEventConfig>({});
+  const [mood, setMood] = useState<EventMood | undefined>();
+  const [mediaMode, setMediaMode] = useState<EventMediaMode>("video");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [mobileQuick, setMobileQuick] = useState(false);
@@ -50,6 +54,8 @@ export function EventDialog() {
     setContentType(editing?.contentType ?? (editing && (editing.coverAssetId || editing.mockImage) ? "mixed" : editing ? "text" : "mixed"));
     setEventType(editing?.eventType ?? "normal");
     setSpecialConfig(editing?.specialConfig ? { ...editing.specialConfig } : {});
+    setMood(editing?.mood ? { ...editing.mood } : undefined);
+    setMediaMode(editing?.mediaMode ?? "video");
     setMobileQuick(!editing && window.innerWidth < 768);
     setError("");
   }, [editorOpen, editing]);
@@ -87,9 +93,9 @@ export function EventDialog() {
     setSaving(true);
     try {
       const normalizedSpecial: SpecialEventConfig | undefined = eventType === "normal" ? undefined : eventType === "anniversary" ? { yearly: Boolean(specialConfig.yearly) } : eventType === "holiday" ? { endDate: specialConfig.endDate && specialConfig.endDate >= date ? specialConfig.endDate : date, holidayType: specialConfig.holidayType ?? "other" } : eventType === "deadline" ? { dueTime: specialConfig.dueTime || "18:00", reminderMinutes: specialConfig.reminderMinutes ?? 60, completed: Boolean(specialConfig.completed) } : eventType === "countdown" ? { targetTime: specialConfig.targetTime || "00:00", countdownTheme: specialConfig.countdownTheme ?? "blue", keepAfterArrival: specialConfig.keepAfterArrival !== false } : { stage: specialConfig.stage?.trim() || undefined };
-      const input = { title: title.trim(), description: description.trim(), date, category, categoryId: eventCategories.find((item) => item.name === category)?.id, tags: parseTags(tags), files, templateVersionId: eventType === "normal" && templateVersionId ? templateVersionId : undefined, templateRootIds: eventType === "normal" && templateVersionId ? templateRootIds : undefined, contentType, eventType, specialConfig: normalizedSpecial };
+      const input = { title: title.trim(), description: description.trim(), date, category, categoryId: eventCategories.find((item) => item.name === category)?.id, tags: parseTags(tags), files, templateVersionId: eventType === "normal" && templateVersionId ? templateVersionId : undefined, templateRootIds: eventType === "normal" && templateVersionId ? templateRootIds : undefined, contentType, eventType, specialConfig: normalizedSpecial, mood, mediaMode: videoAssets.length || files.some((file) => file.type.startsWith("video/")) ? mediaMode : undefined };
       if (editing) {
-        await editEvent(editing.id, { title: input.title, description: input.description, date: input.date, category: input.category, categoryId: input.categoryId, tags: input.tags, contentType, eventType, specialConfig: normalizedSpecial });
+        await editEvent(editing.id, { title: input.title, description: input.description, date: input.date, category: input.category, categoryId: input.categoryId, tags: input.tags, contentType, eventType, specialConfig: normalizedSpecial, mood, mediaMode: input.mediaMode });
         if (files.length) await addAssets(editing.id, files);
       } else {
         await createEvent(input);
@@ -127,6 +133,7 @@ export function EventDialog() {
               事件标题
               <input className="h-10 rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} autoFocus placeholder="例如：完成第一次独立旅行" />
             </label>
+            <EventMoodPicker value={mood} onChange={setMood} />
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1.5 text-sm font-medium">
                 {dateLabel}
@@ -156,29 +163,36 @@ export function EventDialog() {
               <div className="grid grid-cols-3 gap-2" data-card-content-picker>
                 {([
                   { value: "text", label: "纯文字", hint: "标题、日期与文字记录" },
-                  { value: "image", label: "图片主导", hint: "图片铺满并叠加标题" },
-                  { value: "mixed", label: "图文混合", hint: "图片与文字并排展示" },
+                  { value: "image", label: "媒体主导", hint: "图片或视频铺满并叠加标题" },
+                  { value: "mixed", label: "图文混合", hint: "图片、视频与文字并排展示" },
                 ] as Array<{ value: EventContentType; label: string; hint: string }>).map((option) => <button key={option.value} type="button" data-card-content-option={option.value} onClick={() => setContentType(option.value)} className={`rounded-lg border px-3 py-2 text-left transition-colors ${contentType === option.value ? "border-primary bg-accent text-accent-foreground" : "bg-background hover:bg-secondary"}`}><strong className="block text-xs font-medium">{option.label}</strong><span className="mt-0.5 block text-[10px] opacity-70">{option.hint}</span></button>)}
               </div>
-              <p className="text-[11px] leading-5 text-muted-foreground">{contentType === "text" ? "只展示文字内容，即使事件附有图片，卡片也不会使用图片。" : contentType === "image" ? "上传或关联图片后铺满卡片；未选择图片时暂时按文字布局展示。" : "有图片时图文并排，没有图片时按纯文字布局展示。"}</p>
+              <p className="text-[11px] leading-5 text-muted-foreground">{contentType === "text" ? "只展示文字内容，即使事件附有图片或视频，卡片也不会使用媒体。" : contentType === "image" ? "上传或关联图片、视频后铺满卡片；未选择视觉素材时暂时按文字布局展示。" : "有图片或视频时图文并排，没有媒体时按纯文字布局展示。"}</p>
             </div>}
-            {editing && photos.length > 0 && (
+            {editing && visualAssets.length > 0 && (
               <div className="grid gap-2">
-                <span className="text-sm font-medium">已关联图片</span>
+                <span className="text-sm font-medium">已关联图片与视频</span>
                 <div className="grid grid-cols-3 gap-2">
-                  {photos.map((photo) => {
-                    const cover = editing.coverAssetId === photo.id;
+                  {visualAssets.map((asset) => {
+                    const cover = editing.coverAssetId === asset.id;
                     return (
-                      <div key={photo.id} className={`group relative aspect-[4/3] overflow-hidden rounded-lg border-2 bg-muted ${cover ? "border-primary" : "border-transparent"}`}>
-                        <img src={assetUrls[photo.id]} alt={photo.name} className="h-full w-full object-cover" />
-                        {cover ? <span className="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground">封面</span> : <button type="button" onClick={() => setCover(editing.id, photo.id)} className="absolute inset-x-1.5 bottom-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] text-white opacity-0 transition group-hover:opacity-100">设为封面</button>}
-                        <button type="button" onClick={() => removePhoto(editing.id, photo.id)} className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-slate-900/70 text-white" title="移除图片"><Trash2 className="h-3 w-3" /></button>
+                      <div key={asset.id} data-event-visual={asset.kind} className={`group relative aspect-[4/3] overflow-hidden rounded-lg border-2 bg-muted ${cover ? "border-primary" : "border-transparent"}`}>
+                        {asset.kind === "video" ? <video src={assetUrls[asset.id]} muted playsInline preload="metadata" className="h-full w-full object-cover"/> : <img src={assetUrls[asset.id]} alt={asset.name} className="h-full w-full object-cover" />}
+                        {asset.kind === "video" && <span className="absolute bottom-1.5 left-1.5 rounded bg-slate-900/75 px-1.5 py-0.5 text-[9px] text-white">视频</span>}
+                        {cover ? <span className="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground">封面</span> : <button type="button" onClick={() => setCover(editing.id, asset.id)} className="absolute inset-x-1.5 bottom-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] text-white opacity-0 transition group-hover:opacity-100">设为封面</button>}
+                        <button type="button" onClick={() => removePhoto(editing.id, asset.id)} className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-slate-900/70 text-white" title="移除素材"><Trash2 className="h-3 w-3" /></button>
                       </div>
                     );
                   })}
                 </div>
               </div>
             )}
+            {editing && videoAssets.length > 0 && <div data-media-mode-picker className="grid gap-2 rounded-lg border bg-background p-3">
+              <div><span className="text-xs font-medium">视频卡片展示方式</span><p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">把视频设为封面后生效。视频卡片播完停在最后画面；实况卡片会静音循环，像动态照片一样持续播放。</p></div>
+              <div className="grid grid-cols-2 gap-2">
+                {([["video", "视频卡片", "播放一遍，可打开完整视频"], ["live", "实况卡片", "静音循环并显示 LIVE"]] as Array<[EventMediaMode, string, string]>).map(([value, label, hint]) => <button key={value} type="button" data-media-mode-option={value} aria-pressed={mediaMode === value} onClick={() => setMediaMode(value)} className={`rounded-lg border px-3 py-2 text-left ${mediaMode === value ? "border-primary bg-accent text-accent-foreground" : "bg-card hover:bg-secondary"}`}><strong className="block text-xs font-medium">{label}</strong><span className="mt-0.5 block text-[9px] opacity-70">{hint}</span></button>)}
+              </div>
+            </div>}
             {editing && attachments.length > 0 && <div className="grid gap-2"><span className="text-sm font-medium">已关联附件</span>{attachments.map((asset) => <div key={asset.id} className="flex items-center justify-between rounded-lg border bg-background px-3 py-2 text-xs"><span className="min-w-0 truncate">{asset.name}</span><button type="button" className="text-destructive" onClick={() => removePhoto(editing.id, asset.id)}>移除</button></div>)}</div>}
             <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-3 text-sm hover:bg-secondary/60">
               <span><span className="flex items-center gap-2 font-medium"><ImagePlus className="h-4 w-4" />添加图片或附件</span><span className="mt-1 block text-xs text-muted-foreground">支持图片、视频、PDF、文档等，单文件不超过 25 MB，不上传云端</span></span>

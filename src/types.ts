@@ -24,6 +24,12 @@ export interface EventTypographySettings {
   showDescription?: boolean;
   showDate?: boolean;
 }
+export interface EventMood {
+  id: string;
+  emoji: string;
+  label: string;
+}
+export type EventMediaMode = "video" | "live";
 export type TimelineViewContentType = TimelineEventType | "important";
 export interface TimelineViewRecord {
   id: string;
@@ -82,6 +88,8 @@ export interface TimelineEvent {
   eventType?: TimelineEventType;
   specialConfig?: SpecialEventConfig;
   typography?: EventTypographySettings;
+  mood?: EventMood;
+  mediaMode?: EventMediaMode;
   cardLayout?: "multi-image";
 }
 
@@ -202,6 +210,8 @@ export interface EventInput {
   contentType?: EventContentType;
   eventType?: TimelineEventType;
   specialConfig?: SpecialEventConfig;
+  mood?: EventMood;
+  mediaMode?: EventMediaMode;
   mockImage?: string;
   cardLayout?: TimelineEvent["cardLayout"];
 }

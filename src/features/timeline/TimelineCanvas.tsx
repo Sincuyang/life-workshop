@@ -20,13 +20,12 @@ import { TimelineViewsDialog } from "../../components/TimelineViewsDialog";
 import { VerticalTimeline } from "./VerticalTimeline";
 import { useCoarsePointer } from "../../lib/useCoarsePointer";
 import { MobileTimelineControls, type TimelineInteractionMode } from "./MobileTimelineControls";
+import { resolveEventMedia } from "./eventMedia";
 
-function coverUrl(eventId: string) {
+function coverMedia(eventId: string) {
   const state = useAppStore.getState();
   const event = state.events.find((item) => item.id === eventId);
-  if (!event) return "";
-  if (event.contentType === "text") return "";
-  return (event.coverAssetId && state.assetUrls[event.coverAssetId]) || event.mockImage || "";
+  return event ? resolveEventMedia(event, state.assets, state.assetUrls) : { imageUrl: "", videoUrl: "" };
 }
 
 export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }) {
@@ -768,9 +767,10 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
           {guides.y !== null && <div data-alignment-guide="y" className="pointer-events-none absolute left-0 right-0 z-[8] h-px bg-primary/80 shadow-[0_0_0_1px_rgba(53,104,201,.15)]" style={{ top: guides.y }} />}
         </div>
         <div className="absolute inset-0 z-[4]">
-          {visibleEvents.map((event) => (
-            <EventCard key={event.id} event={event} left={camera.panX + event.x * camera.zoom} top={camera.panY + event.y * camera.zoom} presentation={activePresentation} visualScale={cardScreenScale} imageUrl={coverUrl(event.id)} selected={selectedIds.has(event.id)} photoCount={assetRefs.filter((ref) => ref.eventId === event.id).length} dragging={draggingId === event.id} dark={theme === "dark"} onPointerDown={touchUi && interactionMode === "browse" ? undefined : (e) => beginCardDrag(e, event.id)} onResizePointerDown={(e, mode) => beginResize(e, event.id, mode)} showResizeHandles={!touchUi || interactionMode === "edit"} onToggleDeadline={() => toggleDeadlineComplete(event.id)} />
-          ))}
+          {visibleEvents.map((event) => {
+            const media = coverMedia(event.id);
+            return <EventCard key={event.id} event={event} left={camera.panX + event.x * camera.zoom} top={camera.panY + event.y * camera.zoom} presentation={activePresentation} visualScale={cardScreenScale} imageUrl={media.imageUrl} videoUrl={media.videoUrl} selected={selectedIds.has(event.id)} photoCount={assetRefs.filter((ref) => ref.eventId === event.id).length} dragging={draggingId === event.id} dark={theme === "dark"} onPointerDown={touchUi && interactionMode === "browse" ? undefined : (e) => beginCardDrag(e, event.id)} onResizePointerDown={(e, mode) => beginResize(e, event.id, mode)} showResizeHandles={!touchUi || interactionMode === "edit"} onToggleDeadline={() => toggleDeadlineComplete(event.id)} />;
+          })}
         </div>
         {importantLayerVisibility.rail && <ImportantEventsLayer events={visibleImportantEvents} camera={camera} viewport={viewportSize} showMarkers={!importantLayerVisibility.anchored} compact={touchUi} allowCanvasPan={touchUi && interactionMode === "browse"} interactive={!(touchUi && interactionMode === "edit")} onOpen={(id) => { setImportantEditId(id); setImportantDialogOpen(true); }} />}
         {importantLayerVisibility.anchored && <AnchoredImportantEventsLayer events={visibleImportantEvents} camera={camera} viewport={viewportSize} topInset={importantLayerVisibility.rail ? (touchUi ? 116 : 174) : touchUi ? 8 : 12} compact={touchUi} allowCanvasPan={touchUi && interactionMode === "browse"} interactive={!touchUi} onOpen={(id) => { setImportantEditId(id); setImportantDialogOpen(true); }} />}

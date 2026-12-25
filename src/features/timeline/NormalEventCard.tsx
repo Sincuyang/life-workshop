@@ -71,7 +71,7 @@ function computeLayout(event: TimelineEvent, presentation: PresentationRecord, s
   const minimum = Math.max(12, Math.round(minFont * Math.max(0.86, sizeFactor) * Math.min(1.08, dimensionFactor)));
   const maximum = Math.max(minimum, Math.round(maxFont * sizeFactor * dimensionFactor));
   const hasDescription = settings.showDescription !== false && Boolean(event.description.trim()) && mode !== "typography" && (settings.showDescription === true || screenWidth >= 96);
-  const reserveMeta = (settings.showDate !== false ? 17 : 0) + 13;
+  const reserveMeta = (settings.showDate !== false || Boolean(event.mood) ? 17 : 0) + 13;
   const bodyHeight = Math.max(18, innerHeight - reserveMeta);
   const maxTitleLines = mode === "typography" ? 1 : mode === "center" ? 2 : 3;
   let found = false;
@@ -113,14 +113,20 @@ export function NormalEventCardContent({ event, presentation, visualScale, width
   const settings = event.typography ?? {};
   const screenWidth = event.width * visualScale * widthRatio;
   const screenHeight = event.height * visualScale * heightRatio;
-  const layout = useMemo(() => computeLayout(event, presentation, screenWidth, screenHeight, settings), [event.title, event.description, event.width, event.height, settings.mode, settings.fontSize, settings.horizontalAlign, settings.verticalAlign, settings.showDescription, settings.showDate, presentation.fontFamily, screenWidth, screenHeight, heightRatio]);
+  const layout = useMemo(() => computeLayout(event, presentation, screenWidth, screenHeight, settings), [event.title, event.description, event.width, event.height, event.mood?.id, settings.mode, settings.fontSize, settings.horizontalAlign, settings.verticalAlign, settings.showDescription, settings.showDate, presentation.fontFamily, screenWidth, screenHeight, heightRatio]);
   const px = (value: number) => `${value / Math.max(0.01, visualScale)}px`;
   const justify = layout.vertical === "top" ? "flex-start" : layout.vertical === "bottom" ? "flex-end" : "center";
   const alignItems = layout.horizontal === "center" ? "center" : "flex-start";
   const textAlign = layout.horizontal === "center" ? "center" : "left";
   const compactMeta = screenWidth < 108;
   return <div data-normal-smart-layout={layout.mode} data-title-size={layout.titleSize} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden" style={{ padding: px(layout.padding), justifyContent: justify, alignItems, textAlign, color: dark ? "hsl(var(--foreground))" : "#222936" }}>
-    {settings.showDate !== false && <div className="flex w-full shrink-0 items-center justify-between gap-2 whitespace-nowrap" style={{ fontSize: px(compactMeta ? 9 : 10.5), marginBottom: px(3) }}><span className="font-semibold tabular-nums" style={{ color: accent }}>{compactMeta && <span aria-hidden="true">{event.date.replace(/-/g, ".")}</span>}<span className={compactMeta ? "sr-only" : undefined}>{formatDate(event.date)}</span></span>{!compactMeta && <span className="rounded-full px-1.5 py-0.5 text-[.86em]" style={{ color: accent, backgroundColor: `${accent}18` }}>{event.category}</span>}</div>}
+    {(settings.showDate !== false || event.mood) && <div className="flex w-full shrink-0 items-center justify-between gap-2 whitespace-nowrap" style={{ fontSize: px(compactMeta ? 9 : 10.5), marginBottom: px(3) }}>
+      <span className="flex items-center gap-1.5 font-semibold tabular-nums" style={{ color: accent }}>
+        {settings.showDate !== false && <>{compactMeta && <span aria-hidden="true">{event.date.replace(/-/g, ".")}</span>}<span className={compactMeta ? "sr-only" : undefined}>{formatDate(event.date)}</span></>}
+        {event.mood && <span data-event-mood-badge={`${event.mood.id}:${event.mood.label}`} title={`心情：${event.mood.label}`} aria-label={`心情：${event.mood.label}`} className="inline-grid place-items-center rounded-full bg-amber-100 shadow-sm shadow-amber-200/60 ring-1 ring-amber-300/70 dark:bg-amber-300/20 dark:ring-amber-300/35" style={{ width: px(compactMeta ? 17 : 19), height: px(compactMeta ? 17 : 19), fontSize: px(compactMeta ? 13 : 15), lineHeight: 1 }}>{event.mood.emoji}</span>}
+      </span>
+      {!compactMeta && <span className="rounded-full px-1.5 py-0.5 text-[.86em]" style={{ color: accent, backgroundColor: `${accent}18` }}>{event.category}</span>}
+    </div>}
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden" style={{ justifyContent: justify, alignItems, gap: px(layout.gap) }}>
       <h3 data-smart-title className="w-full font-semibold tracking-tight" style={{ fontSize: px(layout.titleSize), lineHeight: 1.14, letterSpacing: layout.mode === "typography" ? "-.035em" : "-.015em", ...clampStyle(layout.titleLines) }}>{event.title}</h3>
       {layout.showDescription && <p data-smart-description className="w-full text-muted-foreground" style={{ fontSize: px(layout.descriptionSize), lineHeight: 1.42, ...clampStyle(layout.descriptionLines) }}>{event.description}</p>}
