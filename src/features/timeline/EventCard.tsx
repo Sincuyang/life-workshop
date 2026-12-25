@@ -18,12 +18,13 @@ interface Props {
   photoCount: number;
   dragging: boolean;
   dark: boolean;
-  onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onResizePointerDown: (event: ReactPointerEvent<HTMLButtonElement>, mode: "e" | "s" | "se") => void;
+  onPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  onResizePointerDown?: (event: ReactPointerEvent<HTMLButtonElement>, mode: "e" | "s" | "se") => void;
+  showResizeHandles?: boolean;
   onToggleDeadline?: () => void;
 }
 
-export function EventCard({ event, left, top, presentation, visualScale, imageUrl, selected, photoCount, dragging, dark, onPointerDown, onResizePointerDown, onToggleDeadline }: Props) {
+export function EventCard({ event, left, top, presentation, visualScale, imageUrl, selected, photoCount, dragging, dark, onPointerDown, onResizePointerDown, showResizeHandles = true, onToggleDeadline }: Props) {
   const editorial = presentation.cardStyle === "editorial";
   const outline = presentation.cardStyle === "outline";
   const compact = presentation.density === "compact";
@@ -76,10 +77,10 @@ export function EventCard({ event, left, top, presentation, visualScale, imageUr
       </>}
       {!imageOnly && <div data-card-copy className="h-full min-h-0 min-w-0 overflow-hidden"><NormalEventCardContent event={event} presentation={presentation} visualScale={visualScale} widthRatio={mixed ? editorial ? 1 : outline ? 0.67 : 0.62 : 1} heightRatio={mixed && editorial ? 0.57 : 1} accent={accent} dark={dark} onExpandPointerDown={(pointerEvent) => pointerEvent.stopPropagation()} /></div>}
       </>}
-      {selected && <>
-        <button type="button" aria-label="调整宽度" onPointerDown={(e) => onResizePointerDown(e, "e")} className="absolute -right-1 top-1/2 z-10 h-8 w-2 -translate-y-1/2 cursor-ew-resize rounded bg-primary/80" />
-        <button type="button" aria-label="调整高度" onPointerDown={(e) => onResizePointerDown(e, "s")} className="absolute -bottom-1 left-1/2 z-10 h-2 w-8 -translate-x-1/2 cursor-ns-resize rounded bg-primary/80" />
-        <button type="button" aria-label="同时调整宽高" onPointerDown={(e) => onResizePointerDown(e, "se")} className="absolute -bottom-1 -right-1 z-10 h-3.5 w-3.5 cursor-nwse-resize rounded-sm border-b-2 border-r-2 border-primary bg-card" />
+      {selected && showResizeHandles && onResizePointerDown && <>
+        <button type="button" aria-label="调整宽度" onPointerDown={(e) => onResizePointerDown(e, "e")} className="absolute right-0 top-1/2 z-20 h-14 w-5 -translate-y-1/2 cursor-ew-resize rounded-l-full border-l-2 border-primary/70 bg-primary/20" />
+        <button type="button" aria-label="调整高度" onPointerDown={(e) => onResizePointerDown(e, "s")} className="absolute bottom-0 left-1/2 z-20 h-5 w-14 -translate-x-1/2 cursor-ns-resize rounded-t-full border-t-2 border-primary/70 bg-primary/20" />
+        <button type="button" aria-label="同时调整宽高" onPointerDown={(e) => onResizePointerDown(e, "se")} className="absolute bottom-0 right-0 z-30 h-8 w-8 cursor-nwse-resize rounded-tl-xl border-l-2 border-t-2 border-primary bg-card/80 shadow-sm" />
       </>}
     </div>
   );

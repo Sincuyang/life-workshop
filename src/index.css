@@ -67,6 +67,15 @@
   .timeline-toolbar > * { flex-shrink: 0; }
 }
 
+.mobile-timeline-toolbar {
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.mobile-timeline-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
 @layer utilities {
   .scrollbar-thin {
     scrollbar-width: thin;
