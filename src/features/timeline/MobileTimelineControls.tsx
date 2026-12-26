@@ -42,6 +42,7 @@ interface Props {
   onZoomOut: () => void;
   onZoomIn: () => void;
   onOpenPresentation: () => void;
+  artButton: React.ReactNode;
   onOpenTimelineViews: () => void;
   onOpenImportantEvents: () => void;
 }
@@ -57,6 +58,7 @@ export function MobileTimelineControls(props: Props) {
         <button type="button" data-mobile-mode="edit" aria-pressed={editing} onClick={() => props.onModeChange("edit")} className={`flex h-8 items-center gap-1 rounded-md px-2 text-[10px] font-medium ${editing ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}><PencilLine className="h-3.5 w-3.5"/>编辑</button>
       </div>
       <AgeBook compact/><button type="button" data-mobile-tools-toggle onClick={() => setToolsOpen(true)} className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-[11px] font-medium text-muted-foreground"><SlidersHorizontal className="h-3.5 w-3.5"/>设置</button>
+      {props.artButton}
       <button type="button" className="h-10 shrink-0 rounded-lg bg-secondary px-3 text-xs font-medium" onClick={() => props.onOrientationChange("vertical")}>竖向</button>
       <Button data-mobile-add-event size="sm" onClick={props.onAddEvent} className="h-9 shrink-0 px-2.5"><Plus className="h-3.5 w-3.5"/>新增</Button>
       <Button data-mobile-open-card-library size="sm" variant="secondary" onClick={props.onOpenCardLibrary} className="h-9 shrink-0 px-2.5"><LayoutGrid className="h-3.5 w-3.5"/>素材箱</Button>

@@ -1,0 +1,30 @@
+# 数据合同与迁移检查
+
+当前为 **Dexie v10**（库名 life-workshop，src/db.ts）和 **备份 v5**（src/backup.ts）。下列为关系摘要，字段可选性以 src/types.ts 为准。两套版本号和蓝图版本独立。
+
+| 数据域 | 记录与关联 |
+|---|---|
+| 容器 | workspaces → collections.workspaceId → events.collectionId。事件也有 workspaceId，旧记录部分键可选。store 删除栏目会处理其事件，不能假定是软删除。 |
+| 时间与显示 | events 包含 date、x/y、width/height、contentType、eventType、specialConfig 等。activityIntervals.eventId 表示起止时间。importantEvents 有自己的起止日期和优先级。presentations、timelineViews 保存样式与视图，不能和事件内容混用。 |
+| 图片与文件 | assets 是元数据，blobs 以对应 id 存二进制，assetRefs 关联素材与事件或目标，coverAssetId 指定封面。assetUrls 是临时对象地址，不写入长期文件。contentRelations 描述事件与目标的关系。 |
+| 分类与模板 | eventCategories、eventTemplates、templateVersions、templateNodes。模板引用草稿和发布版本，节点以 templateVersionId、parentId、order 成树。创建实例看 buildTemplateInstanceNodes 与 eventContentNodes。contentBlocks 是另一组内容记录，contentLibraryItems 管组和选项。不要通过修改草稿反向更新既有实例。 |
+| 设置 | settings 按 key 存 value。时间线相机 timelineCameraV3、方向和竖向滚动位置等各自持久化。按栏目区分 studio.v1.<id>、people:<id>、profile:<id>；life.market.v1 保存本地安装记录和收藏。分类与模板表本身不按栏目分表。 |
+
+## 导出与传输
+
+- 完整备份格式 life-workshop.full-backup。inspectBackupText 检查版本 1–5、必要数组、附件和校验和；缺少的部分旧表补空。replace 会清表并恢复，merge 创建副本并重映射引用。两者对 settings 的处理不同，见 [K02](KNOWN_ISSUES.md)。校验不等于加密，备份可能含照片和私人资料。
+- 素材与画布蓝图 schema 为 life-workshop、schemaVersion 为 1。lib/blueprint.decode 支持 pack/category/icon/material/eventTemplate 等输入并规范化；lib/studio.readBoard 验证 canvas、样式、卡片、父节点与循环。lib/assistant.draft 处理简化的助手回复。三者不互换。分享前检查内嵌图片、标题与文字。
+- localStorage 的 life.box.*、life.timeline.todaySpan、lw.axis.style 与同步配置/基线不在 Dexie 全库导出的表里。不要把浏览器配置、同步令牌或完整本机存储复制进交接记录。
+- 同步按 src/sync/cloudflare.ts 的 SYNC_COLLECTIONS 读取，跳过 DEVICE_LOCAL_SETTINGS，媒体另走 Blob 路径。Worker 端对照 src/index.js 与 schema.sql（均在 cloudflare-sync）。双方变化未指定解决方式时暂停覆盖。配置后可能自动同步，测试只用隔离库和模拟端点。
+
+## 主题画布可选字段 · 2026-12-26
+
+- 作品仍在当前栏目 `studio.v1.<collectionId>` 的作品数组。Board 可带 topic、start、end、axisLabel、ticks、background 和 wires。无值沿用旧布局，刻度默认显示。自定义轴沿用数组顺序，图层顺序独立。单幅最多 500 个元素，手动连线最多 2000 条，只允许同幅作品内两个不同的有效节点。删除节点移除其手动连线，子节点重新挂到仍保留的上级。
+- Card 新增可选的 kind、rotation、opacity、layer、locked、group、crop、video、points 和 color。旧卡默认无旋转、不透明、未锁定。裁剪存四边百分比，照片和背景写入缩放后的图片数据，视频内嵌 MP4、WebM 或 Ogg，单个上限 8 MiB。画布蓝图沿用 v1 和 24,000,000 字节上限，分享前检查隐私。旧客户端可能忽略新属性或不识别自定义轴。整幅复制、导入、助手另存均生成新作品 ID，剪贴板副本重映射组、父子及内部连线。
+- 通过 store.createEvent 生成普通时间线摘要，事件可选 studioId 指向同一栏目作品，摘要标题和内容是放置时的快照。页面使用 `/timeline?studioCard=<事件ID>` 定位，`/studio?board=<作品ID>` 打开，均受当前栏目约束。删除摘要不删除作品，删除作品不级联删除事件，缺失时提示并回到事件详情。StudioBox 仍复制部分信息。
+- 不改 Dexie 表、备份版本和同步协议。设置仍随全量备份与现有同步路径传输。追加恢复可能缺少作品，详见 K02。相关跨设备恢复未验，不能依赖时间线摘要恢复画布。
+
+## 任何持久化变更前
+
+列出读写者、默认值、旧数据形态、唯一键、跨栏目隔离和删除策略。依次核对类型、Dexie 新版本与升级、store 初始化及刷新、备份两种恢复、同步双方集合及冲突、蓝图、搜索与分析。新增设置明确设备本地还是随库迁移。用合成旧库和新库做往返、重复导入、孤立引用和失败回滚测试。不在真实库试迁移。
+

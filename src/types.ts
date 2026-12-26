@@ -79,6 +79,7 @@ export type ImportantEventInput = Pick<ImportantEventRecord, "title" | "descript
 };
 
 export interface TimelineEvent {
+  studioId?: string;
   personId?:string;
   travelPin?: [number,number];
   stickers?: {glyph:string;name:string;x:number;y:number}[];
@@ -215,6 +216,7 @@ export interface PresentationRecord {
 }
 
 export interface EventInput {
+  studioId?: string;
   personId?:string;
   cardTint?: string;
   typography?: EventTypographySettings;

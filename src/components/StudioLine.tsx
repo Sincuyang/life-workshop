@@ -1,5 +1,18 @@
 import {useId} from "react";
 import type {Style} from "../lib/studio";
+// Vertical projection onto the horizontal StudioLine path, in canvas units.
+export function axisOffset(x:number,length:number,shape:string){
+ const ratio=x/length;
+ if(shape==="折线")return -18*Math.max(0,Math.min(1,(ratio-.32)/.13,(.85-ratio)/.13));
+ if(shape!=="曲线")return 0;
+ let lo=0,hi=1;
+ for(let i=0;i<18;i++){
+  const t=(lo+hi)/2,u=1-t;
+  if(3*u*u*t*.32+3*u*t*t*.68+t*t*t<ratio)lo=t;else hi=t;
+ }
+ const t=(lo+hi)/2;
+ return 3*Math.min(50,length/6)*t*(1-t)*(2*t-1);
+}
 export function StudioLine({x,y,u,v,s}:{x:number;y:number;u:number;v:number;s:Style}){
  const id=useId().replace(/:/g,""),w=s.width,t=s.texture,l=Math.hypot(u-x,v-y),h=Math.min(50,l/6);
  const d="M0 0 "+(s.shape==="曲线"?"C"+l*.32+" "+(-h)+" "+l*.68+" "+h+" "+l+" 0":s.shape==="折线"?"L"+l*.32+" 0 "+l*.45+" -18 "+l*.72+" -18 "+l*.85+" 0 "+l+" 0":"H"+l);

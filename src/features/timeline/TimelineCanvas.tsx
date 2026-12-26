@@ -1,4 +1,5 @@
 import {CardLinks} from "./CardLinks";
+import {ArtDesk} from "../../components/ArtDesk";
 import {TodayControl} from "./TodayControl";
 import {resizePhoto} from "./photoSize";
 import {usePeople} from "../../components/BondBook";
@@ -86,6 +87,8 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
   const [quickTitle, setQuickTitle] = useState("");
   const [viewportSize, setViewportSize] = useState({ width: 900, height: 700 });
   const [presentationOpen, setPresentationOpen] = useState(false);
+  const [design,setDesign]=useState(false);
+  const artButton=<button data-axis-art aria-label="时间轴设计" title="时间轴设计" className="flex h-9 shrink-0 items-center gap-1 rounded-lg border bg-background px-2 text-xs" onClick={()=>{setPanel(null);setDesign(true)}}><Palette size={15}/><span className="hidden lg:inline">美术</span></button>;
   useEffect(()=>{setBondScope("")},[activeCollectionId]);
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [eventScope, setEventScope] = useState<"all" | "regular" | "important">("all");
@@ -779,6 +782,15 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
       saveCamera(next);void persistCamera();
     }
   }
+  const studioCard = search.get("studioCard");
+  useEffect(() => {
+    if (!studioCard) return;
+    const frame = requestAnimationFrame(() => {
+      const event = useAppStore.getState().events.find(e => e.id === studioCard && e.studioId && e.collectionId === activeCollectionId);
+      if (event) locateMaterial(event);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [studioCard, activeCollectionId]);
   const viewStartX = -camera.panX / camera.zoom;
   const viewEndX = (viewportSize.width - camera.panX) / camera.zoom;
   const cardScreenScale = camera.zoom * cardVisualScale(camera.zoom, fixedCardZoom);
@@ -817,13 +829,18 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
 
   return (
     <div data-canvas-focus={immersive || undefined} className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-colors" style={{ background: canvasThemes[activePresentation?.theme ?? "rainbow"][theme] }}>
+      {design&&<ArtDesk key={activeCollectionId} events={visibleEvents} important={visibleImportantEvents} close={()=>setDesign(false)} openItem={id=>{
+        setDesign(false);
+        if(visibleImportantEvents.some(e=>e.id===id)){setImportantEditId(id);setImportantDialogOpen(true);return}
+        selectEvent(id);onEventOpened?.();
+      }}/>}
       {bondScope&&<button data-clear-person-filter className="shrink-0 bg-[#f9e6e5] px-2 py-1 text-xs text-[#803850]" onClick={()=>setBondScope("")}>{scopeLabel}　× 清除筛选</button>}
       {timelineOrientation === "vertical" ? <>
       <div ref={toolbarRef} className="relative z-30 shrink-0 border-b bg-card">
         <div className="flex items-center justify-between gap-1 px-2 py-2" data-vertical-toolbar>
         <select aria-label="切换时间线视图" value={activeView?.id ?? "view_all"} onChange={(event) => { void selectTimelineView(event.target.value); selectEvent(null); }} className="h-10 min-w-0 max-w-40 flex-1 rounded-md border bg-background px-2 text-xs outline-none">{timelineViews.map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
           <button className="flex h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium" data-vertical-filter aria-expanded={panel === "filter"} onClick={() => togglePanel("filter")}><ListFilter size={16}/>筛选{filterCount || ""}</button>
-          {orientationControl}
+          {artButton}{orientationControl}
         </div>
         {panel === "filter" && <section className="canvas-menu vertical-filters"><AgeBook/>
           <h3>筛选记录<button onClick={() => { setCategoryFilter("all"); setEventScope("all"); setDateScope("all"); setImportantKind("all"); }}>重置</button></h3>
@@ -876,6 +893,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         onZoomOut={() => zoomAtCenter(1 / 1.8)}
         onZoomIn={() => zoomAtCenter(1.8)}
         onOpenPresentation={() => setPresentationOpen(true)}
+        artButton={artButton}
         onOpenTimelineViews={() => setTimelineViewsOpen(true)}
         onOpenImportantEvents={() => { setImportantEditId(null); setImportantDialogOpen(true); }}
       />}
@@ -890,6 +908,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
             <SlidersHorizontal size={16}/><span>画布</span>{(timeAdjustMode || continuousAdd) && <i className="h-2 w-2 rounded-full bg-primary"/>}
           </button>
           <div className="ml-auto"/>
+          {artButton}
           <button className="canvas-tool" title="全局搜索" aria-label="全局搜索" onClick={() => navigate("/search?focus=1")}><Search size={16}/></button>
           <button className="canvas-tool" title="沉浸浏览" aria-label="沉浸浏览" data-enter-focus onClick={() => { setPanel(null); setQuickCreate(null); setImmersive(true); }}><Maximize2 size={16}/></button>
           <Button size="sm" className="h-9 rounded-xl px-3" onClick={openCreateEvent}><Plus size={16}/>新建事件</Button>

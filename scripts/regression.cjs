@@ -266,7 +266,7 @@ console.log("Catalog category binding, draft exclusion and published versions pa
 }
 
 {
- const {modes,skins,skin,layout,blueprint,readBoard}=load("lib/studio",{yaml:require("yaml")});
+ const {modes,skins,skin,layout,blueprint,readBoard,axisLayout,duplicateSelection,afterRemoval,wireAnchor}=load("lib/studio",{yaml:require("yaml")});
  const root={id:"root",title:"入学",note:"",date:"2023-09-01",icon:"🎓",x:0,y:0,size:1};
  const branch={...root,id:"b",parent:"root",date:"2027-06-01"};
  for(const mode of modes)for(const i of skins.keys()){
@@ -278,9 +278,76 @@ console.log("Catalog category binding, draft exclusion and published versions pa
  }
  for(const parent of ["b","missing"])assert.throws(()=>readBoard(JSON.stringify({...b,cards:[root,{...branch,parent}]})));
  }
- console.log("Seven studio layouts, nine styles, canvas round trips and invalid branches passed");
+ const extras={...branch,locked:true,opacity:.35,rotation:120,group:"a",layer:7,video:"data:video/webm;base64,AA==",crop:{left:5,right:10,top:0,bottom:0}};
+ const art={...root,id:"art",kind:"arrow",color:"#123456",points:[{x:-13,y:-5},{x:13,y:5}]};
+ const source={mode:"自定义轴",id:"private",name:"合成",topic:"摄影记录",axisLabel:"难度",style:skin(3),ticks:false,background:"data:image/png;base64,AA==",cards:[extras,root,art],wires:[{from:"root",to:"b"}]};
+ const raw=blueprint(source);
+ assert(!("id" in raw));
+ for(const format of [JSON.stringify,require("yaml").stringify]){
+  const parsed=readBoard(format(raw));
+  assert.deepEqual(JSON.parse(JSON.stringify(parsed)),JSON.parse(JSON.stringify((({id,...b})=>b)(source))));
+ }
+ for(const patch of [{wires:[{from:"root",to:"gone"}]},{background:"https://example.org"},{ticks:0},{start:"2027-02-29"}]){
+  assert.throws(()=>readBoard(JSON.stringify({...raw,...patch})));
+ }
+ for(const patch of [{opacity:2},{video:"data:text/plain;base64,AA=="},{crop:{left:85,right:50,top:0,bottom:0}},{kind:"arrow",points:[]}]){
+  assert.throws(()=>readBoard(JSON.stringify({...raw,cards:[{...extras,...patch},root]})));
+ }
+ assert.equal(axisLayout(source.cards,"时间轴")[0].id,"root");
+ assert.equal(axisLayout(source.cards,"自定义轴")[0].id,"b");
+ assert.equal(axisLayout(source.cards,"时间轴")[2].x,art.x);
+ let n=0;
+ const copied=duplicateSelection(source.cards,source.wires,()=>"copy"+n++,{x:40,y:40});
+ assert.equal(copied.cards[0].parent,copied.cards[1].id);
+ assert.notEqual(copied.cards[0].group,"a");
+ assert.equal(copied.wires[0].to,copied.cards[0].id);
+ assert.equal(copied.cards[0].y,40);
+ const remaining=afterRemoval(source,new Set(["root"]));
+ assert.equal(remaining.cards[0].parent,undefined);
+ assert.equal(remaining.wires.length,0);
+ const box={width:120,height:40};
+ assert.equal(wireAnchor(root,{x:300,y:0},box).x,66);
+ assert.equal(wireAnchor({...root,rotation:90},{x:300,y:0},box).x,26);
+ assert.equal(wireAnchor({...root,size:2},{x:0,y:200},box).y,46);
+ console.log(modes.length+" studio layouts, nine styles, canvas round trips, media, order, copying and invalid input passed");
 }
 
+{
+ const {trees,grow,parentsFor,limbsFor,onLimb,nearestBranch,makeTree}=load("lib/lifeTree");
+ const {readBoard,blueprint,skin}=load("lib/studio",{yaml:require("yaml")});
+ let id=0;
+ const make=(title,icon)=>({id:String(++id),title,icon,x:0,y:0,size:1,date:"",note:""});
+ for(const [,name] of trees){
+  const data=makeTree(name,make),nodes=data.cards;
+  const limbs=limbsFor(nodes);
+  assert.equal(nodes.length,limbs.length);
+  assert.equal(parentsFor(nodes,nodes[0]).length,name==="双生情感树"?4:0);
+  const halfway=onLimb(limbs[1],.5);
+  assert.equal(nearestBranch(limbs,halfway,.1).limb.card.id,nodes[1].id);
+  const root={...nodes[0],branch:{manual:{x:135,y:27}},source:{id:"sensitive",type:"event"},fileIds:["sensitive"],destination:"sensitive"};
+  nodes[0]=root;
+  const manual=grow(grow(nodes,false),true);
+  assert.equal(manual[0].x,135);assert.equal(manual[0].y,27);
+  const text=JSON.stringify(blueprint({...data,treeTemplate:name,treeMode:"自由塑形",style:skin(3),name,mode:"人生树"}));
+  assert(!text.includes("sensitive"));
+  assert.equal(readBoard(text).treeTemplate,name);
+ }
+ const {preset,pathFor,along,themes,shapes,lanes,season,modes,colorsFor}=load("lib/axisArt");
+ const records=[{date:"2026-07-01",type:"place"},{date:"2026-10-01",type:"normal"}];
+ assert.deepEqual(["03","06","09","12"].map(m=>season("2026-"+m+"-01")),[0,1,2,3]);
+ for(const theme of themes.keys()){
+  const base=preset(theme);
+  for(const shape of shapes.keys())for(let lane=0;lane<lanes(shape);lane++){
+   const points=pathFor({...base,shape},lane);
+   for(const t of [0,.02,.5,.98,1]){
+    const {x,y}=along(points,t);
+    assert(Number.isFinite(x)&&Number.isFinite(y));
+   }
+  }
+  for(const palette of modes.keys())assert(colorsFor({...base,palette},records,[]).every(s=>s.color&&s.at>=0&&s.at<=100));
+ }
+ console.log("Tree templates, branch geometry, local references, art paths, palettes and seasons passed");
+}
 {
  const yaml=require("yaml"),studio=load("lib/studio",{yaml});
  const {draft,extract,outline}=load("lib/assistant",{yaml,"./studio":studio});

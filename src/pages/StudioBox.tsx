@@ -9,14 +9,16 @@ import {saved,toolboxData} from "../features/timeline/toolboxData";
 import {cardTemplates,type CardTemplateDefinition} from "../features/timeline/cardTemplates";
 import {symbols,bondCards,bondSymbols,defaults} from "../features/timeline/materials";
 import type {Card} from "../lib/studio";
+import type {useSources} from "./CreativeSpaces";
 
-export function StudioBox({begin,add,parent}:{begin:(e:PointerEvent,id:string,c:Card)=>void;add:(c:Card)=>void;parent?:string}){
+export function StudioBox({begin,add,parent,sources,initial,boards}:{begin:(e:PointerEvent,id:string,c:Card)=>void;add:(c:Card)=>void;parent?:string;sources:ReturnType<typeof useSources>;initial?:string;boards:{id:string;name:string}[]}){
  const {items}=useCatalog(),{profile}=useProfile();
  const collection=useAppStore(s=>s.activeCollectionId),events=useAppStore(s=>s.events),nodes=useAppStore(s=>s.templateNodes);
  const chosen=activeRoles(profile),order=[...chosen,...roles.filter(r=>!chosen.includes(r))];
  const mine=saved("mine."+collection),custom=saved("custom");
  const {resolve,all,courses,personalized}=toolboxData(items,profile,order,mine,custom);
- const [group,choose]=useState("常用"),[query,search]=useState(""),[limit,more]=useState(48);
+ const [group,choose]=useState(initial||"常用"),[query,search]=useState(""),[limit,more]=useState(48);
+ const [snapshot,setSnapshot]=useState(false);
  const groups=new Map<string,CardTemplateDefinition[]>([
  ["常用",defaults],["分类",all.filter(t=>t.id.startsWith("category:"))],["模板",all.filter(t=>t.id.startsWith("published:"))],
  ["工坊",all.filter(t=>t.id.startsWith("market:"))],["卡片",cardTemplates],["收藏",resolve(saved("stars"))],["最近",resolve(saved("recent"))],["自定义",resolve(custom)],["我的模板",resolve(mine)],
@@ -25,6 +27,8 @@ export function StudioBox({begin,add,parent}:{begin:(e:PointerEvent,id:string,c:
  for(const role of order)groups.set(role,[...(role==="大学生"?courses:[]),...personalized.filter(t=>t.hint===role)]);
  for(const t of symbols)groups.set(t.hint,[...(groups.get(t.hint)??[]),t]);
  groups.set("地点",[...cardTemplates.filter(t=>t.id==="place"),...(groups.get("地点")??[])]);
+ const shared=["事件","人物档案","图库照片","其他作品"];
+ shared.forEach(k=>{if(!groups.has(k))groups.set(k,[])});
  const key=query.trim().toLowerCase();
  const match=(str:string)=>str.toLowerCase().includes(key);
  function convert(t:CardTemplateDefinition){
@@ -40,13 +44,24 @@ export function StudioBox({begin,add,parent}:{begin:(e:PointerEvent,id:string,c:
  return {title:t.name,icon:sc?.glyph??"▤",note:[t.create.description,sc?.landmark].filter(Boolean).join("\n"),date:"",fields,photo:t.id.startsWith("market:")&&t.previewImage.startsWith("data:image/")?t.previewImage:undefined};
  }
  const rows=(key?all:groups.get(group)??[]).filter(t=>match([t.name,t.hint,t.categoryName,t.structure,t.create.specialConfig?.glyph,t.create.specialConfig?.landmark].join(" "))).map(t=>({id:t.id,name:t.name,hint:t.hint,icon:t.create.specialConfig?.glyph??"▤",photo:t.id.startsWith("market:")?t.previewImage:"",get:()=>convert(t)}));
- const existing=key||group==="事件"?events.filter(e=>e.collectionId===collection&&match(e.title)).map(e=>({id:"event-"+e.id,name:e.title,hint:"事件 · "+e.date,icon:e.specialConfig?.glyph??"◷",photo:"",get:()=>({title:e.title,icon:e.specialConfig?.glyph??"◷",note:e.description,date:e.date,photo:e.mockImage?.startsWith("data:image/")?e.mockImage:undefined})})):[];
- const list=[...rows,...existing];
+ const existing=key||group==="事件"?events.filter(e=>e.collectionId===collection&&match(e.title)).map(e=>({id:"event-"+e.id,name:e.title,hint:(snapshot?"副本":"引用")+" · "+e.date,icon:e.specialConfig?.glyph??"◷",photo:e.coverAssetId?sources.urls[e.coverAssetId]:"",get:()=>{
+  if(!snapshot)return {title:e.title,icon:e.specialConfig?.glyph??"◷",note:"",date:e.date,source:{type:"event" as const,id:e.id}};
+  return {title:e.title,icon:e.specialConfig?.glyph??"◷",note:e.description,date:e.date,photo:e.mockImage?.startsWith("data:image/")?e.mockImage:undefined};
+ }})):[];
+ const linked=[
+  ...sources.people.map(p=>({id:p.id,name:p.name,icon:"👤",photo:p.avatar,hint:"人物档案",type:"person" as const})),
+  ...sources.photos.map(a=>({id:a.id,name:a.name,icon:"📷",photo:sources.urls[a.id],hint:"图库照片",type:"asset" as const})),
+  ...boards.map(p=>({id:p.id,name:p.name,icon:"📖",photo:"",hint:"其他作品",type:"board" as const}))
+ ].filter(t=>(key||group===t.hint)&&match(t.name)).map(t=>({...t,get:()=>({title:t.name,icon:t.icon,note:"",date:"",source:{type:t.type,id:t.id}})}));
+ const list=[...rows,...existing,...linked];
  return <div className="studio-box">
  <p>{parent?"点按添加到「"+parent+"」，或拖到其他节点。":"点按添加，或按住图标拖到画布上。"}</p>
+ <div className="shared-picks">{shared.map(name=><button key={name} aria-pressed={group===name&&!key} onClick={()=>{choose(name);search("");more(48)}}>{name}</button>)}</div>
+ {(group==="事件"||key)&&<button aria-pressed={!snapshot} onClick={()=>setSnapshot(!snapshot)}>{snapshot?"事件 · 添加独立副本":"事件 · 引用原记录"}</button>}
+ {shared.includes(group)&&<p>引用会跟随原内容更新。移除引用不会删除原内容。</p>}
  <input type="search" placeholder="搜索全部素材、分类与事件" value={query} onChange={e=>{search(e.target.value);more(48)}}/>
  <select aria-label="素材分组" value={group} onChange={e=>{choose(e.target.value);search("");more(48)}}>
- {[...groups].map(([name,list])=><option value={name} key={name}>{name}{name==="事件"?"":" · "+list.length}</option>)}</select>
+ {[...groups].map(([name,list])=><option value={name} key={name}>{name}{shared.includes(name)?"":" · "+list.length}</option>)}</select>
  <Link to="/materials?tab=market">工坊市场 ↗</Link>
  <div className="tray">{list.slice(0,limit).map(t=>{
  const make=()=>({id:createId("leaf"),x:0,y:0,size:1,...t.get()});

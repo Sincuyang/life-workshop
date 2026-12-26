@@ -1,12 +1,35 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { db } from "../db";
+import { useAppStore } from "../store";
 import { TimelineCanvas } from "../features/timeline/TimelineCanvas";
 import { EventInspector } from "../features/timeline/EventInspector";
 
 export function TimelinePage() {
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const navigate = useNavigate();
+  async function openSelected() {
+    const { events, selectedEventId, activeCollectionId } = useAppStore.getState();
+    const board = events.find(event => event.id === selectedEventId && event.collectionId === activeCollectionId)?.studioId;
+    if (board) {
+      try {
+        const row = await db.settings.get("studio.v1." + activeCollectionId);
+        const latest = useAppStore.getState();
+        if (latest.selectedEventId !== selectedEventId || latest.activeCollectionId !== activeCollectionId) return;
+        if (Array.isArray(row?.value) && row.value.some(project => project.id === board)) {
+          navigate("/studio?board=" + encodeURIComponent(board));
+          return;
+        }
+        window.alert("当前栏目中找不到这幅画布，仍可查看时间线摘要。");
+      } catch {
+        window.alert("画布暂时无法读取，请稍后再试。");
+      }
+    }
+    setMobileInspectorOpen(true);
+  }
   return (
     <div className="flex h-full min-h-0" data-timeline-page>
-      <TimelineCanvas onEventOpened={() => setMobileInspectorOpen(true)} />
+      <TimelineCanvas onEventOpened={openSelected} />
       <EventInspector mobileOpen={mobileInspectorOpen} onClose={() => setMobileInspectorOpen(false)} />
     </div>
   );

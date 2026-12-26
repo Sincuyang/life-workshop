@@ -108,6 +108,7 @@ interface AppState {
   stampActivities: (items:{title:string;glyph:string;date:string;clock:string;group:string}[])=>Promise<TimelineEvent[]>;
   undoStamps: (rows:TimelineEvent[])=>Promise<void>;
   createEvent: (input: EventInput) => Promise<TimelineEvent>;
+  linkStudioEvent: (eventId:string,boardId:string,detach?:boolean) => Promise<TimelineEvent>;
   editEvent: (id: string, input: EventPatch) => Promise<void>;
   addAssets: (eventId: string, files: File[], patch?: EventPatch) => Promise<void>;
   importAssets: (files: File[]) => Promise<void>;
@@ -547,6 +548,20 @@ export const useAppStore = create<AppState>((set, get) => {
       await refreshFromDb();
       if(rows.some(e=>e.id===get().selectedEventId))set({selectedEventId:null});
     },
+    linkStudioEvent: async (eventId,boardId,detach=false) => {
+      const collectionId=get().activeCollectionId;
+      const event=await db.transaction("rw",db.events,db.settings,async()=>{
+        const item=await db.events.get(eventId);
+        const projects=(await db.settings.get("studio.v1."+collectionId))?.value;
+        if(!item||item.collectionId!==collectionId||!Array.isArray(projects)||!projects.some(p=>p.id===boardId))throw Error("事件或作品已变更，请重新打开");
+        if(detach?item.studioId!==boardId:!!item.studioId&&item.studioId!==boardId)throw Error("事件已关联其他作品");
+        const next={...item,studioId:detach?undefined:boardId,updatedAt:new Date().toISOString()};
+        await db.events.put(next);
+        return next;
+      });
+      await refreshFromDb();
+      return event;
+    },
     createEvent: async (input) => {
       const now = new Date().toISOString();
       const index = get().events.length;
@@ -636,6 +651,7 @@ export const useAppStore = create<AppState>((set, get) => {
         typography: input.typography,
         eventType,
         personId:input.personId,
+        ...(input.studioId ? { studioId: input.studioId } : {}),
         specialConfig: input.specialConfig,
         mood: input.mood,
         focusScore: input.focusScore,

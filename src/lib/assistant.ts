@@ -47,17 +47,19 @@ export function draft(raw:string,mode:string,theme:number,auto:boolean,icons:Map
  const parent=v.parent===undefined?base?.parent:v.parent==null||v.parent===""?undefined:String(v.parent);
  if(v.note!==undefined&&typeof v.note!=="string")throw Error(title+" 的 note 应为文字");
  const match=auto?(icons.get(title)||Array.from(icons).find(([k])=>k.length>=2&&title.includes(k))?.[1]):undefined;
- edits.set(id,{id,title,date,parent,icon:v.icon||base?.icon||match||"✦",note:v.note??base?.note??"",size:base?.size??1,x:base?.x??0,y:base?.y??0,fields:base?.fields,photo:base?.photo});
+ edits.set(id,{...base,id,title,date,parent,icon:v.icon||base?.icon||match||"✦",note:v.note??base?.note??"",size:base?.size??1,x:base?.x??0,y:base?.y??0,fields:base?.fields,photo:base?.photo});
  }
  const cards=[...Array.from(old.values()).filter(c=>!removed.has(c.id)).map(c=>edits.get(c.id)??c),...Array.from(edits.values()).filter(c=>!old.has(c.id))];
  if(!cards.length||cards.length>500)throw Error("请保留 1 至 500 张卡片");
  if(mode==="人生树"&&cards.filter(c=>!c.parent).length!==1)throw Error("人生树需要一个根节点，其他节点请指定 parent");
  const style=original?.style.name===skins[theme][0]?original.style:skin(theme);
- const board=readBoard(JSON.stringify(blueprint({name:data.name??original?.name??"新作品",mode,style,cards})));
+ const wires=original?.wires?.filter(w=>!removed.has(w.from)&&!removed.has(w.to));
+ const board=readBoard(JSON.stringify(blueprint({...original,wires,name:data.name??original?.name??"新作品",mode,style,cards})));
  const changes:string[]=[];
  for(const c of board.cards){
  const o=old.get(c.id);
  if(!o){changes.push("＋ "+c.title);continue}
+  c.source=o.source;c.destination=o.destination;c.fileIds=o.fileIds;
  for(const k of ["title","icon","date","note","parent"] as const){
  if(c[k]!==o[k])changes.push(o.title+" · "+({title:"标题",icon:"图形",date:"日期",note:"正文",parent:"上级"})[k]+"　"+(o[k]||"空")+" → "+(c[k]||"空"));
  }

@@ -1,5 +1,5 @@
-const CACHE_NAME = "life-workshop-shell-v2";
-const SHELL = ["/", "/index.html", "/favicon.svg", "/manifest.webmanifest", "/pwa/icon-192.png", "/pwa/icon-512.png"];
+const CACHE_NAME = "life-workshop-shell-winter-v3";
+const SHELL = ["/", "/index.html", "/pwa/icon-64.png", "/manifest.webmanifest", "/pwa/icon-192.png", "/pwa/icon-512.png", "/pwa/maskable.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)));

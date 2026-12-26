@@ -1,8 +1,41 @@
-node_modules
-dist
-.vite
-*.local
+# Dependencies and generated build output
+node_modules/
+dist/
+.vite/
+artifacts/
 *.tsbuildinfo
 vite.config.js
 vite.config.d.ts
-artifacts/
+
+# Local environment, credentials and signing material (never commit)
+.env
+.env.*
+!.env.example
+*.local
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Editor and operating-system caches
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs and local test output
+*.log
+coverage/
+test-results/
+
+# Personal exports and backups may contain private notes, photos or media
+*.lifeworkshop.json
+backups/
+exports/

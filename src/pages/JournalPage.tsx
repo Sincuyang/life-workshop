@@ -6,6 +6,10 @@ import { CalendarDays, ChevronLeft, ChevronRight, GalleryHorizontal, ImagePlus, 
 import { useAppStore } from "../store";
 import { useTodayKey } from "../lib/useTodayKey";
 import { adjacentMonth, monthCells } from "../lib/calendar";
+import {liveQuery} from "dexie";
+import {useNavigate} from "react-router-dom";
+import {db} from "../db";
+import type {Board} from "../lib/studio";
 import { EventMoodPicker } from "../components/EventMoodPicker";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog";
@@ -75,6 +79,26 @@ function Journal() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const navigate=useNavigate();
+  const [studioPhotos,setStudioPhotos]=useState<Map<string,{board:string;name:string;url:string}[]>>(new Map());
+  useEffect(()=>{
+    const linked=new Set(events.filter(e=>e.collectionId===activeCollectionId&&e.studioId).map(e=>e.studioId));
+    if(!linked.size){setStudioPhotos(new Map());return}
+    const subscription=liveQuery(async()=>{
+      const row=await db.settings.get("studio.v1."+activeCollectionId);
+      const result=new Map<string,{board:string;name:string;url:string}[]>();
+      for(const b of (row?.value??[]) as (Board&{id:string})[]){
+        if(!linked.has(b.id)||b.mode!=="时间轴")continue;
+        for(const c of b.cards){
+          if(!c.date.startsWith(month+"-")||!c.photo||c.source)continue;
+          const entries=result.get(c.date)??[];
+          entries.push({board:b.id,name:b.name,url:c.photo});result.set(c.date,entries);
+        }
+      }
+      return result;
+    }).subscribe({next:setStudioPhotos,error:()=>setStatus("画布照片暂时无法读取")});
+    return ()=>subscription.unsubscribe();
+  },[month,events,activeCollectionId]);
   const start = useRef<{ x:number; y:number } | null>(null);
   const previews = usePreviews(draft.files);
   const cells = monthCells(month);
@@ -183,7 +207,7 @@ function Journal() {
         const symbol=list.find(e=>e.specialConfig?.glyph)?.specialConfig?.glyph??(list.some(e=>e.eventType==="place")?"📍":"");
         return <button key={key} data-day={key} aria-label={key+"，"+list.length+" 条记录"+(mood?"，"+mood.label:"")}
           className="journal-day" aria-current={key===today?"date":undefined} aria-pressed={key===day} onClick={()=>show(key)}>
-          {photo && <img src={images.get(photo.id)?.[0]} alt="" loading="lazy"/>}
+          {photo?<img src={images.get(photo.id)?.[0]} alt="" loading="lazy"/>:studioPhotos.has(key)&&<img data-studio-photo src={studioPhotos.get(key)?.[0].url} alt="主题画布照片" loading="lazy"/>}
           <span>{Number(key.slice(-2))}</span>
           {list.length>1 && <small>{list.length}</small>}
           {mood || symbol ? <b>{mood?.emoji||symbol}</b> : list.length>0 && <i/>}
@@ -202,6 +226,11 @@ function Journal() {
         </div>
         <DialogDescription className="sr-only">编辑当天记录，切换模式会保留草稿</DialogDescription>
         <div className="journal-scroll scrollbar-thin" aria-busy={saving}>
+          {studioPhotos.has(day)&&<div className="flex gap-2 overflow-x-auto py-1" aria-label="当天画布照片">
+            {studioPhotos.get(day)?.map((item,i)=><button key={i} type="button" className="flex shrink-0 items-center gap-2 rounded-xl border p-2 text-xs" onClick={()=>{
+              if(canLeave())navigate("/studio?board="+encodeURIComponent(item.board));
+            }}><img className="h-12 w-12 rounded-md object-cover" src={item.url} alt=""/>{item.name} ↗</button>)}
+          </div>}
           {records.length>0 && <div className="journal-tabs overflow-x-auto" aria-label="当天记录">
             <button aria-pressed={!draft.id} onClick={()=>{if(canLeave())load(day);}}>＋ 新记录</button>
             {records.map(event=><button key={event.id} aria-pressed={draft.id===event.id} onClick={()=>{

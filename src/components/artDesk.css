@@ -1,0 +1,68 @@
+.art-desk{height:min(900px,calc(100dvh - 28px));max-height:calc(100dvh - 28px);display:flex;flex-direction:column;font-size:13px}
+.art-desk header,.art-desk h2,.art-desk nav,.art-desk footer,.art-controls,.art-stop,.art-caption,.art-desk label{display:flex;align-items:center;gap:6px}
+.art-desk header{padding:12px 58px 12px 16px;border-bottom:1px solid hsl(var(--border))}
+.art-desk h2{margin-right:auto;white-space:nowrap}
+.art-desk :is(header,section) :is(button,input:not([type=range],[type=checkbox]),select){
+ min-width:0;max-width:100%;border:1px solid hsl(var(--border));border-radius:9px;padding:7px;background:hsl(var(--background));font-size:12px;min-height:33px
+}
+.art-desk :is(header,section) button{display:inline-flex;justify-content:center;align-items:center;gap:4px;white-space:nowrap}
+.art-desk section button[aria-pressed=true],.art-desk section button.art-save{color:white;background:#117563;border-color:#117563}
+.art-desk button:hover{outline:1px solid #149681}
+.art-desk button:disabled{opacity:.5}
+.art-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+.art-main.reading{display:block}
+.art-tools,.art-view{min-height:0;min-width:0;display:flex;flex-direction:column}
+.art-view{background:hsl(var(--muted));overflow:auto}
+.art-main.reading .art-view{height:100%}
+.art-scroll{display:grid;align-items:center;flex:1;overflow:auto;min-height:180px}
+.art-scroll svg{width:100%;min-width:660px;user-select:none}
+.art-controls{justify-content:center;padding:8px}
+.art-caption{margin:0 14px 14px;border-radius:12px;padding:10px;gap:10px;background:hsl(var(--card))}
+.art-caption>div{min-width:0;flex:1}
+.art-caption :is(b,p){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.art-caption p,.art-settings p{color:hsl(var(--muted-foreground));font-size:12px}
+.art-caption img{width:64px;height:58px;object-fit:contain}
+.art-tools{border-left:1px solid hsl(var(--border))}
+.art-tools nav,.art-tools footer{padding:9px;border-block:1px solid hsl(var(--border))}
+.art-tools nav button{flex:1}
+.art-tools footer{flex-wrap:wrap}
+.art-tools footer input{flex:1;min-width:68px}
+.art-tools footer small{width:100%}
+.art-settings{padding:12px;overflow:auto;flex:1;overscroll-behavior:contain}
+.art-themes,.art-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.art-tools .art-themes button{display:grid;grid-template-columns:100%;gap:6px;padding:5px}
+.art-themes span{position:relative;border-radius:6px;text-align:center;font-size:22px;padding:4px 0;isolation:isolate}
+.art-themes i{position:absolute;left:6px;right:6px;top:47%;height:4px;border-radius:4px;z-index:-1}
+.art-desk label{margin-block:10px;justify-content:space-between;min-height:32px}
+.art-desk label :is(select,input:not([type=range])){max-width:65%}
+.art-desk input[type=range]{flex:1;min-width:50px;max-width:63%;accent-color:#118370}
+.art-desk input[type=color]{width:46px;cursor:pointer}
+.art-desk input[type=checkbox]{accent-color:#118370;width:18px;height:18px}
+.art-desk output{width:30px;text-align:right}
+.art-stop{margin-bottom:6px}
+.art-stop label{flex:1;white-space:nowrap}
+@media(max-width:900px){
+ .art-desk header{padding:8px 45px 8px 9px;gap:4px}
+ .art-desk header h2{font-size:14px}
+ .art-desk header select{max-width:30%}
+ .art-desk>button:last-child{right:6px;top:10px}
+ .art-main{grid-template-columns:minmax(0,1fr) 292px}
+ .art-tools .art-themes button{font-size:11px}
+}
+@media(max-width:700px) and (orientation:portrait){
+ .art-main{grid-template-columns:100%;grid-template-rows:44% 56%}
+ .art-scroll{min-height:140px}
+ .art-scroll svg{min-width:430px}
+ .art-tools nav,.art-tools footer{padding:5px}
+ .art-controls{padding:4px}
+ .art-caption{padding:5px 8px;margin:0 6px 5px}
+ .art-caption img{display:none}
+ .art-caption p{display:none}
+}
+@media(max-height:480px){
+ .art-desk{max-height:98dvh;height:98dvh}
+ .art-scroll{min-height:120px}
+ .art-tools nav,.art-tools footer{padding:4px}
+ .art-caption{margin:0;padding:4px}
+ .art-caption p,.art-caption img{display:none}
+}
