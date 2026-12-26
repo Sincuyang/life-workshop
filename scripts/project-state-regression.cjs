@@ -6,9 +6,18 @@ const cp = require("node:child_process");
 const stateTool = require("./project-state.cjs");
 
 (async () => {
-  const state = stateTool.readState();
-  assert.deepEqual(stateTool.validateState(state), []);
-  assert.equal(state.schema, 2);
+  const liveState = stateTool.readState();
+  assert.deepEqual(stateTool.validateState(liveState), []);
+  assert.equal(liveState.schema, 2);
+  // Lifecycle assertions use a clean equivalent fixture; real agents may legitimately hold active claims.
+  const state = structuredClone(liveState);
+  for (const task of state.tasks) {
+    if (task.status !== "in_progress") continue;
+    task.status = task.previousStatus === "paused" ? "paused" : "pending_claim";
+    for (const key of ["previousStatus", "assignee", "claimedAt", "leaseExpiresAt", "branch", "worktree"]) delete task[key];
+  }
+  state.current.activeTaskIds = [];
+  state.current.nextTaskIds = state.tasks.filter(task => ["pending_claim", "paused", "pending_analysis"].includes(task.status)).slice(0, 2).map(task => task.id);
   assert.match(stateTool.statusText(state), /LifeWorkshop 项目状态/);
   assert.ok(stateTool.lookup(state, ["备份"]).some(line => line.startsWith("[F-BACKUP]")));
   assert.ok(stateTool.lookup(state, ["恢复"]).some(line => line.startsWith("[K02]")));

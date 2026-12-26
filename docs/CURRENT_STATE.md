@@ -6,6 +6,8 @@
 
 > **模块化 / 多版本 APK（待确认，未实施）：** 架构审查提案见 [MODULARIZATION_PROPOSAL.md](MODULARIZATION_PROPOSAL.md)，任务 `K20` pending_analysis/high/gpt。当前仍单一 bundle、`npm run android:debug` 单包；`F-VARIANTS` unimplemented。不要宣称已有 full/lite/专项/自定义变体。等待用户确认是否从 P1 清单/依赖校验开始、轻量版范围、包名/签名策略与运行时布局优先级。
 
+> **完整版内聚第一步（K21）：** 用户暂缓多变体，先做完整版低耦合。`src/modules/registry.json` 集中 13 个页面模块的 id/路由/标题/图标/桌面与手机导航顺序，`registry.ts` 是唯一页面组合根；`App.tsx` 与 `AppShell.tsx` 从它生成，不再各自维护页面、标题、菜单三份列表。仍静态导入全部页面、单一完整包；未实现变体剔除/运行时隐藏/store 解耦。D16。
+
 入口 [AGENTS](../AGENTS.md)。完整模型交接与逐任务记录见 [HANDOFF](HANDOFF.md)，问题见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。本页保留当前接手所需摘要；历史沉入 [CHANGELOG](CHANGELOG.md)。
 
 ## 基线与责任
@@ -21,14 +23,15 @@
 
 | 检查 | 结果 |
 |---|---|
-| `npm test` | 退出 0。依次运行原逻辑回归（含 K11 mock、K12/K13 规则、K03 Service Worker）、`restore-regression.cjs` 备份恢复回归及 v2 `project-state-regression.cjs`（结构/并发认领/租约接管/进度/事件/审查合并/intake）；管理回归输出 `Project-state v2 validation, lookup, atomic parallel claim, model routing, lease takeover, progress, messages, review/merge flow and intake passed`。 |
+| `npm test` | 退出 0。依次运行原逻辑回归（含 K11 mock、K12/K13 规则、K03 Service Worker）、`restore-regression.cjs`、v2 `project-state-regression.cjs`（真实活跃 claim 隔离，结构/并发认领/租约接管/进度/事件/审查合并/intake）及 `module-registry-regression.cjs`（13 模块唯一路由、桌面/手机顺序文案、主入口、注册表消费）。输出 `Project-state v2 validation, lookup, atomic parallel claim, model routing, lease takeover, progress, messages, review/merge flow and intake passed` 与 `Module registry contract: 13 modules, unique routes, desktop/mobile order, labels, primary tabs and single composition root passed`。 |
 | `node scripts/timeline-contracts.cjs` | 接管基线退出 0：288 组屏幕坐标 SVG 连线用例；未改主轴。 |
 | `npm run typecheck` | K13 后及 K15–K19 批量修复后均退出 0，无类型错误。 |
 | `npm run build -- --outDir artifacts/context/k02-build` | 退出 0，1833 模块；主 JS 1,158.62 kB（gzip 363.53 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k12-build` | 退出 0，1834 模块；主 JS 1,158.88 kB（gzip 363.67 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k14-build` | 退出 0，1835 模块；主 JS 1,163.37 kB（gzip 365.16 kB）、CSS 108.46 kB（gzip 22.92 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `node scripts/context.cjs check` | 退出 0：`25 files, local links, 10 skills, 14 named routes, schema markers and project-state OK`；同时校验 v2 共享状态结构、真实路径/任务引用/提交/事件/镜像索引。 |
-| `node scripts/context.cjs audit` | 退出 0：`files: 213, lines: 25624, src: 126, staticReach: 126, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `node scripts/context.cjs audit` | 退出 0：`files: 216, lines: 25918, src: 128, staticReach: 128, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `npm run typecheck` / `npm run build` / `studio-smoke baseline`（K21） | 通过；注册表改造后 1839 模块、单 JS 1,164.83 kB（gzip 365.91 kB）、CSS 108.46 kB；临时 Vite 上真实 Edge `/studio` baseline 通过。仍完整版单包，未做变体构建。 |
 | 标准 `node --experimental-websocket scripts/studio-smoke.cjs` | K11 后首次失败于合成 WebM `readyState>=1` 超时，第二次退出 0，包含新增 `Studio payload limit guard passed` 与 `Studio smoke passed`（测试标题 500 万字符被拒、提示、输入回退旧值、IndexedDB 行长度未变）。 |
 | 严格模式标准 `node --experimental-websocket scripts/studio-smoke.cjs`（K14 后） | 退出 0，原日期/自定义/画布/媒体/触屏宽度/蓝图/保存上限断言全部通过。 |
 | `node --experimental-websocket scripts/studio-sync-smoke.cjs` | 退出 0，`STUDIO_SYNC_REFRESH_CHECK_PASSED`：外部写入改名并新增卡片后编辑器自动刷新并提示；随后本地改名保存，最终名称为“本机继续编辑”且卡片为 `local-card`、`remote-card`，未覆盖远端新增。 |

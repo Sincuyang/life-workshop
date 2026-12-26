@@ -1,26 +1,12 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { CalendarDays, BarChart3, BookOpen, Cloud, Database, DatabaseBackup, Download, Folder, Images, LayoutDashboard, LayoutTemplate, Menu, Milestone, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, Sun, X } from "lucide-react";
+import { Database, Download, Folder, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, Sun, X } from "lucide-react";
 import { useAppStore } from "../store";
+import { MOBILE_NAV_MODULES, NAV_MODULES, PRIMARY_NAV_MODULES, moduleForPath } from "../modules/registry";
 import { Button } from "./ui/button";
 import { EventDialog } from "./EventDialog";
 import { WorkspaceManagerDialog } from "./WorkspaceManagerDialog";
 import { useCoarsePointer } from "../lib/useCoarsePointer";
-
-const titles: Record<string, { title: string; subtitle: string }> = {
-  "/": { title: "首页", subtitle: "记录生活，回看往日" },
-  "/journal": { title: "记录", subtitle: "按日期整理心情、照片和日记" },
-  "/timeline": { title: "时间线", subtitle: "自由画布 · 拖动、缩放与事件管理" },
-  "/insights": { title: "自我洞察", subtitle: "时间分配、心情趋势与专注模式 · 仅在本机分析" },
-  "/library": { title: "资料库", subtitle: "统一管理图片、视频、文档和附件" },
-  "/search": { title: "搜索", subtitle: "跨工作空间、栏目与素材快速定位" },
-  "/backup": { title: "备份与恢复", subtitle: "完整导出、校验、恢复与独立保存" },
-  "/sync": { title: "云同步", subtitle: "Cloudflare Workers、D1、KV 多设备增量同步" },
-  "/studio": { title:"创作空间",subtitle:"主题画布与故事" },
-  "/materials": {title:"人生素材箱",subtitle:"管理事件分类与多级模板，发布后可在时间线上直接使用"},
-  "/content-library": { title: "内容库", subtitle: "沉淀可重复使用的服装、道具、动作和菜品定义" },
-  "/download": { title: "下载应用", subtitle: "Web/PWA 安装、平台状态、源代码与正式发布包" },
-};
 
 export function AppShell() {
   const location = useLocation();
@@ -33,7 +19,7 @@ export function AppShell() {
   const desktopCanvas = !touchUi && location.pathname === "/timeline" && timelineOrientation === "horizontal";
   const desktopCollapsed = sidebarPreference === null ? desktopCanvas : sidebarPreference === "true";
   const immersiveCanvas = touchUi && location.pathname === "/timeline" && timelineOrientation === "horizontal";
-  const page = location.pathname.startsWith("/events/") ? { title: "事件内容", subtitle: "多级 DIY 内容、可复用选项与素材关联" } : titles[location.pathname] ?? titles["/"];
+  const page = moduleForPath(location.pathname) ?? moduleForPath("/")!;
   const activeWorkspace = workspaces.find((item) => item.id === activeWorkspaceId) ?? workspaces[0];
   const activeCollections = collections.filter((item) => item.workspaceId === activeWorkspace?.id);
   const activeEvents = events.filter((event) => event.collectionId === activeCollectionId);
@@ -42,20 +28,13 @@ export function AppShell() {
     localStorage.setItem("lifeWorkshop.sidebarCollapsed", next);
     setDesktopCollapsed(next);
   };
-  const desktopLinks = [
-    { to: "/", label: "首页", icon: LayoutDashboard, end: true },
-    { to: "/journal", label: "记录", icon: CalendarDays },
-    { to: "/timeline", label: "时间线", icon: Milestone, count: activeEvents.length },
-    { to: "/insights", label: "自我洞察", icon: BarChart3 },
-    { to: "/library", label: "资料库", icon: Images, count: assets.length },
-    { to: "/search", label: "搜索", icon: Search },
-    { to: "/backup", label: "备份与恢复", icon: DatabaseBackup },
-    { to: "/sync", label: "云同步", icon: Cloud },
-    { to: "/studio", label: "创作空间", icon: BookOpen },
-    { to: "/materials", label: "人生素材箱", icon: LayoutTemplate },
-    { to: "/content-library", label: "内容库", icon: BookOpen },
-    { to: "/download", label: "下载应用", icon: Download },
-  ];
+  const desktopLinks = NAV_MODULES.map((module) => ({
+    to: module.route,
+    label: module.nav.label,
+    icon: module.icon,
+    end: module.nav.end,
+    count: module.nav.count === "events" ? activeEvents.length : module.nav.count === "assets" ? assets.length : undefined,
+  }));
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -99,14 +78,14 @@ export function AppShell() {
       <EventDialog />
       <WorkspaceManagerDialog open={managerOpen} onOpenChange={setManagerOpen} />
       {!immersiveCanvas && <nav data-mobile-bottom-nav className={`fixed inset-x-0 bottom-0 z-40 grid h-[calc(52px+env(safe-area-inset-bottom))] grid-cols-5 border-t bg-card/97 pb-[env(safe-area-inset-bottom)] backdrop-blur-md ${touchUi ? "" : "md:hidden"}`} aria-label="手机底部导航">
-        {[{ to: "/", label: "首页", icon: LayoutDashboard }, { to: "/journal", label: "记录", icon: CalendarDays }, { to: "/timeline", label: "时间线", icon: Milestone }, { to: "/library", label: "资料库", icon: Images }].map((item) => { const Icon = item.icon; const active = item.to === "/" ? location.pathname === "/" : location.pathname.startsWith(item.to); return <button key={item.to} type="button" aria-current={active ? "page" : undefined} data-mobile-bottom-item={item.to} onClick={() => navigate(item.to)} className={`flex flex-col items-center justify-center gap-1 text-xs ${active ? "font-semibold text-primary" : "text-muted-foreground"}`}><Icon className="h-[19px] w-[19px]"/><span>{item.label}</span></button>; })}
+        {PRIMARY_NAV_MODULES.map((module) => { const Icon = module.icon; const to = module.route; const active = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to); return <button key={module.id} type="button" aria-current={active ? "page" : undefined} data-mobile-bottom-item={to} onClick={() => navigate(to)} className={`flex flex-col items-center justify-center gap-1 text-xs ${active ? "font-semibold text-primary" : "text-muted-foreground"}`}><Icon className="h-[19px] w-[19px]"/><span>{module.nav.label}</span></button>; })}
         <button type="button" data-mobile-bottom-item="workspace" onClick={() => setMobileNavOpen(true)} className={`flex flex-col items-center justify-center gap-1 text-xs ${mobileNavOpen ? "font-semibold text-primary" : "text-muted-foreground"}`}><Settings2 className="h-[19px] w-[19px]"/><span>工作空间</span></button>
       </nav>}
       {mobileNavOpen && <div className={`fixed inset-0 z-50 bg-slate-950/50 ${touchUi ? "" : "md:hidden"}`} data-mobile-nav onClick={() => setMobileNavOpen(false)}>
         <aside className="flex h-full w-[82vw] max-w-[310px] flex-col bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
           <div className="flex h-16 items-center justify-between border-b px-4"><div className="flex items-center gap-3"><img src="/pwa/icon-192.png" alt="" className="h-10 w-10 shrink-0 rounded-xl border object-cover"/><div><strong className="block text-sm">人生工坊</strong><span className="text-xs text-muted-foreground">移动工作空间</span></div></div><Button variant="ghost" size="icon" data-mobile-close onClick={() => setMobileNavOpen(false)}><X className="h-4 w-4" /></Button></div>
           <div className="border-b p-3"><label className="mb-1.5 block text-xs font-medium text-muted-foreground">当前工作空间</label><div className="flex gap-1.5"><select value={activeWorkspaceId} onChange={(e) => { void setActiveWorkspace(e.target.value); navigate("/timeline"); setMobileNavOpen(false); }} className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-2 text-sm font-medium outline-none">{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select><Button variant="secondary" size="icon" onClick={() => { setMobileNavOpen(false); setManagerOpen(true); }}><Settings2 className="h-4 w-4" /></Button></div><div className="mt-2 grid grid-cols-2 gap-1.5">{activeCollections.map((collection) => <button key={collection.id} onClick={() => { void setActiveCollection(collection.id); navigate("/timeline"); setMobileNavOpen(false); }} className={`flex h-9 items-center gap-2 rounded-md border px-2 text-xs ${collection.id === activeCollectionId ? "border-primary bg-accent text-accent-foreground" : "bg-background text-muted-foreground"}`}><Folder className="h-3.5 w-3.5" /><span className="truncate">{collection.name}</span></button>)}</div></div>
-          <nav className="flex-1 space-y-1 overflow-auto p-3">{[["/", "首页", LayoutDashboard], ["/journal", "记录", CalendarDays], ["/timeline", "时间线", Milestone], ["/insights", "自我洞察", BarChart3], ["/library", "资料库", Images], ["/studio","创作空间",BookOpen], ["/materials", "人生素材箱", LayoutTemplate], ["/content-library", "内容库", BookOpen], ["/search", "全局搜索", Search], ["/backup", "备份与恢复", DatabaseBackup], ["/sync", "云同步", Cloud], ["/download", "下载应用", Download]].map(([path, label, Icon]) => <NavLink key={path as string} to={path as string} end={path === "/"} onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium ${isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`}><Icon className="h-[18px] w-[18px]" />{label as string}</NavLink>)}</nav>
+          <nav className="flex-1 space-y-1 overflow-auto p-3">{MOBILE_NAV_MODULES.map((module) => { const Icon = module.icon; const label = module.nav.mobileLabel ?? module.nav.label; return <NavLink key={module.id} to={module.route} end={module.nav.end} onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium ${isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`}><Icon className="h-[18px] w-[18px]" />{label}</NavLink>; })}</nav>
           <div className="border-t p-4 text-xs text-muted-foreground"><Database className="mr-2 inline h-3.5 w-3.5" />IndexedDB · 自动保存 · 离线可用</div>
         </aside>
       </div>}

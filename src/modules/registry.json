@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "modules": [
+    {
+      "id": "home",
+      "route": "/",
+      "title": "首页",
+      "subtitle": "记录生活，回看往日",
+      "icon": "LayoutDashboard",
+      "nav": { "label": "首页", "primary": true, "end": true, "mobileOrder": 1 }
+    },
+    {
+      "id": "journal",
+      "route": "/journal",
+      "title": "记录",
+      "subtitle": "按日期整理心情、照片和日记",
+      "icon": "CalendarDays",
+      "nav": { "label": "记录", "primary": true, "mobileOrder": 2 }
+    },
+    {
+      "id": "timeline",
+      "route": "/timeline",
+      "title": "时间线",
+      "subtitle": "自由画布 · 拖动、缩放与事件管理",
+      "icon": "Milestone",
+      "nav": { "label": "时间线", "primary": true, "mobileOrder": 3, "count": "events" }
+    },
+    {
+      "id": "insights",
+      "route": "/insights",
+      "title": "自我洞察",
+      "subtitle": "时间分配、心情趋势与专注模式 · 仅在本机分析",
+      "icon": "BarChart3",
+      "nav": { "label": "自我洞察", "mobileOrder": 4 }
+    },
+    {
+      "id": "library",
+      "route": "/library",
+      "title": "资料库",
+      "subtitle": "统一管理图片、视频、文档和附件",
+      "icon": "Images",
+      "nav": { "label": "资料库", "primary": true, "mobileOrder": 5, "count": "assets" }
+    },
+    {
+      "id": "search",
+      "route": "/search",
+      "title": "搜索",
+      "subtitle": "跨工作空间、栏目与素材快速定位",
+      "icon": "Search",
+      "nav": { "label": "搜索", "mobileLabel": "全局搜索", "mobileOrder": 9 }
+    },
+    {
+      "id": "backup",
+      "route": "/backup",
+      "title": "备份与恢复",
+      "subtitle": "完整导出、校验、恢复与独立保存",
+      "icon": "DatabaseBackup",
+      "nav": { "label": "备份与恢复", "mobileOrder": 10 }
+    },
+    {
+      "id": "sync",
+      "route": "/sync",
+      "title": "云同步",
+      "subtitle": "Cloudflare Workers、D1、KV 多设备增量同步",
+      "icon": "Cloud",
+      "nav": { "label": "云同步", "mobileOrder": 11 }
+    },
+    {
+      "id": "studio",
+      "route": "/studio",
+      "title": "创作空间",
+      "subtitle": "主题画布与故事",
+      "icon": "BookOpen",
+      "nav": { "label": "创作空间", "mobileOrder": 6 }
+    },
+    {
+      "id": "materials",
+      "route": "/materials",
+      "title": "人生素材箱",
+      "subtitle": "管理事件分类与多级模板，发布后可在时间线上直接使用",
+      "icon": "LayoutTemplate",
+      "nav": { "label": "人生素材箱", "mobileOrder": 7 }
+    },
+    {
+      "id": "content-library",
+      "route": "/content-library",
+      "title": "内容库",
+      "subtitle": "沉淀可重复使用的服装、道具、动作和菜品定义",
+      "icon": "BookOpen",
+      "nav": { "label": "内容库", "mobileOrder": 8 }
+    },
+    {
+      "id": "download",
+      "route": "/download",
+      "title": "下载应用",
+      "subtitle": "Web/PWA 安装、平台状态、源代码与正式发布包",
+      "icon": "Download",
+      "nav": { "label": "下载应用", "mobileOrder": 12 }
+    },
+    {
+      "id": "event-content",
+      "route": "events/:eventId",
+      "title": "事件内容",
+      "subtitle": "多级 DIY 内容、可复用选项与素材关联",
+      "icon": "FileText"
+    }
+  ]
+}

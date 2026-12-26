@@ -1,21 +1,9 @@
-import {Studio} from "./pages/Studio";
-import { JournalPage } from "./pages/JournalPage";
 import { useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
-import { DashboardPage } from "./pages/DashboardPage";
-import { TimelinePage } from "./pages/TimelinePage";
-import { AssetLibraryPage } from "./pages/AssetLibraryPage";
-import { SearchPage } from "./pages/SearchPage";
-import { BackupPage } from "./pages/BackupPage";
-import { MaterialsPage } from "./pages/MaterialsPage";
-import { ContentLibraryPage } from "./pages/ContentLibraryPage";
-import { EventContentWorkspace } from "./pages/EventContentWorkspace";
-import { DownloadPage } from "./pages/DownloadPage";
-import { CloudSyncPage } from "./pages/CloudSyncPage";
-import { InsightsPage } from "./pages/InsightsPage";
 import { useAppStore } from "./store";
 import { CloudSyncRuntime } from "./sync/CloudSyncRuntime";
+import { APP_MODULES } from "./modules/registry";
 
 export default function App() {
   const { initialize, ready, error, theme } = useAppStore();
@@ -32,21 +20,14 @@ export default function App() {
     <CloudSyncRuntime ready={ready} />
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="journal" element={<JournalPage />} />
-        <Route path="timeline" element={<TimelinePage />} />
-        <Route path="insights" element={<InsightsPage />} />
-        <Route path="library" element={<AssetLibraryPage />} />
-        <Route path="search" element={<SearchPage />} />
-        <Route path="backup" element={<BackupPage />} />
-        <Route path="sync" element={<CloudSyncPage />} />
-        <Route path="studio" element={<Studio/>} />
-        <Route path="materials" element={<MaterialsPage />} />
+        {APP_MODULES.map((module) => {
+          const Page = module.component;
+          return module.route === "/"
+            ? <Route index key={module.id} element={<Page />} />
+            : <Route path={module.route} key={module.id} element={<Page />} />;
+        })}
         <Route path="categories" element={<Navigate replace to="/materials?tab=categories" />} />
         <Route path="templates" element={<Navigate replace to="/materials?tab=templates" />} />
-        <Route path="content-library" element={<ContentLibraryPage />} />
-        <Route path="events/:eventId" element={<EventContentWorkspace />} />
-        <Route path="download" element={<DownloadPage />} />
       </Route>
     </Routes>
     </>

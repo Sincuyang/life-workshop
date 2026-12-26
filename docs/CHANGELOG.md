@@ -121,3 +121,9 @@
 - 新增 [MODULARIZATION_PROPOSAL.md](MODULARIZATION_PROPOSAL.md)：记录当前 React/Vite/Capacitor/Zustand/Dexie 架构证据、静态全量 import/AppShell 固定导航/1897 行 store/统一 schema 备份同步/全局 Tailwind/单包构建等耦合点；提出 core + journal/timeline/insights/library/materials/studio/spaces/assistant/sync/download 目标边界与依赖、构建时模块清单 + Vite 静态裁包 + Android flavor、运行时布局、备份/同步/包名签名策略、P1–P5 成本风险及待用户决策。
 - 任务池录入 `K20`（pending_analysis，推荐 GPT，risk/complexity high），记录需求/提案交接事件；功能地图新增 `F-VARIANTS` 状态 **unimplemented**，明确仅完成提案，没有变体构建、代码剔除、运行时布局或签名变更。修实 `intake --add` CLI 返回 state 的 bug（此前状态校验失败会拒绝写入，已实际录入 K20 验证）。
 - 未改业务源码、vite/Capacitor/Android 配置、DB/备份/同步或发布资产；未运行构建/浏览器/typecheck。仅文档/管理状态，按严格风险先等用户确认后才能进入 P1/P2。当前版本仍为 v0.4.0 APK。
+
+## 2026-12-26 · 完整版内聚第一步：统一模块注册与导航元数据（K21）
+
+- 用户确认暂缓多变体，先做完整版并尽量低耦合、高内聚。新增 `src/modules/registry.json`（13 个页面模块的路由/标题/副标题/图标名/导航文案/桌面与手机顺序/主入口/计数类型）与 `src/modules/registry.ts`（唯一页面组件组合根，类型约束注册表）。
+- `src/App.tsx` 由注册表生成全部页面路由，仅保留两个旧路径重定向；`src/components/AppShell.tsx` 删除固定标题表、桌面链接数组、手机底部主入口数组与手机菜单二维数组，改为从同一注册表派生；桌面顺序/文案、手机底部四项、手机菜单顺序（含“全局搜索”）、事件详情标题全部保持原样。完整版仍静态加载所有模块、单一 bundle；无运行时隐藏、无多变体构建、未拆 store/DB。
+- 验证：新增 `scripts/module-registry-regression.cjs`（唯一 id/路由、13 模块完整元数据、桌面与手机顺序/文案、四主入口、注册表消费者检查），纳入 `npm test`；`npm run typecheck` 通过；`npm run build` 通过（1839 模块，单 JS 1,164.83 kB/gzip 365.91 kB，CSS 108.46 kB）；临时 Vite + 真实 Edge `studio-smoke.cjs baseline` 通过。另修复 `transition` 无 `--commit` 时参数过滤 bug，管理回归对真实活跃 claim 隔离，避免合法进行中任务导致测试误报。最终 check/audit 见 CURRENT_STATE。D16 记录取舍。

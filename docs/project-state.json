@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T15:10:13.351Z",
+  "updatedAt": "2026-12-26T15:24:30.637Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,8 +14,10 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [],
-    "summary": "模块化架构审查与提案已完成，K20 待用户确认后实施；未改业务构建架构。",
+    "activeTaskIds": [
+      "K21"
+    ],
+    "summary": "deepseek 正在执行 K21：抽取完整版模块注册与导航元数据，减少路由标题菜单重复耦合，保持现有功能、数据与界面不变",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -258,12 +260,15 @@
       "entrypoints": [
         "src/main.tsx",
         "src/App.tsx",
-        "src/components/AppShell.tsx"
+        "src/components/AppShell.tsx",
+        "src/modules/registry.json",
+        "src/modules/registry.ts"
       ],
       "responsibilities": [
         "初始化 PWA",
         "路由与页面挂载",
-        "主题/导航/全局弹窗"
+        "主题/导航/全局弹窗",
+        "集中模块注册：路由/标题/导航/图标元数据"
       ],
       "dependsOn": [
         "M-STORE",
@@ -890,6 +895,34 @@
       "progress": [],
       "source": "intake",
       "createdAt": "2026-12-26T15:09:56.494Z"
+    },
+    {
+      "id": "K21",
+      "title": "抽取完整版模块注册与导航元数据，减少路由标题菜单重复耦合，保持现有功能、数据与界面不变",
+      "description": "抽取完整版模块注册与导航元数据，减少路由标题菜单重复耦合，保持现有功能、数据与界面不变",
+      "status": "in_progress",
+      "model": "deepseek",
+      "risk": "low",
+      "complexity": "low",
+      "dependsOn": [],
+      "acceptance": "复现并确认“抽取完整版模块注册与导航元数据，减少路由标题菜单重复耦合，保持现有功能、数据与界面不变”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-26T15:24:23.404Z",
+          "by": "deepseek",
+          "note": "模块元数据 JSON/注册表完成，App 路由与 AppShell 标题/桌面导航/手机主导航/抽屉菜单统一从注册表派生；新增注册表契约回归。typecheck、npm test、完整生产构建、studio baseline 已通过，待文档回写提交。",
+          "gitHead": "a6363be41dcc16082a8889d5754e119ec264870a"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-26T15:21:31.260Z",
+      "previousStatus": "pending_claim",
+      "assignee": "deepseek",
+      "claimedAt": "2026-12-26T15:21:39.307Z",
+      "leaseExpiresAt": "2026-12-26T19:21:39.307Z",
+      "branch": "dev/deepseek"
     }
   ],
   "decisions": [
@@ -967,6 +1000,11 @@
       "id": "D15",
       "status": "accepted",
       "title": "审查/合并队列、Skills 与暂缓统一 MCP"
+    },
+    {
+      "id": "D16",
+      "status": "accepted",
+      "title": "先完整版：集中模块注册元数据，暂不做多变体"
     }
   ],
   "events": [
@@ -985,6 +1023,39 @@
       "taskId": "K20",
       "from": "deepseek",
       "message": "初步架构审查完成，方案与待确认决策见 docs/MODULARIZATION_PROPOSAL.md；尚无变体构建，等待用户确认。"
+    },
+    {
+      "id": "evt-2026-12-26T15:21:31.260Z-3",
+      "at": "2026-12-26T15:21:31.260Z",
+      "type": "task.intake",
+      "from": "deepseek",
+      "message": "录入需求：抽取完整版模块注册与导航元数据，减少路由标题菜单重复耦合，保持现有功能、数据与界面不变",
+      "taskId": "K21"
+    },
+    {
+      "id": "evt-2026-12-26T15:21:37.851Z-4",
+      "at": "2026-12-26T15:21:37.851Z",
+      "type": "task.pending_claim",
+      "taskId": "K21",
+      "from": "deepseek",
+      "to": "pending_claim",
+      "message": "需求明确：只做完整版低风险内聚改造，暂不做多版本构建"
+    },
+    {
+      "id": "evt-2026-12-26T15:21:39.307Z-5",
+      "at": "2026-12-26T15:21:39.307Z",
+      "type": "task.claimed",
+      "taskId": "K21",
+      "from": "deepseek",
+      "message": "deepseek 认领 K21 @ dev/deepseek"
+    },
+    {
+      "id": "evt-2026-12-26T15:24:23.404Z-6",
+      "at": "2026-12-26T15:24:23.404Z",
+      "type": "task.progress",
+      "taskId": "K21",
+      "from": "deepseek",
+      "message": "模块元数据 JSON/注册表完成，App 路由与 AppShell 标题/桌面导航/手机主导航/抽屉菜单统一从注册表派生；新增注册表契约回归。typecheck、npm test、完整生产构建、studio baseline 已通过，待文档回写提交。"
     }
   ]
 }

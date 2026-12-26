@@ -42,7 +42,9 @@ function check(){
  }
  const db=read("src/db.ts"),version=Math.max(...Array.from(db.matchAll(/this\.version\((\d+)\)/g),m=>+m[1]));
  const backup=read("src/backup.ts").match(/BACKUP_VERSION = (\d+)/)?.[1];
- const routes=Array.from(read("src/App.tsx").matchAll(/<Route path="([^"]+)"/g),m=>"/"+m[1]);
+ const legacyRoutes=Array.from(read("src/App.tsx").matchAll(/<Route path="([^"]+)"/g),m=>"/"+m[1]);
+ const moduleRoutes=JSON.parse(read("src/modules/registry.json")).modules.map(m=>m.route.startsWith("/")?m.route:"/"+m.route);
+ const routes=[...new Set([...moduleRoutes,...legacyRoutes])];
  for(const tag of ["Dexie v"+version,"备份 v"+backup])if(!read("docs/DATA_MODEL.md").includes(tag))issues.push("review "+tag);
  for(const route of routes)if(!read("docs/FEATURES.md").includes("`"+route+"`"))issues.push("route "+route);
  if(!read("AGENTS.md").includes("(docs/project-state.json)"))issues.push("project-state not indexed in AGENTS.md");
