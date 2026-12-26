@@ -318,7 +318,9 @@ function cli(args, { root = ROOT } = {}) {
       console.log("可能关联：\n" + (preview.matches.join("\n") || "无")); console.log("可能重复任务：" + (preview.duplicates.join("、") || "无")); console.log("建议拆分：\n" + preview.proposals.map((p, i) => `${i + 1}. [${p.risk}/${p.complexity}/${p.model}] ${p.title}`).join("\n"));
       if (!add) { console.log("预览完成；确认新需求后加 --add 原子写入任务池。"); return; }
       if (preview.duplicates.length && !force) throw Error("发现可能重复任务 " + preview.duplicates.join(",") + "；先复用/更新现有任务；确需新建用 --force");
-      const result = mutateState(root, s => intake(s, text, now, true)); console.log("已录入：" + result.added.map(id => id + "·" + result.state.tasks.find(x => x.id === id).title).join(" | ")); return;
+      let result;
+      const next = mutateState(root, s => { result = intake(s, text, now, true); return result.state; });
+      console.log("已录入：" + result.added.map(id => id + "·" + next.tasks.find(x => x.id === id).title).join(" | ")); return;
     }
     if (command === "claim") {
       const override = rest.includes("--override"); const cleaned = rest.filter(x => x !== "--override"); if (cleaned.length < 2) throw Error("用法：claim <任务ID> <deepseek|gpt|human> [branch] [--override]");

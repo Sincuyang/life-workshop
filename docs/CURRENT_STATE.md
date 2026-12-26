@@ -4,6 +4,8 @@
 
 > **自主协作入口（v2 共享任务池）：** 先运行 `node scripts/context.cjs status`，再按 [AGENTS](../AGENTS.md) 执行。任务池运行状态在 Git common dir `.git/lifeworkshop/state.json`（同机所有 linked worktrees 共享），`docs/project-state.json` 是可提交镜像；写操作经原子锁串行，任务有租约/续租/过期接管。用 `intake "<需求>" [--add]`、`lookup`、`worktree <ID> <model>`、`claim`、`heartbeat`、`progress`、`message`、`events`、`transition`、`release`；并行每 Agent 独立 worktree。说明与证据仍在原专题文档，不另建重复台账。MCP/自动调度/可视化暂缓评估见 D15。
 
+> **模块化 / 多版本 APK（待确认，未实施）：** 架构审查提案见 [MODULARIZATION_PROPOSAL.md](MODULARIZATION_PROPOSAL.md)，任务 `K20` pending_analysis/high/gpt。当前仍单一 bundle、`npm run android:debug` 单包；`F-VARIANTS` unimplemented。不要宣称已有 full/lite/专项/自定义变体。等待用户确认是否从 P1 清单/依赖校验开始、轻量版范围、包名/签名策略与运行时布局优先级。
+
 入口 [AGENTS](../AGENTS.md)。完整模型交接与逐任务记录见 [HANDOFF](HANDOFF.md)，问题见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。本页保留当前接手所需摘要；历史沉入 [CHANGELOG](CHANGELOG.md)。
 
 ## 基线与责任
@@ -25,8 +27,8 @@
 | `npm run build -- --outDir artifacts/context/k02-build` | 退出 0，1833 模块；主 JS 1,158.62 kB（gzip 363.53 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k12-build` | 退出 0，1834 模块；主 JS 1,158.88 kB（gzip 363.67 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k14-build` | 退出 0，1835 模块；主 JS 1,163.37 kB（gzip 365.16 kB）、CSS 108.46 kB（gzip 22.92 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
-| `node scripts/context.cjs check` | 退出 0：`24 files, local links, 10 skills, 14 named routes, schema markers and project-state OK`；同时校验 v2 共享状态结构、真实路径/任务引用/提交/事件/镜像索引。 |
-| `node scripts/context.cjs audit` | 退出 0：`files: 212, lines: 25449, src: 126, staticReach: 126, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `node scripts/context.cjs check` | 退出 0：`25 files, local links, 10 skills, 14 named routes, schema markers and project-state OK`；同时校验 v2 共享状态结构、真实路径/任务引用/提交/事件/镜像索引。 |
+| `node scripts/context.cjs audit` | 退出 0：`files: 213, lines: 25624, src: 126, staticReach: 126, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
 | 标准 `node --experimental-websocket scripts/studio-smoke.cjs` | K11 后首次失败于合成 WebM `readyState>=1` 超时，第二次退出 0，包含新增 `Studio payload limit guard passed` 与 `Studio smoke passed`（测试标题 500 万字符被拒、提示、输入回退旧值、IndexedDB 行长度未变）。 |
 | 严格模式标准 `node --experimental-websocket scripts/studio-smoke.cjs`（K14 后） | 退出 0，原日期/自定义/画布/媒体/触屏宽度/蓝图/保存上限断言全部通过。 |
 | `node --experimental-websocket scripts/studio-sync-smoke.cjs` | 退出 0，`STUDIO_SYNC_REFRESH_CHECK_PASSED`：外部写入改名并新增卡片后编辑器自动刷新并提示；随后本地改名保存，最终名称为“本机继续编辑”且卡片为 `local-card`、`remote-card`，未覆盖远端新增。 |

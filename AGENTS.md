@@ -43,6 +43,7 @@
 | takeover 新会话/额度中断/恢复 | 结构化状态、CURRENT_STATE、Git 工作树/未提交 diff | [接管](.agents/skills/lw-takeover/SKILL.md) |
 | claim 认领/锁/释放/worktree | [AGENTS](AGENTS.md)、shared state、任务 ID | [认领](.agents/skills/lw-claim/SKILL.md) |
 | review 审查/合并队列/冲突 | 测试手册、决策、事件与提交 | [审查合并](.agents/skills/lw-review-merge/SKILL.md) |
+| 模块化 / 多版本 APK | [架构](docs/ARCHITECTURE.md) · [待确认提案](docs/MODULARIZATION_PROPOSAL.md) · [结构化状态](docs/project-state.json) | 先确认任务 `K20` 与用户决策，不擅自移动 store/DB/同步或改签名 |
 
 ## 多模型写入边界
 

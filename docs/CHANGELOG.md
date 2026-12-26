@@ -115,3 +115,9 @@
 - 并行/合并：`worktree <ID> <model>` 原子认领并创建 `.worktrees/<ID>` + `task/<ID>` 分支（.gitignore）；`transition` 执行 waiting_review → waiting_merge → completed 审核/合并流转，完成需 commit；`message` 支持 interface.changed/conflict.warning/dependency.completed/task.handoff/review.requested 等事件；`reassign`/`--override` 供动态模型调整且保留原因。新增 lw-takeover、lw-claim、lw-review-merge Skills（复用原 lw-workflow/lw-handoff）；AGENTS 新增用户五类自然语言指令和 v2 开工协议。D15 评估后暂不引入 MCP/RAG/多智能体服务，Node CLI 为共享接口，不可执行脚本客户端再考虑 MCP。
 - `intake "<需求>"` 自动预览相似功能/任务、按分号拆分、风险/复杂度/推荐模型/验收草案；`--add` 写入 pending_analysis，疑似重复拒绝（确需新建 --force）。
 - 验证：`npm test`（含 v2 管理回归）通过；在临时目录用 4 个真实 Node 子进程同时 claim 同一任务仅 1 成功，验证临时共享锁。真实仓库 CLI smoke：并发认领 K09/K01 均成功、progress 写入 gitHead、heartbeat 续租、events 可读、release 恢复；实际 worktree 创建/清理成功；测试后恢复无锁基线，不污染任务历史。未改业务源码/数据/发布资产，不重复业务类型检查/构建/浏览器检查。最终 check/audit 见 CURRENT_STATE。
+
+## 2026-12-26 · 模块化架构与多版本构建审查提案（仅审查，未实施）
+
+- 新增 [MODULARIZATION_PROPOSAL.md](MODULARIZATION_PROPOSAL.md)：记录当前 React/Vite/Capacitor/Zustand/Dexie 架构证据、静态全量 import/AppShell 固定导航/1897 行 store/统一 schema 备份同步/全局 Tailwind/单包构建等耦合点；提出 core + journal/timeline/insights/library/materials/studio/spaces/assistant/sync/download 目标边界与依赖、构建时模块清单 + Vite 静态裁包 + Android flavor、运行时布局、备份/同步/包名签名策略、P1–P5 成本风险及待用户决策。
+- 任务池录入 `K20`（pending_analysis，推荐 GPT，risk/complexity high），记录需求/提案交接事件；功能地图新增 `F-VARIANTS` 状态 **unimplemented**，明确仅完成提案，没有变体构建、代码剔除、运行时布局或签名变更。修实 `intake --add` CLI 返回 state 的 bug（此前状态校验失败会拒绝写入，已实际录入 K20 验证）。
+- 未改业务源码、vite/Capacitor/Android 配置、DB/备份/同步或发布资产；未运行构建/浏览器/typecheck。仅文档/管理状态，按严格风险先等用户确认后才能进入 P1/P2。当前版本仍为 v0.4.0 APK。

@@ -19,7 +19,7 @@ const topics={
  review:["TESTING DECISIONS KNOWN_ISSUES","review-merge"],
  dev:["PRODUCT FEATURES ARCHITECTURE","workflow"]
 };
-const docs="PRODUCT ARCHITECTURE DESIGN_SYSTEM INTERACTION FEATURES DATA_MODEL DECISIONS KNOWN_ISSUES CHANGELOG CURRENT_STATE TESTING HANDOFF".split(" ").map(n=>"docs/"+n+".md");
+const docs="PRODUCT ARCHITECTURE DESIGN_SYSTEM INTERACTION FEATURES DATA_MODEL DECISIONS KNOWN_ISSUES CHANGELOG CURRENT_STATE TESTING HANDOFF MODULARIZATION_PROPOSAL".split(" ").map(n=>"docs/"+n+".md");
 const skills=[...new Set(Object.values(topics).flatMap(v=>v[1].split(" ")))].map(s=>".agents/skills/lw-"+s+"/SKILL.md");
 const mode=process.argv[2]||"dev";
 function check(){

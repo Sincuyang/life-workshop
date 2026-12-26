@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26",
+  "updatedAt": "2026-12-26T15:10:13.351Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -15,7 +15,7 @@
   },
   "current": {
     "activeTaskIds": [],
-    "summary": "统一任务池已迁移到 v2；当前无进行中任务，等待新需求或从 nextTaskIds 认领。",
+    "summary": "模块化架构审查与提案已完成，K20 待用户确认后实施；未改业务构建架构。",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -232,6 +232,22 @@
       "entrypoints": [],
       "modules": [],
       "issues": [],
+      "tests": []
+    },
+    {
+      "id": "F-VARIANTS",
+      "name": "模块化多版本构建与运行时功能布局",
+      "status": "unimplemented",
+      "summary": "2026-12-26 已完成架构审查与提案（K20），尚无模块清单构建变体、真实代码剔除、运行时布局或独立签名安装包；不得把提案当已实现。",
+      "entrypoints": [
+        "docs/MODULARIZATION_PROPOSAL.md"
+      ],
+      "modules": [
+        "M-PROJECT-MGMT"
+      ],
+      "issues": [
+        "K20"
+      ],
       "tests": []
     }
   ],
@@ -852,6 +868,28 @@
         "scripts/regression.cjs"
       ],
       "complexity": "low"
+    },
+    {
+      "id": "K20",
+      "title": "模块化架构与多版本 APK 构建体系（方案已审查，待用户确认阶段）",
+      "description": "建立模块化架构与多版本 APK 构建体系（先完成审查提案，待用户确认后再实施）",
+      "status": "pending_analysis",
+      "model": "gpt",
+      "risk": "high",
+      "complexity": "high",
+      "dependsOn": [],
+      "acceptance": "先确认 docs/MODULARIZATION_PROPOSAL.md 的模块边界、轻量版范围、签名/包名策略与起始阶段；获批后按 P1→P5 分阶段小提交，实施时须有依赖闭包校验、未选代码/资源排除证据、模块测试、数据/签名兼容验证。",
+      "commits": [],
+      "files": [
+        "docs/MODULARIZATION_PROPOSAL.md",
+        "vite.config.ts",
+        "src/App.tsx",
+        "src/store.ts",
+        "src/components/AppShell.tsx"
+      ],
+      "progress": [],
+      "source": "intake",
+      "createdAt": "2026-12-26T15:09:56.494Z"
     }
   ],
   "decisions": [
@@ -931,5 +969,22 @@
       "title": "审查/合并队列、Skills 与暂缓统一 MCP"
     }
   ],
-  "events": []
+  "events": [
+    {
+      "id": "evt-2026-12-26T15:09:56.494Z-1",
+      "at": "2026-12-26T15:09:56.494Z",
+      "type": "task.intake",
+      "from": "deepseek",
+      "message": "录入需求：建立模块化架构与多版本 APK 构建体系（先完成审查提案，待用户确认后再实施）",
+      "taskId": "K20"
+    },
+    {
+      "id": "evt-2026-12-26T15:09:58.302Z-2",
+      "at": "2026-12-26T15:09:58.302Z",
+      "type": "task.handoff",
+      "taskId": "K20",
+      "from": "deepseek",
+      "message": "初步架构审查完成，方案与待确认决策见 docs/MODULARIZATION_PROPOSAL.md；尚无变体构建，等待用户确认。"
+    }
+  ]
 }
