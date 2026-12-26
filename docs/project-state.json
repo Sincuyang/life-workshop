@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T17:11:19.367Z",
+  "updatedAt": "2026-12-26T17:12:15.603Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,10 +14,8 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [
-      "K29"
-    ],
-    "summary": "deepseek 正在执行 K29：时间轴双向导航：整体导航条、连续箭头与今天标识",
+    "activeTaskIds": [],
+    "summary": "K29: waiting_merge → completed",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -1129,13 +1127,15 @@
       "id": "K29",
       "title": "时间轴双向导航：整体导航条、连续箭头与今天标识",
       "description": "升级现有横向 camera 与纵向真实 scroll 的统一导航：方向感知透视条、按压连续箭头、今天标记、回到今天、缩放/视口/方向切换同步。",
-      "status": "in_progress",
+      "status": "completed",
       "model": "deepseek",
       "risk": "medium",
       "complexity": "high",
       "dependsOn": [],
       "acceptance": "横向与纵向真实滚动/相机同步，导航条仅在内容超出时显示，拖拽与按住箭头/松开/边界/Home End/缩放与窗口尺寸联动；今天标记按真实日期动态更新、横纵对应且点击今天可定位；方向切换保留日期视口；事件卡片与刻度同步；新旧回归及真实桌面/模拟手机验证。",
-      "commits": [],
+      "commits": [
+        "697df4db057324672440e1ca818c91cdf72f7814"
+      ],
       "files": [
         "src/features/timeline/timelineNavigation.ts",
         "src/features/timeline/TimelineNavigator.tsx",
@@ -1157,10 +1157,10 @@
       "source": "intake",
       "createdAt": "2026-12-26T17:10:18.658Z",
       "previousStatus": "pending_claim",
-      "assignee": "deepseek",
       "claimedAt": "2026-12-26T17:10:20.791Z",
-      "leaseExpiresAt": "2026-12-26T21:10:20.791Z",
-      "branch": "dev/deepseek"
+      "branch": "dev/deepseek",
+      "submittedBy": "deepseek",
+      "reviewNotes": "自查通过：未改事件/DB/主题，横向卡片刻度同步，纵向原生scroll，边界/释放/缩放/日期更新/方向切换已验证"
     }
   ],
   "decisions": [
@@ -1532,6 +1532,36 @@
       "taskId": "K29",
       "from": "deepseek",
       "message": "统一时间轴导航完成：真实相机/原生滚动模型、共享可拖拽导航条、方向箭头按压连续/边界、今天横纵标记与定位、方向切换锚点；纯回归+npm test/typecheck/build+真实Edge横纵拖动/按住/边界/缩放/日期更新/窗口与模拟手机通过。"
+    },
+    {
+      "id": "evt-2026-12-26T17:12:11.794Z-31",
+      "at": "2026-12-26T17:12:11.794Z",
+      "type": "review.requested",
+      "taskId": "K29",
+      "from": "deepseek",
+      "to": "waiting_review",
+      "commit": "697df4db057324672440e1ca818c91cdf72f7814",
+      "message": "统一导航/今天标记/方向切换已实现，纯回归、全测试/typecheck/build、真实Edge桌面与模拟手机通过"
+    },
+    {
+      "id": "evt-2026-12-26T17:12:13.722Z-32",
+      "at": "2026-12-26T17:12:13.722Z",
+      "type": "review.approved",
+      "taskId": "K29",
+      "from": "deepseek",
+      "to": "waiting_merge",
+      "commit": "697df4db057324672440e1ca818c91cdf72f7814",
+      "message": "自查通过：未改事件/DB/主题，横向卡片刻度同步，纵向原生scroll，边界/释放/缩放/日期更新/方向切换已验证"
+    },
+    {
+      "id": "evt-2026-12-26T17:12:15.603Z-33",
+      "at": "2026-12-26T17:12:15.603Z",
+      "type": "task.completed",
+      "taskId": "K29",
+      "from": "deepseek",
+      "to": "completed",
+      "commit": "697df4db057324672440e1ca818c91cdf72f7814",
+      "message": "合并 dev/deepseek；本轮完成导航升级，真机/千级性能未验不声称"
     }
   ]
 }

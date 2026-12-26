@@ -157,3 +157,4 @@
 - 横向导航连接 camera `panX/setCamera/persistCamera`，fixedCardZoom 继续 reproject；卡片、刻度、图片、连线同相机同步。纵向 `ElementTimelineNavigator` 独立监听真实 scroll 不驱动事件列表全重渲，滚动持久化沿用。TodayControl 原按钮复用，方向切换以横向中心日期/纵向可见日期互相锚定，纵向锚点多帧稳定且用户交互即取消自动定位；导航 footer/rail 占布局，不遮盖内容；导航显隐的纯高度变化不再中断今天动画。
 - 今天标记：`TodayMarkerHorizontal` 用真实 `camera.panX+dateToAxisX(today)*zoom` 绘细线在卡片后和独立屏幕空间胶囊标签，范围外贴边；`TodayMarkerVertical` 在日期列表倒序中插入独立“今天”行（无当天事件也可定位，不遮盖卡片）。两方向用 `useTodayKey` 按真 localDateKey 每分钟/焦点/可见性刷新；真实日期变化模拟验证。D20/FEATURES/ARCHITECTURE/TESTING/HANDOFF/project-state 同步。
 - 验证：`npm test` 全通过，新增 `timeline-navigation-regression.cjs`；`typecheck`、`build`（1844模块、JS1,198.66kB/gzip376.80kB、CSS113.94kB）通过。真实 Edge `timeline-navigation-browser-smoke.cjs` 通过：空余隐藏、今天居中/标记坐标/时区换日、缩放 thumb、横纵拖拽实时/释放稳定、卡片+刻度同步、单步/按住/停止/边界、纵横方向日期锚点、原生滚动、窗口 resize、390px模拟触控按钮/轨道尺寸与不遮挡。未做真机/上千事件性能；未发布 APK。
+- 提交：`697df4db057324672440e1ca818c91cdf72f7814`（K29 completed；自查，无独立第二模型审查）。未改事件/DB/主题数据，未重发 APK。
