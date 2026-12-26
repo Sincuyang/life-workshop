@@ -51,6 +51,8 @@
 
 `node --experimental-websocket scripts/studio-links-smoke.cjs` 同样需要本地 5173 与临时 Edge。它经真实 store/Dexie 建画布摘要并复制，检查原/副本关联、第二入口拒绝、解除后重新关联与最终单入口；通过输出 `STUDIO_LINKS_BROWSER_CHECK_PASSED`。随后同一脚本验证 K13：被 `studio.v1.*` 画布卡片/附件或 `axis.art.v1.*` 背景/节点引用的素材不能 `deleteAsset`，库/Blob 仍存在；无引用素材可删；`deleteEvent` 不清理 settings 仍引用的孤立素材；访问图库页断言显示具体引用来源且删除按钮禁用。通过输出 `ASSET_USAGE_BROWSER_CHECK_PASSED`。这是针对数据/状态的隔离浏览器检查，未覆盖所有视觉或旧重复摘要数据迁移。
 
+`node --experimental-websocket scripts/studio-sync-smoke.cjs` 是 K14 的定向严格检查：独立 Edge profile/IndexedDB 打开画布后直接更新同一 settings 行模拟同步落库，等待编辑器自动采用远端改名/新卡并显示提示，再通过真实受控输入保存本地改名，确认最终本机名称与远端新增卡同时存在，输出 `STUDIO_SYNC_REFRESH_CHECK_PASSED`。它不等同于真实 Worker/两设备端到端，但覆盖 Studio 对同一 IndexedDB 外部写入的刷新与不再用旧数组覆盖；K14 改动触及 Studio 运行路径，另跑标准 `studio-smoke` 检查保存、编辑和媒体回归。
+
 ## 视觉回归计划
 
 先修 K01，再复用支持 CaptureArtifacts 的脚本或 CDP 截图。将测试数据、时钟与主题固定；等待字体、图片解码、动画和布局稳定。每个场景保留亮暗、普通与选中截图，覆盖时间轴交界、横竖切换、长图、树节点和市场预览。使用 `artifacts/visual/<基线或候选>/<用例>-<尺寸>-<主题>.png`，旁存 Git 标识、未提交改动、浏览器、DPR 与复现步骤。该目录被忽略，跨机交接必须另给可用的脱敏附件。

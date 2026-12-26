@@ -65,3 +65,9 @@
 - 按标准模式合并同模块五个局部问题：K15 PinBoard 日期夹到 2000–2100；K16 人生树父级候选只允许节点；K17 动态色彩下禁用无效的全局节点颜色输入并说明用“当前事件”覆盖；K18 自由塑形复制时同步平移 `branch.manual`；K19 只拖装饰物不再写手动坐标或切自由塑形。逻辑提取为 `pinDateValue`、`parentsFor` 过滤、`usesDynamicNodeColors`、`movesTreeNode` 等纯函数供 UI/回归复用。
 - 修改文件：`src/lib/studio.ts`、`src/lib/lifeTree.ts`、`src/lib/axisArt.ts`、`src/components/ArtScene.tsx`、`src/components/ArtDesk.tsx`、`src/pages/Studio.tsx`、`src/pages/StudioTools.tsx`、`scripts/regression.cjs` 及交接文档。无 schema/备份/同步/依赖变化。
 - 验证：`npm test` 与 `npm run typecheck` 退出 0，新增纯逻辑断言覆盖日期边界、父级过滤、动态色阈值、manual 平移与树拖动判断；按效率规则不重复全量构建、整套浏览器或真实拖动/视觉验证。K15–K19 关闭，真实复杂拖动、触控与视觉优化仍留高级模型。
+
+## 2026-12-26 · K14 Studio 外部更新刷新与保存冲突防护 · dev/deepseek
+
+- `src/pages/Studio.tsx` 用现有 Dexie `liveQuery` 监听当前栏目 `studio.v1.*`，检测外部/同步写入后重载最新作品、清空过期 undo/选择并提示；本地 `save` 经 `pending` 串行，在读写事务内比较实际存储与保存前快照，过期则拒绝覆盖并重载最新值、提示本次未保存。保留 K11 上限校验和 K13 素材规则，不改 Worker、同步协议、schema、依赖或视觉。
+- 新增 `scripts/studio-sync-smoke.cjs`（临时 Edge profile、真实 IndexedDB）；严格模式验证 `npm test`、`npm run typecheck`、隔离构建 `artifacts/context/k14-build`（1835 模块，主 JS 1,163.37 kB / gzip 365.16 kB，仅 >500 kB 警告）、标准 `studio-smoke` 及新检查 `STUDIO_SYNC_REFRESH_CHECK_PASSED` 全部通过。定向场景证实外部改名/新增卡后自动刷新并提示，随后本地编辑保存仍保留远端新卡。
+- 回写 K14 状态/记录、K09 未关闭、DATA_MODEL、INTERACTION、FEATURES、TESTING、CURRENT_STATE、HANDOFF。K14 关闭；未真实连接生产 Worker 或两台真机，K04/K06、K09/K10 与 K11 端到端验证仍保留。

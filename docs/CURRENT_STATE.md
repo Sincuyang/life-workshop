@@ -9,7 +9,7 @@
 - **分支：** `dev/deepseek`，跟踪 `origin/dev/deepseek`。GPT 交接快照 `1d4c440b4284a1a6eef627881b9d5adf9bff633a`（父 `4d259b8`）同时已快进推至 `origin/main`；DeepSeek 文档 `a43be4d`、编号小修 `11b7e9e`、K11 修复 `23822a7`、K02 修复在其后。精确 HEAD 用 `git log -1 --format='%H %s' dev/deepseek` 核对；`main` 仍停在交接快照，不要 force push。
 - **远程权限：** 已有公开仓库 `Sincuyang/life-workshop`，账号 `Sincuyang` 具备 admin/push；未新建私有仓库或改变可见性。所有交接/修复提交已实推。
 - **接管现场：** GPT 留下 34 个修改 + 37 个未跟踪文件；DeepSeek 补 `.gitignore` 后保存 72 文件快照并保留 GPT 原工作，无回滚/删除。发现 0 字节旧 `.git/index.lock`（20:36:12），确认无 Git 进程后移到 `.git/index.lock.interrupted-20261226-203612.bak`，提交推送正常。旧文档落后于最后代码到 21:05，已纠正。
-- **开发进展：** K11 已实现客户端修复与自动回归，仍待真实 Worker/设备端到端复验，未关闭、未部署。K02 已修复，经内存替身回归、真实隔离浏览器 IndexedDB merge 与画布渲染验证。K12 已修复：复制摘要独立、store 拒绝同栏目/同画板第二入口。K13 已修复：统一派生扫描素材引用，删除素材/事件清理保留 settings 引用，图库显示来源并禁用删除。K15–K19 已按低风险批量修复：PinBoard 日期夹取、树上级只允许节点、动态色彩下节点颜色控件禁用并说明、自由塑形复制同步平移 manual、拖装饰物不再切自由塑形；有纯逻辑断言和类型检查，未重复重型浏览器/构建。K11 见 D06、K02 见 D07、K12 见 D08、K13 见 D09。
+- **开发进展：** K11 已实现客户端修复与自动回归，仍待真实 Worker/设备端到端复验，未关闭、未部署。K02 已修复，经内存替身回归、真实隔离浏览器 IndexedDB merge 与画布渲染验证。K12 已修复：复制摘要独立、store 拒绝同栏目/同画板第二入口。K13 已修复：统一派生扫描素材引用，删除素材/事件清理保留 settings 引用，图库显示来源并禁用删除。K14 已按严格模式修复：Studio 用 `liveQuery` 自动重载外部/同步更新，保存串行并在事务内比较快照，冲突时拒绝覆盖、重载最新值并提示；隔离浏览器验证本地编辑与远端新增卡并存。K15–K19 已按低风险批量修复。K11 见 D06、K02 见 D07、K12 见 D08、K13 见 D09。
 
 ## 最近验证（DeepSeek，Node v20.19.0 / npm 10.8.2）
 
@@ -20,9 +20,12 @@
 | `npm run typecheck` | K13 后及 K15–K19 批量修复后均退出 0，无类型错误。 |
 | `npm run build -- --outDir artifacts/context/k02-build` | 退出 0，1833 模块；主 JS 1,158.62 kB（gzip 363.53 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k12-build` | 退出 0，1834 模块；主 JS 1,158.88 kB（gzip 363.67 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
+| `npm run build -- --outDir artifacts/context/k14-build` | 退出 0，1835 模块；主 JS 1,163.37 kB（gzip 365.16 kB）、CSS 108.46 kB（gzip 22.92 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `node scripts/context.cjs check` | 退出 0：`21 files, local links, 7 skills, 14 named routes and schema markers OK`。 |
-| `node scripts/context.cjs audit` | 退出 0：`files: 203, lines: 23429, src: 124, staticReach: 124, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `node scripts/context.cjs audit` | 退出 0：`files: 204, lines: 23596, src: 124, staticReach: 124, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
 | 标准 `node --experimental-websocket scripts/studio-smoke.cjs` | K11 后首次失败于合成 WebM `readyState>=1` 超时，第二次退出 0，包含新增 `Studio payload limit guard passed` 与 `Studio smoke passed`（测试标题 500 万字符被拒、提示、输入回退旧值、IndexedDB 行长度未变）。 |
+| 严格模式标准 `node --experimental-websocket scripts/studio-smoke.cjs`（K14 后） | 退出 0，原日期/自定义/画布/媒体/触屏宽度/蓝图/保存上限断言全部通过。 |
+| `node --experimental-websocket scripts/studio-sync-smoke.cjs` | 退出 0，`STUDIO_SYNC_REFRESH_CHECK_PASSED`：外部写入改名并新增卡片后编辑器自动刷新并提示；随后本地改名保存，最终名称为“本机继续编辑”且卡片为 `local-card`、`remote-card`，未覆盖远端新增。 |
 | 扩展 `node --experimental-websocket scripts/studio-smoke.cjs spaces` | K11 后间歇失败于 `Page.captureScreenshot` 超时与人生树拖动断言，一次诊断重跑 `Creative checks passed`；K09 未关闭。 |
 | `node --experimental-websocket scripts/restore-browser-smoke.cjs` | 退出 0，输出 `REAL_BROWSER_RESTORE_CHECK_PASSED`：全新临时 Edge profile，真实 IndexedDB merge 后 1 栏目/6 事件变 2 栏目/7 事件，恢复画布 2 幅、引用/艺术照片与 override/人物/市场副本正确；实际打开恢复画布渲染 6 卡、无运行时异常。 |
 | `node --experimental-websocket scripts/studio-links-smoke.cjs` | 退出 0：先输出 `STUDIO_LINKS_BROWSER_CHECK_PASSED`（K12 副本无关联、原摘要保持、第二入口被拒、解除后可重关联）；再输出 `ASSET_USAGE_BROWSER_CHECK_PASSED`：K13 的画布/附件/艺术引用素材 `deleteAsset` 返回 false 且资产/Blob 保留，无引用素材可删，删除事件只清理无 settings 引用的孤立素材；图库页显示引用来源且按钮 disabled、文案“仍有引用，无法删除”。 |
@@ -41,6 +44,6 @@
 
 ## 下一步优先级
 
-1. **K14 双端同步复现（严格风险）：** Studio mount 时读取 settings、自动同步后内存不刷新，可能以旧数组覆盖新内容；先隔离双 profile/模拟端点验证，属核心同步状态，若改耦合方式先记录备选。
+1. **数据保留边界 K05/K07：** StudioBox 副本只复制部分字段；删除栏目/工作空间残留画布、艺术、人物、档案等设置，先确认保留/清理策略，再用合成数据做隔离验收。
 2. **测试可靠性 K09/K10：** 间歇失败需阶段计时/条件等待/可诊断错误，不无条件重试；直接运行 `creative-checks.cjs` 空跑返回 0，应防 CLI 误用。
-3. **K11 端到端复验：** 真实 Worker/设备部署验证；K02 的含 Blob 导出文件导入、连续两次 merge 为补充覆盖，不把 D06–D09 升级为未经授权的架构改造。复杂 UI、时间轴交互、移动端整体体验、架构分包留给后续高级模型。
+3. **K11 端到端复验：** 真实 Worker/设备部署验证；K14 若进一步做真双设备同步，可复用 `studio-sync-smoke.cjs` 场景；K02 的含 Blob 导出文件导入、连续两次 merge 为补充覆盖。复杂 UI、时间轴交互、移动端整体体验、架构分包留给后续高级模型。

@@ -1,11 +1,12 @@
 import {Assistant} from "./Assistant";
 import {useEffect,useRef,useState} from "react";
+import {liveQuery} from "dexie";
 import {Link,useSearchParams} from "react-router-dom";
 import {Copy,ClipboardPaste,Group,Link2,MousePointer2,PenLine,LockKeyhole,Unlink} from "lucide-react";
 import {stringify} from "yaml";
 import {db,createId} from "../db";
 import {useAppStore} from "../store";
-import {checkSyncRecordSave,syncRecordLength,SYNC_RECORD_CHAR_LIMIT} from "../sync/payload";
+import {checkSyncRecordSave,syncRecordLength,stableStringify,SYNC_RECORD_CHAR_LIMIT} from "../sync/payload";
 import {StudioLine,axisOffset} from "../components/StudioLine";
 import {modes,skins,skin,layout,blueprint,readBoard,isAxis,isNode,axisLayout,afterRemoval,duplicateSelection,wireAnchor,type Board,type Card,type Style,type Point} from "../lib/studio";
 import {TopicCreator,fresh,topicIcon} from "./TopicCreator";
@@ -26,6 +27,8 @@ const syncLimit=SYNC_RECORD_CHAR_LIMIT.toLocaleString("en-US");
 const syncSaveBlocked=`当前创作空间超过云同步单条 ${syncLimit} 字符上限，本次改动未保存。请删除或压缩照片或视频以减小体积后再试。`;
 const syncStillLarge=`已保存这次精简；当前创作空间仍超过云同步单条 ${syncLimit} 字符上限，请继续删除或压缩照片或视频后再同步。`;
 const syncLoadedTooLarge=`当前创作空间已超过云同步单条 ${syncLimit} 字符上限，请删除或压缩照片或视频后再同步。`;
+const studioExternalUpdate=`检测到其他设备或同步更新了此创作空间，已重新载入最新数据，请确认后再编辑。`;
+const studioWriteConflict=`检测到其他设备或同步更新了此创作空间，本次改动未保存。已重新载入最新数据，请确认后再编辑。`;
 const boundZoom=(z:number)=>Math.min(6,Math.max(.005,z));
 const middle=(a:Point,b:Point)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -55,18 +58,39 @@ function Editor({storage}:{storage:string}){
 
  const drag=useRef<{pointer:number;start:Point;id:string;origin:Point;before:Project;add?:Card;moved:boolean;moving:string[];path?:Point[]}|null>(null);
  const current=useRef(projects);current.current=projects;
- const savedProjects=useRef<Project[]>([]),savedChars=useRef(0);
+ const savedProjects=useRef<Project[]>([]),savedChars=useRef(0),savedRaw=useRef("");
  const [ghost,hover]=useState<Point|null>(null);
  useEffect(()=>{
   let live=true;
   db.settings.get(storage).then(v=>{
    if(!live)return;
    const loaded=(v?.value as Project[])??[];
-   setProjects(loaded);savedProjects.current=loaded;savedChars.current=syncRecordLength({key:storage,value:loaded});setReady(true);
+   setProjects(loaded);savedProjects.current=loaded;savedRaw.current=stableStringify(loaded);savedChars.current=syncRecordLength({key:storage,value:loaded});setReady(true);
    if(savedChars.current>SYNC_RECORD_CHAR_LIMIT)msg(syncLoadedTooLarge);
   }).catch(e=>msg(String(e)));
   return ()=>{live=false};
  },[storage]);
+ useEffect(()=>{
+  if(!ready)return;
+  let live=true;
+  const sub=liveQuery(()=>db.settings.get(storage)).subscribe(()=>{
+   const waiting=pending.current;
+   void waiting.catch(()=>undefined).then(async()=>{
+    if(!live||pending.current!==waiting)return;
+    try{
+     const row=await db.settings.get(storage);
+     if(!live||pending.current!==waiting)return;
+     const latest=(row?.value as Project[])??[];
+     const raw=stableStringify(latest);
+     if(raw===savedRaw.current)return;
+     savedProjects.current=latest;savedChars.current=syncRecordLength({key:storage,value:latest});savedRaw.current=raw;current.current=latest;setProjects(latest);
+     remember([]);setIds([]);setMulti(false);show("");setActive(prev=>latest.some(b=>b.id===prev)?prev:"");
+     msg(studioExternalUpdate);
+    }catch(e){if(live)msg("读取最新画布失败 "+String(e))}
+   });
+  });
+  return ()=>{live=false;sub.unsubscribe()};
+ },[ready,storage]);
  const p=projects.find(a=>a.id===active);
  const sources=useSources(projects);
  const [branchHit,highlight]=useState<Point>();
@@ -109,10 +133,31 @@ function Editor({storage}:{storage:string}){
  function save(list:Project[]){
   const check=checkSyncRecordSave(storage,list,savedChars.current);
   if(!check.allowed){msg(syncSaveBlocked);return false}
+  const expectedRaw=savedRaw.current,nextRaw=stableStringify(list);
   current.current=list;setProjects(list);
   savedProjects.current=list;savedChars.current=check.chars;
-  pending.current=db.settings.put({key:storage,value:list});
-  void pending.current.catch(e=>msg("保存失败，请导出备份 "+String(e)));
+  savedRaw.current=nextRaw;
+  const write=pending.current.catch(()=>undefined).then(async()=>{
+   await db.transaction("rw",db.settings,async()=>{
+    const stored=(await db.settings.get(storage))?.value as Project[]|undefined;
+    if(stableStringify(stored??[])!==expectedRaw){
+     const conflict=new Error("Studio settings changed outside this editor");
+     conflict.name="StudioWriteConflictError";throw conflict;
+    }
+    await db.settings.put({key:storage,value:list});
+   });
+  });
+  pending.current=write;
+  void write.catch(async e=>{
+   if(e instanceof Error&&e.name==="StudioWriteConflictError"){
+    try{
+     const latest=((await db.settings.get(storage))?.value as Project[])??[];
+     savedProjects.current=latest;savedChars.current=syncRecordLength({key:storage,value:latest});savedRaw.current=stableStringify(latest);current.current=latest;setProjects(latest);
+     remember([]);setIds([]);setMulti(false);show("");setActive(prev=>latest.some(b=>b.id===prev)?prev:"");
+     msg(studioWriteConflict);
+    }catch(readError){msg("保存冲突后重新读取失败 "+String(readError))}
+   }else msg("保存失败，请导出备份 "+String(e));
+  });
   if(check.overLimit)msg(syncStillLarge);
   return true;
  }

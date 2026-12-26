@@ -12,6 +12,8 @@
 
 素材引用有两类来源：事件的 `assetRefs`，以及 settings 内 `studio.v1.*` 卡片 `source.type="asset"`/`fileIds` 和 `axis.art.v1.*` 的 `photo`/`node.asset`/`overrides[].asset`。后者不写入 `assetRefs`（它面向事件），由 `findSettingsAssetUsage` 从当前设置派生；`deleteAsset` 与 `deleteEvent` 的孤立素材清理都在事务内检查它，图库用 `liveQuery` 展示并禁用删除（D09）。
 
+`studio.v1.*` 是单条并发写入单元（K14）：Studio 用 Dexie `liveQuery` 监听本栏目行，外部/同步写入与已保存快照不同时重载内存并清空旧 undo；本地保存串行化，在读写事务内比较实际存储与保存前快照，不一致时拒绝覆盖并重载最新值。该保护不改变行结构或同步冲突协议。
+
 ## 导出与传输
 
 - 完整备份格式 life-workshop.full-backup。inspectBackupText 检查版本 1–5、必要数组、附件和校验和；缺少的部分旧表补空。replace 会清表并恢复原 ID 与 settings；merge 为工作空间/栏目/事件/素材/人物/重要事件等创建新 ID（画布 ID 仅栏目内使用故保留）并重映射引用。merge 将每个恢复栏目的 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*` 复制到新栏目键：卡片 `source`、`fileIds`、事件 `personId`/`studioId`、艺术方案 `photo`/节点 `asset`/`overrides` 指向恢复副本；失效的个人引用不保留旧 ID。`life.market.v1` 追加为安装副本并重映射分类/模板/图标引用，收藏按名称去重；`lifeBirthday` 仅在当前库没有时采用备份值；主题、相机等设备偏好不导入。详见 [D07](DECISIONS.md) 与 [K02](KNOWN_ISSUES.md)。校验不等于加密，备份可能含照片和私人资料。
