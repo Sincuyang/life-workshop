@@ -324,4 +324,5 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 - **UI：** `PresentationDialog.tsx` 本地草稿实时 `onPreview`，显式新建/保存当前/另存/复制/重命名/删除/默认/切换。草稿仅父级 state，关闭未保存回退；编辑预览若改方向，取消时恢复进入前方向；保存的新布局保留。展示栏 `TodayControl`/缩放；纵向隐藏重复Today行和增改/素材快捷按钮；移动栏横向滚动、控件≥44px。
 - **实际渲染：** 背景与轴/节点/刻度/今天样式；卡片背景/边框/圆角/阴影/密度；图片 fit/ratio/size/radius/density 对普通图文卡/图片卡；NormalEventCard 的描述/日期显隐；VerticalTimeline gap。横向卡片坐标和间距不变（保持用户已排布局，密度仍生效），特殊专用事件卡保留自身构图，以上模板不会重排原始坐标或事件关系；这是有意范围。
 - **验证：** `npm test`（新增纯配置回归）与 `typecheck`、`build` 通过；真实 Edge 临时 profile 的 `presentation-mode-browser-smoke.cjs` 通过输出 `PRESENTATION_MODE_BROWSER_CHECK_PASSED`。覆盖桌面编辑选卡兼容、编辑内草稿纵向预览取消恢复、独立 showcase、三套方案 A/B/C 独立保存/另存/复制/改名/隐藏图片/删除、共享原始事件更新显示、事件字段快照未变、默认 reload 恢复、移动390模拟交互尺寸/工作室无横向溢出、返回编辑。临时 Vite 已停。
+- **状态：** K30 已 completed，真实提交 `21270527a8caadfdce7f0970a0171c85d4931956`；自查无独立第二模型审查。临时 Vite 已停止。
 - **未验证/已知限制：** 没有实体 Android/平板或真实手指；没有大量方案/长列表性能或同步/备份新字段的专项端到端（旧备份恢复集成测试仍通过，Dexie presentations 旧序列化兼容）。背景“自定义图片”使用已有 image assets 的 assetUrls，纯函数验证了 URL/fallback，未做上传后在浏览器目标像素验证；横向卡片间距/位置不重排是设计限制而非隐身；特殊事件卡专属渲染不受通用内容/图片配置全部影响，NormalEventCard/图片卡/混合卡是主要生效范围。未重发 APK。

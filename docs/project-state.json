@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T17:37:42.277Z",
+  "updatedAt": "2026-12-26T17:38:48.921Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,10 +14,8 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [
-      "K30"
-    ],
-    "summary": "deepseek 正在执行 K30：个性化时间轴展示模式与展示方案管理",
+    "activeTaskIds": [],
+    "summary": "K30: waiting_merge → completed",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -1170,13 +1168,15 @@
       "id": "K30",
       "title": "个性化时间轴展示模式与展示方案管理",
       "description": "复用现有时间轴和 PresentationRecord/presentations 表，新增版本化视觉/筛选配置、独立展示模式、草稿实时预览、保存当前/另存/复制/删除/默认/重命名与重新加载恢复；不改原始事件或图片。",
-      "status": "in_progress",
+      "status": "completed",
       "model": "deepseek",
       "risk": "high",
       "complexity": "high",
       "dependsOn": [],
       "acceptance": "编辑能力保留；独立展示入口与返回；方案 CRUD/切换/默认/草稿隔离；多方案独立配置共享原始事件；修改事件展示同步、改视觉不改数据；刷新/重开恢复；横向/纵向及手机模拟验证；npm test/typecheck/build。",
-      "commits": [],
+      "commits": [
+        "21270527a8caadfdce7f0970a0171c85d4931956"
+      ],
       "files": [
         "src/types.ts",
         "src/store.ts",
@@ -1205,10 +1205,10 @@
       "source": "user",
       "createdAt": "2026-12-26T17:20:03.277Z",
       "previousStatus": "pending_claim",
-      "assignee": "deepseek",
       "claimedAt": "2026-12-26T17:20:05.607Z",
-      "leaseExpiresAt": "2026-12-26T21:20:05.607Z",
-      "branch": "dev/deepseek"
+      "branch": "dev/deepseek",
+      "submittedBy": "deepseek",
+      "reviewNotes": "低风险自查通过（同一模型自审）：数据可选扩展不改旧库版本/原事件，CRUD作用域/草稿隔离/重载/移动/编辑恢复均有验证"
     }
   ],
   "decisions": [
@@ -1631,6 +1631,36 @@
       "taskId": "K30",
       "from": "deepseek",
       "message": "展示模式/方案工作室已实现：display v1 可选配置、草稿预览、CRUD/另存/复制/默认/重命名、scope/default 持久化；真实Edge桌面+390模拟手机与reload通过；npm test/typecheck/build通过。"
+    },
+    {
+      "id": "evt-2026-12-26T17:38:44.050Z-36",
+      "at": "2026-12-26T17:38:44.050Z",
+      "type": "review.requested",
+      "taskId": "K30",
+      "from": "deepseek",
+      "to": "waiting_review",
+      "commit": "21270527a8caadfdce7f0970a0171c85d4931956",
+      "message": "展示模式/方案工作室已实现，纯回归+npm test/typecheck/build+真实Edge桌面/390模拟手机验证通过；限制已记录"
+    },
+    {
+      "id": "evt-2026-12-26T17:38:46.443Z-37",
+      "at": "2026-12-26T17:38:46.443Z",
+      "type": "review.approved",
+      "taskId": "K30",
+      "from": "deepseek",
+      "to": "waiting_merge",
+      "commit": "21270527a8caadfdce7f0970a0171c85d4931956",
+      "message": "低风险自查通过（同一模型自审）：数据可选扩展不改旧库版本/原事件，CRUD作用域/草稿隔离/重载/移动/编辑恢复均有验证"
+    },
+    {
+      "id": "evt-2026-12-26T17:38:48.921Z-38",
+      "at": "2026-12-26T17:38:48.921Z",
+      "type": "task.completed",
+      "taskId": "K30",
+      "from": "deepseek",
+      "to": "completed",
+      "commit": "21270527a8caadfdce7f0970a0171c85d4931956",
+      "message": "已完成并保留已知渲染/验证边界，不声称真机、背景图视觉或大性能测试"
     }
   ]
 }

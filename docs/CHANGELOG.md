@@ -163,4 +163,5 @@
 
 - 复用现有 PresentationRecord/presentations 表与原始时间轴：新增可选版本化 `display` 配置（五风格模板、横向/纵向布局、主题/纯色/渐变/图片背景、轴颜色/粗细/节点/刻度/今天样式、卡片底色/圆角/阴影/边框/密度/纵向间距、图片比例/尺寸/覆盖方式/圆角/密度、分类/事件展示白黑名单、描述/日期/图片显隐）和 collectionId/timelineViewId 作用域、旧记录默认修复、每 collection 默认 settings。原始 events/assets/assetRefs/blobs 与 DB version 未改；删除方案不删业务数据，修改视觉不写原始事件，展示视图读取同一事件源。
 - TimelineCanvas 增加独立 `mode=showcase` 分支，桌面和手机有展示模式入口/返回；展示中隐藏编辑工具、检查器、纵向增改按钮，保留缩放/导航/今天与方案栏。PresentationDialog 重做为草稿式工作室：新建/实时预览/保存当前/另存为/复制/重命名/删除/切换/设默认；保存当前只更新对应自定义方案，另存/复制生成新独立 id，内置不可覆盖；未保存关闭回退含方向恢复。新增现有预设 Modern/Magazine/Album/Journal/Custom 与卡片/图片/轴/内容桥接；纵向 gap、NormalEventCard 描述/日期、图片适配等实际渲染，保持原编辑选中/拖拽/横纵组件。
-- 测试：新增 `presentation-schemes-regression.cjs` 并入 npm test；`presentation-mode-browser-smoke.cjs` 实测编辑模式兼容、独立模式、草稿预览/取消、A/B 独立配置、保存/另存/复制/改名/删除/切换/默认、共享事件更新、原事件快照不变、重载恢复、390×844 移动布局和返回编辑。`npm test`、typecheck、build（1845模块，JS1,233.34kB/gzip385.78kB，CSS115.90kB）通过。限制见 HANDOFF §32。
+- 测试：新增 `presentation-schemes-regression.cjs` 并入 npm test；`presentation-mode-browser-smoke.cjs` 实测编辑模式兼容、独立模式、草稿预览/取消、A/B 独立配置、保存/另存/复制/改名/删除/切换/默认、共享事件更新、原事件快照不变、重载恢复、390×844 移动布局和返回编辑。`npm test`、typecheck、build（1845模块，JS1,233.34kB/gzip385.78kB，CSS115.90kB）通过。限制见 HANDOFF §32
+- 提交：`21270527a8caadfdce7f0970a0171c85d4931956`（K30 completed；同模型自查，无独立第二模型审查）。未改 DB version/原事件表，未重发 APK。。
