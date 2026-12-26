@@ -14,6 +14,8 @@
 
 > **统一画布补充（K28，已完成 · `ed07b0e`）：** 检查现有8种实际 `mode`（时间轴/人生树/旅程轴/自由画布/星系图/故事册/成长路线/自定义轴）与独立主题 `Style/skins`。新增 `src/lib/canvasProfiles.ts`：按结构集中提示约束/示例/动作/scope；`Assistant` 不再硬编码树动作或对所有画布强制 parent/唯一根。人生树保持 subtree+六动作；其余结构 selection（既有节点只改选中项、允许新增相关内容且不要求 parent），由原 `readBoard` 校验。D19。K24–K27 任务已改为统一画布范围（阶段二按结构启用聚焦/折叠/语义缩放、阶段三跨结构布局/移动、阶段四可选状态/进度/模板、阶段五多结构性能），仍 pending_analysis，未实现。
 
+> **时间轴双向导航（K29，已完成）：** 复用真实横向 camera/纵向原生 scroll，新增共享 `TimelineNavigator`（拖拽 thumb、按住连续箭头、边界/键盘、缩放联动、触控尺寸）、`timelineNavigation.ts` 纯模型、横向/纵向“今天”标记和方向切换日期锚点；TodayControl 仍复用并升级。真实 Edge 横纵拖动/按住/释放/边界/缩放/日期更新/方向切换/resize/模拟390px 均通过，`npm test/typecheck/build` 通过。未改事件/DB/主题数据，未重发 APK。D20。
+
 入口 [AGENTS](../AGENTS.md)。完整模型交接与逐任务记录见 [HANDOFF](HANDOFF.md)，问题见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。本页保留当前接手所需摘要；历史沉入 [CHANGELOG](CHANGELOG.md)。
 
 ## 基线与责任
@@ -36,7 +38,7 @@
 | `npm run build -- --outDir artifacts/context/k12-build` | 退出 0，1834 模块；主 JS 1,158.88 kB（gzip 363.67 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k14-build` | 退出 0，1835 模块；主 JS 1,163.37 kB（gzip 365.16 kB）、CSS 108.46 kB（gzip 22.92 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `node scripts/context.cjs check` | 退出 0：`25 files, local links, 10 skills, 14 named routes, schema markers and project-state OK`；同时校验 v2 共享状态结构、真实路径/任务引用/提交/事件/镜像索引。 |
-| `node scripts/context.cjs audit` | 退出 0：`files: 222, lines: 27542, src: 130, staticReach: 130, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `node scripts/context.cjs audit` | 退出 0：`files: 227, lines: 28449, src: 133, staticReach: 133, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
 | `npm run typecheck` / `npm run build` / `studio-smoke baseline`（K21） | 通过；注册表改造后 1839 模块、单 JS 1,164.83 kB（gzip 365.91 kB）、CSS 108.46 kB；临时 Vite 上真实 Edge `/studio` baseline 通过。仍完整版单包，未做变体构建。 |
 | AI 导入容错（K22） | `npm test` 新增 `assistant-import-regression.cjs` 通过（标准/Markdown JSON、多平台代表性格式、合法转义保留、错误位置/原文保留、cards/parent/循环）；`typecheck`/`build`（1840模块、JS1,174.00kB/gzip368.99kB、CSS108.63kB）通过；真实 Edge `assistant-browser-smoke.cjs` 通过：截断错误保留原文→反斜杠+尾逗号修复预览→创建画布落库正文正确。 |
 | 标准 `node --experimental-websocket scripts/studio-smoke.cjs` | K11 后首次失败于合成 WebM `readyState>=1` 超时，第二次退出 0，包含新增 `Studio payload limit guard passed` 与 `Studio smoke passed`（测试标题 500 万字符被拒、提示、输入回退旧值、IndexedDB 行长度未变）。 |

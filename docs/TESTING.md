@@ -83,3 +83,8 @@
 `assistant-import-regression.cjs` 现加载 `canvasProfiles.ts` 并遍历现有 8 个 mode：每 profile 必须有唯一 actions、提示规则、有效 example，example 实际交给原 `draftFromData/readBoard` 通过；人生树 scope=subtree，其余 selection，未知结构走 unknown/selection 不让树规则泄漏。时间轴：选中 a 下可无 parent 新增 c、旧节点坐标保持，修改/删除别的原节点 b 被拒；自由画布同样可无 parent 新增相关卡。原有 K23 子树与删除根拒绝断言保留。
 
 真实 UI 需 Vite 127.0.0.1:5173：`node --experimental-websocket scripts/canvas-ai-browser-smoke.cjs`。临时 Edge 从快速开始创建时间轴，选中“第二站”，断言只显示3个时间轴适配动作、局部提示词说明 selection 范围、不含树形单根规则、要求日期格式；模拟 AI 新增无 parent 的相关事件，统计新增1，应用后 IndexedDB 中无 parent、日期正确、旧节点坐标保持；输出 `CANVAS_AI_BROWSER_CHECK_PASSED`。`life-tree-ai-browser-smoke.cjs` 继续验证树六动作子树行为。测试人工合成，不代表聚焦/折叠/语义缩放/智能布局/进度/性能已实现。
+### 时间轴双向导航回归（K29）
+
+`npm test` 最后追加 `node scripts/timeline-navigation-regression.cjs`：纯函数验证视口完整时隐藏导航条、内容滚动归一化 clamping、水平 camera 的 offset 映射往返、缩放改变 viewportRatio、方向步长和边界、真实日期→NAV 坐标/范围外钳制。输出 `Timeline navigation math passed...`。
+
+真实 UI 冒烟需 Vite 127.0.0.1:5173：`node --experimental-websocket scripts/timeline-navigation-browser-smoke.cjs`。临时 Edge（禁用后台节流）创建隔离测试事件、使用现有 TodayControl/导航；覆盖完整概览隐藏→点击今天动画真正居中并显示；今天标记坐标/文案/在卡片后/指针 none；缩放两档后 thumb 比例；横向拖动期间 camera 实时改、释放稳定、卡片/屏幕刻度位移与 panDelta 一致、远距离快速跳；方向单步/按住连续/释放后无残余动画帧；End/Home 边界与箭头禁用；时区切换+focus 让今天日期自动变；窗口 1440→1100 resize；横向切纵向保留锚点日期，原生 scrollHeight/scrollTop thumb/拖拽/按住下箭头/End边界；纵向 TodayControl 定位独立今天行；切回横向保留纵向可见日期；最后 390×844 触控模拟断言箭头≥44px、轨道≥44px、touch-action none、导航条在视口下方不覆盖。成功输出 `TIMELINE_NAVIGATION_BROWSER_CHECK_PASSED`。这是桌面+模拟手机，不是实体 Android/平板真机；未对上千事件做性能测量。

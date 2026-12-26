@@ -1,6 +1,6 @@
 import {CardLinks} from "./CardLinks";
 import {ArtDesk} from "../../components/ArtDesk";
-import {TodayControl} from "./TodayControl";
+import {TodayControl,TodayMarkerHorizontal} from "./TodayControl";
 import {resizePhoto} from "./photoSize";
 import {usePeople} from "../../components/BondBook";
 import {bondGroups} from "../../lib/bonds";
@@ -34,6 +34,9 @@ import { VerticalTimeline } from "./VerticalTimeline";
 import { useCoarsePointer } from "../../lib/useCoarsePointer";
 import { MobileTimelineControls, type TimelineInteractionMode } from "./MobileTimelineControls";
 import { resolveEventMedia } from "./eventMedia";
+import { useTodayKey } from "../../lib/useTodayKey";
+import { TimelineNavigator } from "./TimelineNavigator";
+import { horizontalCameraForOffset, horizontalNavigationMetrics } from "./timelineNavigation";
 
 function coverMedia(eventId: string) {
   const state = useAppStore.getState();
@@ -107,6 +110,9 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
   const activePresentation = presentations.find((item) => item.id === activePresentationId) ?? presentations[0];
   const dragEndRef = useRef<((cancelled?: boolean) => void) | null>(null);
   const locateAnimationRef = useRef<number | null>(null);
+  const verticalDateRef = useRef<string | null>(null);
+  const pendingHorizontalDateRef = useRef<string | null>(null);
+  const verticalAnchorDateRef = useRef<string | null>(null);
 
   function cancelLocateAnimation() {
     if (locateAnimationRef.current !== null) {
@@ -169,13 +175,19 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
       if (old.width === width && old.height === height) return;
       previousSize.current = { width, height };
       setViewportSize({ width, height });
-      cancelLocateAnimation();
+      // The overview footer appears/disappears inside the same column this
+      // observer measures. A height-only change must not abort a locate-today
+      // animation; a real width/orientation resize still cancels it.
+      if (!(old.width === width && old.height !== height && locateAnimationRef.current !== null)) cancelLocateAnimation();
       dragEndRef.current?.(true);
       const state = useAppStore.getState();
       const c = state.camera;
       const initial = !old.width && c.zoom === 0.27 && c.panX === -20 && c.panY === 220;
       const resized = old.width ? { ...c, panX: c.panX + (width-old.width)/2, panY: c.panY + (height-old.height)/2 } : c;
-      const next = safeCamera(initial ? yearView(width, height, localDateValue()) : resized, height);
+      const anchoredDate = pendingHorizontalDateRef.current;
+      if (anchoredDate) pendingHorizontalDateRef.current = null;
+      const anchored = anchoredDate ? { ...c, panX: width / 2 - dateToAxisX(anchoredDate) * c.zoom } : null;
+      const next = safeCamera(anchored ?? (initial ? yearView(width, height, localDateValue()) : resized), height);
       if (state.fixedCardZoom && c.zoom !== next.zoom) {
         state.reprojectEventRects(c, next);
         void state.persistEventRects();
@@ -672,6 +684,22 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     locateAnimationRef.current = requestAnimationFrame(step);
   }
 
+  function moveHorizontalNavigator(offset: number) {
+    const element = viewportRef.current;
+    if (!element) return;
+    cancelLocateAnimation();
+    const state = useAppStore.getState();
+    const next = safeCamera(horizontalCameraForOffset(state.camera, element.clientWidth, offset), element.clientHeight);
+    if (state.fixedCardZoom) state.reprojectEventRects(state.camera, next);
+    state.setCamera(next);
+  }
+
+  function commitHorizontalNavigator() {
+    const state = useAppStore.getState();
+    void state.persistCamera();
+    if (state.fixedCardZoom) void state.persistEventRects();
+  }
+
   function toggleDeadlineComplete(eventId: string) {
     const current = useAppStore.getState().events.find((event) => event.id === eventId);
     if (!current) return;
@@ -690,9 +718,20 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
   }
 
   function changeOrientation(orientation: "vertical" | "horizontal") {
+    if (orientation === timelineOrientation) return;
     dragEndRef.current?.(true);
     setQuickCreate(null);
     setQuickTitle("");
+    if (orientation === "vertical" && viewportRef.current) {
+      const width = viewportRef.current.clientWidth;
+      const current = useAppStore.getState().camera;
+      const date = axisXToDate((width / 2 - current.panX) / current.zoom);
+      verticalDateRef.current = date;
+      verticalAnchorDateRef.current = date;
+    } else if (orientation === "horizontal") {
+      if (verticalDateRef.current) pendingHorizontalDateRef.current = verticalDateRef.current;
+      verticalAnchorDateRef.current = null;
+    }
     void setTimelineOrientation(orientation);
   }
 
@@ -793,6 +832,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
   }, [studioCard, activeCollectionId]);
   const viewStartX = -camera.panX / camera.zoom;
   const viewEndX = (viewportSize.width - camera.panX) / camera.zoom;
+  const horizontalNavigation = horizontalNavigationMetrics(camera, viewportSize.width);
   const cardScreenScale = camera.zoom * cardVisualScale(camera.zoom, fixedCardZoom);
   const activeView = timelineViews.find((view) => view.id === activeTimelineViewId) ?? timelineViews.find((view) => view.id === "view_all") ?? timelineViews[0];
   const viewTypes = activeView?.contentTypes ?? [];
@@ -803,7 +843,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     return !viewTypes.length || viewTypes.includes(type) || (activeView?.id==="view_special" && (type==="memory" || type==="life" || type==="place"));
   };
   const importantInView = !viewTypes.length || viewTypes.includes("important");
-  const todayKey = localDateKey();
+  const todayKey = useTodayKey();
   const matchesDateScope = (date: string) => dateScope === "all" || (dateScope === "past" ? date <= todayKey : date >= todayKey);
   const matchesImportantDateScope = (event: (typeof importantEvents)[number]) => {
     if (dateScope === "all") return true;
@@ -828,7 +868,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
   const orientationControl = <div className="flex h-8 items-center rounded-md border bg-background p-0.5" role="group" aria-label="时间线布局方向" data-timeline-orientation-control><button type="button" aria-pressed={timelineOrientation === "vertical"} onClick={() => changeOrientation("vertical")} className={`h-7 rounded px-2 text-[10px] font-medium ${timelineOrientation === "vertical" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`}>竖向排列</button><button type="button" aria-pressed={timelineOrientation === "horizontal"} onClick={() => changeOrientation("horizontal")} className={`h-7 rounded px-2 text-[10px] font-medium ${timelineOrientation === "horizontal" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`}>横向排列</button></div>;
 
   return (
-    <div data-canvas-focus={immersive || undefined} className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-colors" style={{ background: canvasThemes[activePresentation?.theme ?? "rainbow"][theme] }}>
+    <div data-canvas-focus={immersive || undefined} data-horizontal-overflow={horizontalNavigation.visible || undefined} className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-colors" style={{ background: canvasThemes[activePresentation?.theme ?? "rainbow"][theme] }}>
       {design&&<ArtDesk key={activeCollectionId} events={visibleEvents} important={visibleImportantEvents} close={()=>setDesign(false)} openItem={id=>{
         setDesign(false);
         if(visibleImportantEvents.some(e=>e.id===id)){setImportantEditId(id);setImportantDialogOpen(true);return}
@@ -857,7 +897,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         </section>}
       </div>
       <ProfilePanel strip/>
-      {eventScope === "important" ? <VerticalTimeline events={[]} importantEvents={visibleImportantEvents} selectedId={selectedEventId} onSelect={selectEvent} onOpen={() => onEventOpened?.()} onOpenCardLibrary={() => setCardLibraryOpen(true)}/> : <VerticalTimeline events={visibleEvents} importantEvents={visibleImportantEvents} selectedId={selectedEventId} onSelect={selectEvent} onOpen={() => onEventOpened?.()} onOpenCardLibrary={() => setCardLibraryOpen(true)}/>}
+      {eventScope === "important" ? <VerticalTimeline events={[]} importantEvents={visibleImportantEvents} selectedId={selectedEventId} onSelect={selectEvent} onOpen={() => onEventOpened?.()} onOpenCardLibrary={() => setCardLibraryOpen(true)} initialDate={verticalAnchorDateRef.current} onVisibleDateChange={(date) => { verticalDateRef.current = date; }}/> : <VerticalTimeline events={visibleEvents} importantEvents={visibleImportantEvents} selectedId={selectedEventId} onSelect={selectEvent} onOpen={() => onEventOpened?.()} onOpenCardLibrary={() => setCardLibraryOpen(true)} initialDate={verticalAnchorDateRef.current} onVisibleDateChange={(date) => { verticalDateRef.current = date; }}/>}
       </> : <>
       {touchUi && <MobileTimelineControls
         mode={interactionMode}
@@ -981,6 +1021,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         {!grouping&&!immersive&&<button onPointerDown={e=>e.stopPropagation()} onClick={()=>setGrouping(true)} className="absolute bottom-4 left-3 z-30 rounded-xl border bg-card p-2 text-xs shadow">恢复活动聚合</button>}
         {!immersive && <AgeBook camera={camera} width={viewportSize.width}/>}
         <TimelineScaleOverlay events={linkedEvents} selectedId={selectedEventId} camera={camera} viewport={viewportSize} presentation={activePresentation} thickness={axisThickness} />
+        <TodayMarkerHorizontal today={todayKey} x={camera.panX + dateToAxisX(todayKey) * camera.zoom} width={viewportSize.width}/>
         {templateDrag?.valid && <div data-template-drop-indicator className="pointer-events-none absolute inset-0 z-[36]"><div className="absolute inset-y-0 w-px border-l border-dashed border-primary/70" style={{ left: camera.panX + dateToAxisX(templateDrag.date) * camera.zoom }}/><div className="absolute -translate-x-1/2 rounded-full bg-primary px-2.5 py-1 text-[10px] font-semibold text-primary-foreground shadow" style={{ left: camera.panX + dateToAxisX(templateDrag.date) * camera.zoom, top: 8 }}>{templateDrag.date}</div>{(() => { const template = lookup(templateDrag.id); if (!template) return null; return <div className="absolute rounded-xl border-2 border-dashed border-primary/70 bg-primary/10" style={{ left: templateDrag.screenX - template.previewEvent.width * FIXED_CARD_SCREEN_SCALE / 2, top: templateDrag.screenY - template.previewEvent.height * FIXED_CARD_SCREEN_SCALE / 2, width: template.previewEvent.width * FIXED_CARD_SCREEN_SCALE, height: template.previewEvent.height * FIXED_CARD_SCREEN_SCALE }}/>; })()}</div>}
         {!touchUi && !immersive && selectedIds.size > 1 && <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-md border bg-card/95 px-2 py-1 text-[10px] text-muted-foreground shadow-sm">{selectedIds.size > 1 ? `已选择 ${selectedIds.size} 个事件 · 拖动可批量移动` : selectedIds.size === 1 ? "已选择事件 · 右侧可编辑" : "未选择事件"}</div>}
         {quickCreate && (
@@ -991,6 +1032,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
           </form>
         )}
       </div>
+      <TimelineNavigator orientation="horizontal" contentSize={horizontalNavigation.contentSize} viewportSize={horizontalNavigation.viewportSize} offset={horizontalNavigation.offset} onOffsetChange={moveHorizontalNavigator} onCommit={commitHorizontalNavigator}/>
       </>}
       <PresentationDialog open={presentationOpen} onOpenChange={setPresentationOpen} />
       <ImportantEventsDialog open={importantDialogOpen} onOpenChange={(open) => { setImportantDialogOpen(open); if (!open) setImportantEditId(null); }} initialEventId={importantEditId} />

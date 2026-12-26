@@ -150,3 +150,10 @@
 - K24–K27 统一改为画布级任务范围（按结构启用聚焦/折叠/语义缩放、跨结构智能布局/移动、可选进度/模板、多结构性能），均仍在任务池 pending_analysis 未实现。
 - 验证：`assistant-import-regression.cjs` 遍历8 profiles/examples/scope/nodeOnly动作，中文树原有断言保留；新增时间轴/自由选择范围新增与越界修改/删除拒绝。`npm test`、`typecheck`、`build` 通过；真实 Edge `life-tree-ai-browser-smoke.cjs` 与 `canvas-ai-browser-smoke.cjs` 均通过（后者验证时间轴显示3动作、动态提示无树单根规则、无 parent 新增、统计/应用/旧位置保持），输出 `CANVAS_AI_BROWSER_CHECK_PASSED`。未改 DB/主题渲染/schema/发布。D19/FEATURES/ARCHITECTURE/TESTING/HANDOFF/state 同步。
 - 提交：`ed07b0e0255595b6b6a12ca546295a3c44a7bf7b`（K28 completed；自查，无独立第二模型审查）。K24–K27 仍 pending_analysis，未实现。
+
+## 2026-12-27 · 时间轴双向导航与今天定位系统（K29）
+
+- 新增 `timelineNavigation.ts` 统一模型（横向真实 camera AXIS 世界坐标、纵向原生 scrollHeight/clientHeight/scrollTop）与共享 `TimelineNavigator.tsx`/CSS：仅在内容超出视口显示；可拖动/点击/键盘 track thumb、左右或上下方向箭头，单步/按住连续/松开/取消停止/边界禁用，桌面/触控尺寸与按压缩放，不改写事件。
+- 横向导航连接 camera `panX/setCamera/persistCamera`，fixedCardZoom 继续 reproject；卡片、刻度、图片、连线同相机同步。纵向 `ElementTimelineNavigator` 独立监听真实 scroll 不驱动事件列表全重渲，滚动持久化沿用。TodayControl 原按钮复用，方向切换以横向中心日期/纵向可见日期互相锚定，纵向锚点多帧稳定且用户交互即取消自动定位；导航 footer/rail 占布局，不遮盖内容；导航显隐的纯高度变化不再中断今天动画。
+- 今天标记：`TodayMarkerHorizontal` 用真实 `camera.panX+dateToAxisX(today)*zoom` 绘细线在卡片后和独立屏幕空间胶囊标签，范围外贴边；`TodayMarkerVertical` 在日期列表倒序中插入独立“今天”行（无当天事件也可定位，不遮盖卡片）。两方向用 `useTodayKey` 按真 localDateKey 每分钟/焦点/可见性刷新；真实日期变化模拟验证。D20/FEATURES/ARCHITECTURE/TESTING/HANDOFF/project-state 同步。
+- 验证：`npm test` 全通过，新增 `timeline-navigation-regression.cjs`；`typecheck`、`build`（1844模块、JS1,198.66kB/gzip376.80kB、CSS113.94kB）通过。真实 Edge `timeline-navigation-browser-smoke.cjs` 通过：空余隐藏、今天居中/标记坐标/时区换日、缩放 thumb、横纵拖拽实时/释放稳定、卡片+刻度同步、单步/按住/停止/边界、纵横方向日期锚点、原生滚动、窗口 resize、390px模拟触控按钮/轨道尺寸与不遮挡。未做真机/上千事件性能；未发布 APK。

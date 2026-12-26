@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T15:53:41.434Z",
+  "updatedAt": "2026-12-26T17:11:19.367Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,8 +14,10 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [],
-    "summary": "K28: waiting_merge → completed",
+    "activeTaskIds": [
+      "K29"
+    ],
+    "summary": "deepseek 正在执行 K29：时间轴双向导航：整体导航条、连续箭头与今天标识",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -41,7 +43,7 @@
       "id": "F-TIMELINE",
       "name": "时间线、记录与洞察",
       "status": "partial",
-      "summary": "记录、横竖时间线、日历、筛选、定位和洞察已实现并运行；跨端触控/尺寸组合真实验证不足。",
+      "summary": "记录、横竖时间线、日历、筛选、定位和洞察已实现并运行；K29 升级统一导航：按真实时间轴相机/原生纵向滚动归一化的整体导航条、可拖动/触控视口、左右/上下方向箭头按住连续移动与边界、缩放联动、版本日期动态今天标记与复用 TodayControl 定位，横纵切换传递日期视口；跨端触控/尺寸组合真机验证仍有限。",
       "entrypoints": [
         "src/pages/TimelinePage.tsx",
         "src/pages/JournalPage.tsx",
@@ -58,7 +60,9 @@
       ],
       "tests": [
         "scripts/timeline-contracts.cjs",
-        "scripts/studio-smoke.cjs"
+        "scripts/studio-smoke.cjs",
+        "scripts/timeline-navigation-regression.cjs",
+        "scripts/timeline-navigation-browser-smoke.cjs"
       ]
     },
     {
@@ -1120,6 +1124,43 @@
       "branch": "dev/deepseek",
       "submittedBy": "deepseek",
       "reviewNotes": "自查：未改变数据/schema/主题；树旧回归、时间轴与自由新增验证通过；未来画布未声称实现"
+    },
+    {
+      "id": "K29",
+      "title": "时间轴双向导航：整体导航条、连续箭头与今天标识",
+      "description": "升级现有横向 camera 与纵向真实 scroll 的统一导航：方向感知透视条、按压连续箭头、今天标记、回到今天、缩放/视口/方向切换同步。",
+      "status": "in_progress",
+      "model": "deepseek",
+      "risk": "medium",
+      "complexity": "high",
+      "dependsOn": [],
+      "acceptance": "横向与纵向真实滚动/相机同步，导航条仅在内容超出时显示，拖拽与按住箭头/松开/边界/Home End/缩放与窗口尺寸联动；今天标记按真实日期动态更新、横纵对应且点击今天可定位；方向切换保留日期视口；事件卡片与刻度同步；新旧回归及真实桌面/模拟手机验证。",
+      "commits": [],
+      "files": [
+        "src/features/timeline/timelineNavigation.ts",
+        "src/features/timeline/TimelineNavigator.tsx",
+        "src/features/timeline/timelineNavigator.css",
+        "src/features/timeline/TodayControl.tsx",
+        "src/features/timeline/VerticalTimeline.tsx",
+        "src/features/timeline/TimelineCanvas.tsx",
+        "scripts/timeline-navigation-regression.cjs",
+        "scripts/timeline-navigation-browser-smoke.cjs"
+      ],
+      "progress": [
+        {
+          "at": "2026-12-26T17:11:19.367Z",
+          "by": "deepseek",
+          "note": "统一时间轴导航完成：真实相机/原生滚动模型、共享可拖拽导航条、方向箭头按压连续/边界、今天横纵标记与定位、方向切换锚点；纯回归+npm test/typecheck/build+真实Edge横纵拖动/按住/边界/缩放/日期更新/窗口与模拟手机通过。",
+          "gitHead": "0823d0038ebf246c921af3e983b43c8a70ef188a"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-26T17:10:18.658Z",
+      "previousStatus": "pending_claim",
+      "assignee": "deepseek",
+      "claimedAt": "2026-12-26T17:10:20.791Z",
+      "leaseExpiresAt": "2026-12-26T21:10:20.791Z",
+      "branch": "dev/deepseek"
     }
   ],
   "decisions": [
@@ -1217,6 +1258,11 @@
       "id": "D19",
       "status": "accepted",
       "title": "画布结构能力配置与跨场景 AI 局部能力"
+    },
+    {
+      "id": "D20",
+      "status": "accepted",
+      "title": "时间轴统一导航：真实相机/原生滚动与今天坐标"
     }
   ],
   "events": [
@@ -1470,6 +1516,22 @@
       "to": "completed",
       "commit": "ed07b0e0255595b6b6a12ca546295a3c44a7bf7b",
       "message": "合并 dev/deepseek。仅AI结构配置/selection范围；K24-K27统一画布阶段仍待分析未实现"
+    },
+    {
+      "id": "evt-2026-12-26T17:10:20.791Z-29",
+      "at": "2026-12-26T17:10:20.791Z",
+      "type": "task.claimed",
+      "taskId": "K29",
+      "from": "deepseek",
+      "message": "deepseek 认领 K29 @ dev/deepseek"
+    },
+    {
+      "id": "evt-2026-12-26T17:11:19.367Z-30",
+      "at": "2026-12-26T17:11:19.367Z",
+      "type": "task.progress",
+      "taskId": "K29",
+      "from": "deepseek",
+      "message": "统一时间轴导航完成：真实相机/原生滚动模型、共享可拖拽导航条、方向箭头按压连续/边界、今天横纵标记与定位、方向切换锚点；纯回归+npm test/typecheck/build+真实Edge横纵拖动/按住/边界/缩放/日期更新/窗口与模拟手机通过。"
     }
   ]
 }

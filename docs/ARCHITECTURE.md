@@ -42,3 +42,10 @@
 ## 审查方法
 
 `node scripts/context.cjs audit --map` 扫描 Git 可见源码，按 TypeScript 静态 import 建图。动态加载、跨页面存储键、CSS 选择器、运行时分支和服务器协议需要另查。改动前用 `git grep -n 关键字 -- src scripts cloudflare-sync`，另外核对未跟踪文件。构建产物及历史预览不得反向充当源码。
+
+## 时间轴导航边界（K29）
+
+- 纯模型：`src/features/timeline/timelineNavigation.ts` 将横向 camera 与纵向原生 scroll 归一化为同一 `TimelineNavigationMetrics`（contentSize/viewportSize/offset/maxOffset/progress/viewportRatio），并负责水平 camera offset 反算和方向步长；不包含 React/DOM。
+- 共享 UI：`TimelineNavigator.tsx` 同一组件提供横向/纵向轨道、可拖拽滑块、可按住方向箭头、键盘 Home/End/PageUp/PageDown、禁用/按住状态。`ElementTimelineNavigator` 只观察纵向真实滚动元素的 scrollHeight/clientHeight/scrollTop，避免滚动事件驱动整个事件列表重渲染。横向导航在 `TimelineCanvas.tsx` 连接 `camera.panX` 与 `setCamera/persistCamera`（固定卡片模式继续调用既有 reproject）；纵向导航改变真实 `scrollTop`，沿用既有 `verticalTimelineScrollTop` 持久化。
+- 视口边界：横向显示条件 `viewportWidth/zoom < AXIS.endX-AXIS.startX`，滑块比例同上；缩放只改变该比例，不把 zoom 当作进度。导航 footer/纵向 rail 占布局空间而非盖在内容上；导航显隐带来的纯高度变化不会取消 TodayControl 的相机动画。纵向方向切换/定位用锚点日期跨帧稳定，用户交互取消待执行定位。
+- 今天标识：`TodayControl.tsx` 复用原按钮并导出 `TodayMarkerHorizontal`（屏幕坐标 overlay，细线 z3 在卡片 z4 后面，pointer-events none）与 `TodayMarkerVertical`（插入日期列表的独立行）。`TimelineCanvas.tsx`/`VerticalTimeline.tsx` 使用 `useTodayKey`（分钟/focus/visibility 更新）与真实 `dateToAxisX` 坐标；不改 Card/Event/DB schema。跨端真机和超大量事件性能仍是后续 K27/现有 K04 范围。
