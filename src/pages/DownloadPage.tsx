@@ -6,13 +6,13 @@ import { Button } from "../components/ui/button";
 const RELEASES_URL = "https://github.com/Sincuyang/life-workshop/releases/latest";
 const SOURCE_ZIP_URL = "https://github.com/Sincuyang/life-workshop/archive/refs/heads/main.zip";
 const OFFLINE_ZIP_URL = "https://github.com/Sincuyang/life-workshop/releases/latest/download/life-workshop-web.zip";
-const ANDROID_APK_URL = "https://github.com/Sincuyang/life-workshop/releases/download/v0.2.0/life-workshop-android-v0.2.0-debug.apk";
+const ANDROID_APK_URL = "https://github.com/Sincuyang/life-workshop/releases/download/v0.3.0/life-workshop-android-v0.3.0-debug.apk";
 
 const platforms = [
   { id: "windows", name: "Windows", detail: "Windows 10 / 11 · Edge 或 Chrome", icon: Monitor, status: "PWA 可安装", native: "原生安装包尚未发布", install: "通过浏览器安装 PWA" },
   { id: "macos", name: "macOS", detail: "Safari、Chrome 或 Edge", icon: Laptop, status: "PWA 可安装", native: "原生安装包尚未发布", install: "添加到程序坞或安装 PWA" },
   { id: "linux", name: "Linux", detail: "Chrome、Chromium 或 Edge", icon: HardDriveDownload, status: "PWA 可安装", native: "原生安装包尚未发布", install: "通过浏览器安装 PWA" },
-  { id: "android", name: "Android", detail: "Chrome / Edge · Android 6.0 及以上", icon: Smartphone, status: "APK 可下载", native: "v0.2.0 · 调试签名版 · 约 4.3 MB", install: "下载 APK" },
+  { id: "android", name: "Android", detail: "Chrome / Edge · Android 6.0 及以上", icon: Smartphone, status: "APK 可下载", native: "v0.3.0 · 调试签名版 · 约 4.7 MB", install: "下载 APK" },
   { id: "ios", name: "iPhone / iPad", detail: "Safari · iOS / iPadOS 15 及以上", icon: Tablet, status: "PWA 可安装", native: "App Store 版本尚未发布", install: "分享 → 添加到主屏幕" },
 ];
 
@@ -86,7 +86,7 @@ export function DownloadPage() {
           <h3 className="flex items-center gap-2 text-sm font-semibold"><PackageOpen className="h-4 w-4 text-primary"/>下载与源代码</h3>
           <div className="mt-3 divide-y rounded-lg border">
             <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-3 py-3 hover:bg-secondary/60"><Globe className="h-4 w-4 text-muted-foreground"/><span className="min-w-0 flex-1"><strong className="block text-xs font-medium">GitHub Releases</strong><span className="text-xs text-muted-foreground">下载正式版本、离线 Web 包和后续原生安装包</span></span><ExternalLink className="h-3.5 w-3.5 text-muted-foreground"/></a>
-            <a href={ANDROID_APK_URL} className="flex items-center gap-3 px-3 py-3 hover:bg-secondary/60" data-download-android><Smartphone className="h-4 w-4 text-muted-foreground"/><span className="min-w-0 flex-1"><strong className="block text-xs font-medium">下载 Android APK</strong><span className="text-xs text-muted-foreground">v0.2.0 调试签名版 · 适合个人 Android 设备直接安装</span></span><Download className="h-3.5 w-3.5 text-muted-foreground"/></a>
+            <a href={ANDROID_APK_URL} className="flex items-center gap-3 px-3 py-3 hover:bg-secondary/60" data-download-android><Smartphone className="h-4 w-4 text-muted-foreground"/><span className="min-w-0 flex-1"><strong className="block text-xs font-medium">下载 Android APK</strong><span className="text-xs text-muted-foreground">v0.3.0 调试签名版 · 适合个人 Android 设备直接安装</span></span><Download className="h-3.5 w-3.5 text-muted-foreground"/></a>
             <a href={OFFLINE_ZIP_URL} className="flex items-center gap-3 px-3 py-3 hover:bg-secondary/60" data-download-offline-web><PackageOpen className="h-4 w-4 text-muted-foreground"/><span className="min-w-0 flex-1"><strong className="block text-xs font-medium">下载离线 Web 包</strong><span className="text-xs text-muted-foreground">下载构建后的静态站点压缩包，可部署到任意静态服务器</span></span><Download className="h-3.5 w-3.5 text-muted-foreground"/></a>
             <a href={SOURCE_ZIP_URL} className="flex items-center gap-3 px-3 py-3 hover:bg-secondary/60"><HardDriveDownload className="h-4 w-4 text-muted-foreground"/><span className="min-w-0 flex-1"><strong className="block text-xs font-medium">下载源代码 ZIP</strong><span className="text-xs text-muted-foreground">包含 React、TypeScript、Dexie 与完整本地运行源码</span></span><Download className="h-3.5 w-3.5 text-muted-foreground"/></a>
             <button type="button" onClick={() => void copyAddress()} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-secondary/60"><Share2 className="h-4 w-4 text-muted-foreground"/><span className="min-w-0 flex-1"><strong className="block text-xs font-medium">复制应用地址</strong><span className="text-xs text-muted-foreground">在其他设备的浏览器中打开，即可安装同一 Web 应用</span></span></button>
