@@ -224,9 +224,13 @@ async function testReplace() {
   assert.equal(value(tables, "lifeBirthday"), "2000-01-02");
 }
 
-(async () => {
-  await testMerge();
-  await testExistingBirthday();
-  await testReplace();
-  console.log("Backup merge settings, reference remapping and replace regression passed");
-})().catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) {
+  (async () => {
+    await testMerge();
+    await testExistingBirthday();
+    await testReplace();
+    console.log("Backup merge settings, reference remapping and replace regression passed");
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+module.exports = { backup };

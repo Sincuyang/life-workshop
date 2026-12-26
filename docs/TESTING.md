@@ -45,7 +45,9 @@
 
 ### 备份追加恢复回归
 
-`npm test` 的第二段是 `node scripts/restore-regression.cjs`。它在 `Map` 内存表上注入真实 `restoreBackup`，用合成备份包含两个画布、卡片事件/人物/素材/作品引用、`axis.art.v1.*`、人物、档案、市场安装、生日、失效引用与孤儿栏目设置；断言 merge 后新栏目键与引用正确且既有数据保持，replace 仍还原备份。运行退出 0 且输出 `Backup merge settings, reference remapping and replace regression passed` 才算通过。修复前的旧实现对该回归失败于人物设置缺失。此测试不覆盖真实浏览器 Dexie 事务、Blob/媒体解码或 UI 点击；需要发布级确认时，用全新隔离浏览器配置在备份页导入真实导出文件并重新打开恢复作品，禁止使用日常配置或真实用户库。
+`npm test` 的第二段是 `node scripts/restore-regression.cjs`。它在 `Map` 内存表上注入真实 `restoreBackup`，用合成备份包含两个画布、卡片事件/人物/素材/作品引用、`axis.art.v1.*`、人物、档案、市场安装、生日、失效引用与孤儿栏目设置；断言 merge 后新栏目键与引用正确且既有数据保持，replace 仍还原备份。运行退出 0 且输出 `Backup merge settings, reference remapping and replace regression passed` 才算通过。修复前的旧实现对该回归失败于人物设置缺失。此脚本也导出合成备份数据供真实浏览器检查使用，直接运行仍只执行 Node 回归。
+
+本地 Vite 在 127.0.0.1:5173 时，执行 `node --experimental-websocket scripts/restore-browser-smoke.cjs`（可用 `EDGE_PATH` 指定 Edge）。它新建随机调试端口和临时浏览器配置，不读取日常浏览器数据；通过应用真实的 Dexie 数据库与 `restoreBackup` 执行 merge，检查新栏目/事件/人物/画布/艺术方案/市场副本，再实际打开恢复的画布断言 6 张卡渲染且无运行时异常，通过时输出 `REAL_BROWSER_RESTORE_CHECK_PASSED`。当前合成备份的素材只有元数据、没有 Blob；没有点击备份页的文件导入，也未覆盖含真实媒体的导出文件、连续两次 merge、大数据或中断。需要发布级确认时，用全新隔离配置按 UI 导入实际导出文件并复核，禁止使用日常配置或真实用户库。
 
 ## 视觉回归计划
 
