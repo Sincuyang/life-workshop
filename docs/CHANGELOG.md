@@ -100,3 +100,10 @@
 - 校验值：APK SHA-256 `56fb948f050da93fbbff0ac2565ade4b4931165c53c0526ec94b65d23c44ba66`。APK 内嵌 Web 资源为最新 `assets/public/assets/index-C95nzUvM.js` 与 `index-LtcdMFjh.css`，并确认包含 v0.4.0 下载 URL；`npm test` 在 version bump/下载入口修改后退出 0。
 - GitHub 发行：<https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0>，release id `498517248`，非草稿/非预发布；GitHub API `/releases/latest` 已核对为 v0.4.0。上传资产 `life-workshop-android-v0.4.0-debug.apk`（5,580,375 字节，API digest 与本地 SHA-256 一致）及 `.sha256`（105 字节）。本地副本在忽略目录 `dist/android/`。
 - 未连接 ADB 设备，未执行真机安装、旧版覆盖升级或离线启动；也无法下载 v0.3.0 旧资产核对签名证书是否相同（网络失败），因此旧版升级兼容性未证实。Release notes 已提示签名不一致时先完整备份再卸载重装。K06 真机/升级/离线验收仍未关闭。
+
+## 2026-12-26 · 自主项目管理与多模型协作机制 · dev/deepseek
+
+- 复用现有 docs/scripts，不新增第二套平行文档：新增唯一机器可读状态源 `docs/project-state.json`（10 项功能地图、12 个模块导航、K01–K19 统一任务/风险/依赖/验收/真实提交、D01–D13 决策索引、当前焦点/下一步、v0.4.0 发行）；说明/证据/历史仍在原专题文档。
+- 扩展 `scripts/context.cjs` 增加 `status`、`tasks`、`task <ID>`、`features`、`feature <ID>`、`lookup <关键词...>`、`claim <ID> <model> [branch]`、`release <ID> [model]`，后两者使用新库 `scripts/project-state.cjs`。认领拒绝已完成/已认领/模型不匹配及重复进行中任务；check 同时验证 JSON 结构、文件/模块/任务/提交/决策引用与 AGENTS 索引。
+- `AGENTS.md` 整合自主需求处理协议、重复工作防护、认领/释放/并行 worktree 边界、模型分工与最少用户介入；D13 记录单一状态源与轻量非分布式认领取舍，不引入 RAG/MCP/多智能体框架/依赖。
+- 验证：`node scripts/context.cjs check`、`status`、`lookup backup`、`task K11` 均运行正常；新增 `scripts/project-state-regression.cjs` 并纳入 `npm test`，验证校验/查询/重复认领拦截/模型路由/释放恢复/临时副本 claim-release CLI。输出 `Project-state validation, lookup, duplicate-claim guard, model routing, release and temp-file claim CLI passed`。仅管理文档/工具，不改业务代码/数据/协议，不重复业务类型检查/构建/浏览器测试。D13/CHANGELOG/CURRENT_STATE/HANDOFF/TESTING 同步。

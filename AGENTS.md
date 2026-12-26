@@ -4,11 +4,20 @@
 
 ## 开工顺序
 
-1. 读本文件，然后读 [模型交接摘要](docs/HANDOFF.md) 与 [当前状态](docs/CURRENT_STATE.md)。核对用户当次指令、`git rev-parse --show-toplevel`、`git status --short --branch`、`git log -1 --oneline` 和目标文件差异。保留已有改动。新会话、上下文压缩、切换分支或接手时重新核对。
-2. 按下表选最小资料集。`node scripts/context.cjs timeline bug` 只打印建议路径和 Git 状态，可组合多个主题。读实际文件，命令输出不能代替阅读。发现记忆与源码不符时，报告冲突和证据，需求以当前指令为准，行为以工作树和可复现结果为准。
-3. 写出简短任务卡，明确目标、允许改的路径、禁止改的路径、验收动作、依赖与回退方式。沿入口 → 状态 → 数据 → 其他消费者标记影响，先看相关测试。小任务可在工作记录里完成。范围清楚后执行。
-4. 只实现本次授权的改动。小步验证，遇到新增风险先缩小范围。未经明确授权不得改架构、全局视觉、数据协议或发布，不得覆盖别人改动、重置仓库或清空用户数据。工作区路径、鉴权值、个人经历、真实照片不写入公共样例。
-5. 按下方收尾规则更新记忆和测试。用户本轮只要方案时保持只读。
+1. 读本文件、[模型交接摘要](docs/HANDOFF.md)、[当前状态](docs/CURRENT_STATE.md) 与 [结构化项目状态](docs/project-state.json)。运行 `node scripts/context.cjs status`，核对 `git rev-parse --show-toplevel`、`git status --short --branch`、`git log -1 --oneline`。保留已有改动。新会话、上下文压缩、切换分支或接手时重新核对。
+2. 按下表选最小资料集。`node scripts/context.cjs timeline bug` 只路由建议路径，`lookup <关键词...>`、`task <ID>`、`feature <ID>` 查询结构化状态；读实际源码/测试，命令输出不能代替阅读。发现记忆与源码不符时报告冲突与证据，需求和可复现行为优先。
+3. 明确任务卡写在本次工作记录或任务状态中：目标、允许/禁止路径、风险模式、验收动作、依赖与回退。沿入口 → 数据/状态 → 消费者判断影响；小任务可自主合并执行，范围清楚后开始。
+4. 只实现本次授权的改动。小步验证，遇新增风险缩小范围。未经明确授权不得改架构、全局视觉、数据协议或发布，不得覆盖别人改动、重置仓库或清空用户数据。工作区路径、鉴权值、真实照片/私人经历不写入公共样例。
+5. 按下方收尾规则更新结构化状态、相关记忆与测试。用户只需描述产品目标/体验/问题；除非涉及产品方向、权限安全、核心取舍或无法合理推断，不让用户提供具体路径/函数等内部细节。只读任务不强行改文档。
+
+## 自主需求处理、防重复与任务认领
+
+- **统一事实源：** [docs/project-state.json](docs/project-state.json) 机器可读地索引功能地图（implemented/partial/defective/unimplemented）、模块导航、任务状态/模型/风险/依赖/验收/提交、当前交接与发行。说明、证据与历史留在现有 FEATURES/ARCHITECTURE/KNOWN_ISSUES/DECISIONS/HANDOFF/CHANGELOG，不在 JSON 重复长文；两边冲突时以源码、测试和 Git 为准并修正状态。
+- **接需求先查重：** 用 `context.cjs lookup <关键词>`、`tasks`、`features`、`task <ID>` 检查是否已完成、已有相同/相近任务、是否有人认领、可复用模块。不得无故重做已修复或已交付内容；相近任务合并或复用。
+- **认领：** 开始未完成任务前在计划所在分支执行 `node scripts/context.cjs claim <任务ID> <deepseek|gpt> [branch]`。若返回已认领、等待指定模型或已有进行中任务，不覆盖 `docs/project-state.json`，改做只读分析/独立任务，或把任务标记待接管并告知用户。暂不执行时 `release <任务ID> <model>`；模型与任务不匹配时不得强行认领。未配置自动调度，`waiting_model` 只是待对应模型接管，不代表已联系到模型。
+- **并行：** 必须用独立 Git worktree/分支，互斥路径与同一基线；先协调不同任务 ID，不并行改同一状态文件。集成人合并任务状态时保留实际认领/提交证据，发生冲突不硬覆盖。任务完成将 JSON 状态改为 fixed/mitigated、清空进行中、填入真实提交/验收，并同步当前摘要。
+- **角色：** GPT 优先架构、复杂交互、UI 和疑难决策；DeepSeek 优先常规功能、测试、批量修改、文档和普通 Bug。任务风险高/跨模块/需产品取舍而当前模型不适配时，生成结构化任务说明并标 waiting_model，不假设可调用其它模型。
+- **轻量化：** 优先用 `scripts/context.cjs`/Git/现有测试提取事实；按风险验证，只有相关事实变化时更新文档，不建并行重复台账、RAG、MCP 或多智能体框架。结构化状态修改后运行 `node scripts/context.cjs check`。
 
 ## 开发模式与验证强度
 
@@ -29,7 +38,7 @@
 | studio 画布、素材、助手 | 能力、数据、交互 | 开发与跨平台 |
 | bug 缺陷 | [已知问题](docs/KNOWN_ISSUES.md) · 能力 | [修复](.agents/skills/lw-bugfix/SKILL.md) |
 | test 验证 | [测试手册](docs/TESTING.md) · 已知问题 | [回归](.agents/skills/lw-regression/SKILL.md) |
-| handoff 中断、合并、交接 | [交接摘要](docs/HANDOFF.md) · [当前状态](docs/CURRENT_STATE.md) · [变更](docs/CHANGELOG.md) · [决策](docs/DECISIONS.md) · [已知问题](docs/KNOWN_ISSUES.md) | [交接](.agents/skills/lw-handoff/SKILL.md) |
+| handoff / 任务管理 / 功能定位 | [结构化状态](docs/project-state.json) · [交接摘要](docs/HANDOFF.md) · [当前状态](docs/CURRENT_STATE.md) · [变更](docs/CHANGELOG.md) · [决策](docs/DECISIONS.md) · [已知问题](docs/KNOWN_ISSUES.md) | [交接](.agents/skills/lw-handoff/SKILL.md) · `context.cjs status/task/feature/lookup/claim/release` |
 
 ## 多模型写入边界
 
@@ -42,4 +51,4 @@ GPT、DeepSeek 和其他客户端遵循同一份任务卡。权限按角色与�
 - 先复核 `git diff`、`git diff --cached` 和未跟踪文件，按测试手册跑适用检查。给出成功、失败、未运行及原因，区分模拟和实体设备。
 - 行为变化改 FEATURES 与对应契约；数据变化改 DATA_MODEL；长期取舍才追加 DECISIONS；问题新增、解决或复发改 KNOWN_ISSUES。问题无变化在 CURRENT_STATE 写明即可。有效旧说明保留或标明替代依据。
 - CHANGELOG 追加有意义的交付记录。CURRENT_STATE 仅保留接手所需的当前摘要、证据、遗留与下一步，历史沉到变更和问题表。中断也要留下恢复点。只读任务不强行改文档。
-- 运行 `node scripts/context.cjs check`。它不证明业务正确。检查新文件是否被 Git 忽略，交付前说明未验证和未发布项。不自行提交、推送、部署或启用外部服务。
+- 收尾更新 `docs/project-state.json` 的对应任务/功能状态与真实提交，保持与 CURRENT_STATE 摘要一致；无事实变化不重复改文档。运行 `node scripts/context.cjs check`。它检查结构/链接/索引/状态引用，不证明业务正确。检查新文件是否被 Git 忽略，交付前说明未验证和未发布项。不自行提交、推送、部署或启用外部服务。

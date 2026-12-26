@@ -2,6 +2,8 @@
 
 > **最新发行（2026-12-26）：v0.4.0 Android APK** — 发行页 <https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0>，release id `498517248`；tag 指向 `0879454c9da859143cbc81e54cda688d44cf3124`。APK 资产 `life-workshop-android-v0.4.0-debug.apk`，5,580,375 字节，SHA-256 `56fb948f050da93fbbff0ac2565ade4b4931165c53c0526ec94b65d23c44ba66`，versionCode 3/versionName 0.4.0，minSdk 23/target 35，Android Debug 签名 v1/v2 已通过 apksigner。APK 由最新 `dev/deepseek` 源码实际 Gradle 构建并刷新 `dist/`；未做真机安装或旧版覆盖升级验证。下文第 1–22 节中“未发布/未构建 Android/dist 未刷新”等描述是当时历史状态，以本条最新发行记录为准。
 
+> **自主协作（2026-12-26）：** 新需求先运行 `node scripts/context.cjs status`，用 `lookup`/`task`/`feature` 查现有状态再定位代码；认领/释放用 `claim`/`release`，详细协议见 [AGENTS](../AGENTS.md)，机器可读事实源为 [docs/project-state.json](project-state.json)，记录见第 24 节。
+
 本文件面向下一次接手，记录项目事实、证据与待办，不依赖任何模型的聊天历史。当前可操作摘要见 [CURRENT_STATE](CURRENT_STATE.md)，问题编号见 [KNOWN_ISSUES](KNOWN_ISSUES.md)，长期取舍见 [DECISIONS](DECISIONS.md)。
 
 > **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K05、K07、K12、K13、K14 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。K10 测试入口防护已修复、K09 已增强等待与诊断但未关闭（第 21 节）；K03 缓存清理范围已修复并加 VM 回归（第 22 节）。分别见第 13–22 节，其余状态见最新测试与问题表。
@@ -242,3 +244,12 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 - **产物：** `android/app/build/outputs/apk/debug/app-debug.apk` → 复制为忽略目录 `dist/android/life-workshop-android-v0.4.0-debug.apk`，5,580,375 字节（约 5.32 MiB）。`aapt2 dump badging`：package `com.sincuyang.lifeworkshop`, versionCode `3`, versionName `0.4.0`, minSdk `23`, targetSdk `35`, compileSdk `35`, label 人生工坊。`apksigner verify`：v1/v2 true，Debug signer cert SHA-256 `38685473…6ad2ba`。解包确认 `assets/public/assets/index-C95nzUvM.js` 与 `index-LtcdMFjh.css` 并检索到 v0.4.0 APK 下载 URL。SHA-256 `56fb948f050da93fbbff0ac2565ade4b4931165c53c0526ec94b65d23c44ba66`。
 - **GitHub 发布：** 经已存凭据调用 API，创建并最终核对 release id `498517248`、tag `v0.4.0`、name `Life Workshop v0.4.0 - 稳定性与数据安全更新`、draft=false、prerelease=false；notes 987 字符，路径 `artifacts/release-notes-v0.4.0.md`。上传资产 `life-workshop-android-v0.4.0-debug.apk`（state uploaded，size 5,580,375，API digest sha256 与本地一致）与 `life-workshop-android-v0.4.0-debug.apk.sha256`（105 字节，state uploaded）。`/releases/latest` 已核对为 v0.4.0；GitHub 地址 <https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0>。
 - **验证范围/未验：** `npm test` 在版本/下载入口修改后退出 0；构建、签名、包名/版本、内嵌 Web 资源与远端资产摘要已核。ADB 无连接设备，未做真机安装、v0.3.0 覆盖升级或离线启动；尝试下载旧 v0.3.0 资产对比签名因网络失败，未证实证书与旧包相同。Release notes 已提醒签名不一致先备份后卸载重装。未创建新的 Web 离线 zip 或更新 `main` 源码 ZIP；这些非本次用户要求的 APK 交付项，主分支仍交接快照。K06 真机/旧版升级/发布后缓存复验仍开放。
+
+## 24. 自主项目管理与多模型协作机制 · 2026-12-26
+
+- **复用而非重复：** 保留 `FEATURES.md`/`ARCHITECTURE.md`/`KNOWN_ISSUES.md`/`DECISIONS.md`/`CURRENT_STATE.md`/`HANDOFF.md`/`CHANGELOG.md` 和现有 `scripts/context.cjs`，仅增加一个机器可读索引 `docs/project-state.json` 与实现库 `scripts/project-state.cjs`。没有另起任务表、管理站点、数据库、RAG/MCP/多代理框架或依赖。
+- **状态源内容：** schema 1，含 10 项功能地图（4 implemented / 5 partial / 1 unimplemented；另有 `defective` 允许状态未用）、12 个代码/工具模块及入口/职责/依赖/文档、K01–K19 的 status/model/risk/dependsOn/acceptance/files/真实 commits、D01–D13 决策索引、当前任务/阻塞/下一步、v0.4.0 最新发行。说明/证据/历史链接原专题文档，不复制长文。
+- **工具：** `node scripts/context.cjs status|tasks [status/model]|task <ID>|features|feature <ID>|lookup <关键词...>|claim <ID> <model> [branch]|release <ID> [model]`。`claimTask` 是纯函数，拒绝未知/已完成/进行中/模型不匹配，并限制同一状态文件只一个进行中任务；释放恢复 `open` 或 `waiting_model`。`claim/release` CLI 仅写 JSON 并在写入前再次校验。这是轻量协作约定而非分布式锁；并行需独立 worktree/branch、互斥路径/任务，由集成人合并状态，未配置自动调度时 `waiting_model` 不表示已联系模型。
+- **AGENTS 整合：** 新增自主需求处理协议、先查重后认领、角色分工、防重复/并行边界、按需上下文、最小验证；保留快速/标准/严格模式和原安全约束。GPT 优先架构/复杂交互/UI/疑难，DeepSeek 优先常规功能/测试/批量修改/文档/普通 Bug；无法合理推断之外不向用户索要内部路径/函数。面向用户的进展只需说明已实现、正在做、未完成、主要问题、下一步与待决策。
+- **验证：** `context check` 已通过（同时读取 JSON，校验 10 功能/12 模块/19 任务/13 决策索引、真实文件和 Git 提交、AGENTS 索引）；手工 `status`、`lookup backup`、`task K11` 输出正确。新增 `scripts/project-state-regression.cjs` 并纳入 `npm test`：真实状态校验、关键词跨功能/模块/任务查询、claim 纯函数不改原对象、重复进行中拒绝、错误模型拒绝、完成态拒绝、release 恢复原状态与模型限制、坏依赖/坏模块/不存在提交被校验发现、临时 JSON 副本 CLI claim/release 落盘验证均通过；输出 `Project-state validation, lookup, duplicate-claim guard, model routing, release and temp-file claim CLI passed`。未改业务源码/数据/发布资产，未重复业务构建/浏览器检查。最终 context audit 数字见 CURRENT_STATE。
+- **已知限制/下一步：** 认领不提供跨 worktree 强一致分布式锁，冲突仍靠集成人；状态索引需在任务收尾由 Agent 手动更新并由 check 发现漂移；功能状态为当前证据结论，partial/unverified 不等同完全交付。用户下一步只需用自然语言提需求/体验问题，或从 K01/K09 等建议任务给方向；核心架构/复杂 UI/媒体存储方案仍需用户或 GPT 决策。剩余问题仍见 K01/K04/K06/K08/K09/K11 与 D13/测试文档。

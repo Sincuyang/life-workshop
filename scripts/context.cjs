@@ -1,7 +1,8 @@
-// Read-only routing, structural audit and documentation checks. Run from any directory.
+// Routing, structured project-state queries/claims, structural audit and documentation checks.
 const fs=require("node:fs"),path=require("node:path"),cp=require("node:child_process");
 const root=path.resolve(__dirname,"..");
 process.chdir(root);
+const stateTool=require("./project-state.cjs");
 const read=p=>fs.readFileSync(p,"utf8").replace(/^\uFEFF/,"").replaceAll("\r","");
 const git=(...args)=>cp.execFileSync("git",args,{encoding:"utf8",maxBuffer:16e6});
 const topics={
@@ -41,8 +42,10 @@ function check(){
  const routes=Array.from(read("src/App.tsx").matchAll(/<Route path="([^"]+)"/g),m=>"/"+m[1]);
  for(const tag of ["Dexie v"+version,"备份 v"+backup])if(!read("docs/DATA_MODEL.md").includes(tag))issues.push("review "+tag);
  for(const route of routes)if(!read("docs/FEATURES.md").includes("`"+route+"`"))issues.push("route "+route);
+ if(!read("AGENTS.md").includes("(docs/project-state.json)"))issues.push("project-state not indexed in AGENTS.md");
+ try{for(const issue of stateTool.validateState(stateTool.readState(),{root}))issues.push("project-state: "+issue)}catch(error){issues.push("project-state: "+error.message)}
  if(issues.length){console.error(issues.join("\n"));process.exitCode=1}
- else console.log(files.length+" files, local links, 7 skills, "+routes.length+" named routes and schema markers OK");
+ else console.log(files.length+" files, local links, 7 skills, "+routes.length+" named routes, schema markers and project-state OK");
 }
 function audit(){
  const ts=require("typescript");
@@ -68,10 +71,11 @@ function audit(){
 }
 if(mode==="check")check();
 else if(mode==="audit")audit();
+else if(["status","tasks","task","features","feature","lookup","claim","release"].includes(mode))stateTool.cli(process.argv.slice(2));
 else{
  const queue=new Set(["AGENTS.md","docs/CURRENT_STATE.md"]);
  for(const t of process.argv.length>2?process.argv.slice(2):[mode]){
- if(!Object.hasOwn(topics,t)){console.error("Use check, audit or "+Object.keys(topics).join(" "));process.exitCode=1;continue}
+ if(!Object.hasOwn(topics,t)){console.error("Use check, audit, status/tasks/task/features/feature/lookup/claim/release or "+Object.keys(topics).join(" "));process.exitCode=1;continue}
  const [documents,rules]=topics[t];
  documents.split(" ").forEach(n=>queue.add("docs/"+n+".md"));rules.split(" ").forEach(n=>queue.add(".agents/skills/lw-"+n+"/SKILL.md"));
  }
