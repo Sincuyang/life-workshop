@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T15:53:11.548Z",
+  "updatedAt": "2026-12-26T15:53:41.434Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,10 +14,8 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [
-      "K28"
-    ],
-    "summary": "deepseek 正在执行 K28：统一画布能力基础：结构配置与跨场景 AI 局部创作复用",
+    "activeTaskIds": [],
+    "summary": "K28: waiting_merge → completed",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -1091,13 +1089,15 @@
       "id": "K28",
       "title": "统一画布能力基础：结构配置与跨场景 AI 局部创作复用",
       "description": "补充要求：人生树只是画布结构之一；将上一阶段六动作/子树校验的树专属耦合改为按结构配置，保留通用AI导入/预览/历史。",
-      "status": "in_progress",
+      "status": "completed",
       "model": "deepseek",
       "risk": "medium",
       "complexity": "high",
       "dependsOn": [],
       "acceptance": "检查现有8种mode与主题分离；新增结构profile集中约束/示例/动作，AI对树用子树scope，对时间轴/旅程/自由/星图/故事/成长/自定义轴仅修改选中节点并允许新增相关内容且不强制parent；旧树默认行为与所有例子有效；单测覆盖全部mode、浏览器验证时间轴动态提示词与增量应用；不声称其他统一画布阶段完成。",
-      "commits": [],
+      "commits": [
+        "ed07b0e0255595b6b6a12ca546295a3c44a7bf7b"
+      ],
       "files": [
         "src/lib/canvasProfiles.ts",
         "src/lib/assistant.ts",
@@ -1116,10 +1116,10 @@
       "source": "supplement",
       "createdAt": "2026-12-26T15:51:15.049Z",
       "previousStatus": "pending_claim",
-      "assignee": "deepseek",
       "claimedAt": "2026-12-26T15:51:17.643Z",
-      "leaseExpiresAt": "2026-12-26T19:51:17.643Z",
-      "branch": "dev/deepseek"
+      "branch": "dev/deepseek",
+      "submittedBy": "deepseek",
+      "reviewNotes": "自查：未改变数据/schema/主题；树旧回归、时间轴与自由新增验证通过；未来画布未声称实现"
     }
   ],
   "decisions": [
@@ -1440,6 +1440,36 @@
       "taskId": "K28",
       "from": "deepseek",
       "message": "统一画布补充已完成：新增 canvasProfiles 8 mode 结构配置，Assistant 动态动作/提示/scope；树保 subtree，其余 selection 且不强制 parent；遍历8示例/时间轴/自由越界单测，树与时间轴真实 Edge 均通过，npm test/typecheck/build 通过。"
+    },
+    {
+      "id": "evt-2026-12-26T15:53:33.829Z-26",
+      "at": "2026-12-26T15:53:33.829Z",
+      "type": "review.requested",
+      "taskId": "K28",
+      "from": "deepseek",
+      "to": "waiting_review",
+      "commit": "ed07b0e0255595b6b6a12ca546295a3c44a7bf7b",
+      "message": "统一画布结构配置/动态AI提示与局部范围已完成；单测8结构、树/时间轴真实浏览器、测试/构建通过"
+    },
+    {
+      "id": "evt-2026-12-26T15:53:37.930Z-27",
+      "at": "2026-12-26T15:53:37.930Z",
+      "type": "review.approved",
+      "taskId": "K28",
+      "from": "deepseek",
+      "to": "waiting_merge",
+      "commit": "ed07b0e0255595b6b6a12ca546295a3c44a7bf7b",
+      "message": "自查：未改变数据/schema/主题；树旧回归、时间轴与自由新增验证通过；未来画布未声称实现"
+    },
+    {
+      "id": "evt-2026-12-26T15:53:41.434Z-28",
+      "at": "2026-12-26T15:53:41.434Z",
+      "type": "task.completed",
+      "taskId": "K28",
+      "from": "deepseek",
+      "to": "completed",
+      "commit": "ed07b0e0255595b6b6a12ca546295a3c44a7bf7b",
+      "message": "合并 dev/deepseek。仅AI结构配置/selection范围；K24-K27统一画布阶段仍待分析未实现"
     }
   ]
 }
