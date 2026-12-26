@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T15:47:30.791Z",
+  "updatedAt": "2026-12-26T15:47:51.832Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,10 +14,8 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [
-      "K23"
-    ],
-    "summary": "deepseek 正在执行 K23：人生树与 AI 创作升级·阶段一：局部创作、增量预览、撤销重做与导入容错",
+    "activeTaskIds": [],
+    "summary": "K23: waiting_merge → completed",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -978,8 +976,10 @@
         "scripts/assistant-import-regression.cjs",
         "scripts/life-tree-ai-browser-smoke.cjs"
       ],
-      "status": "in_progress",
-      "commits": [],
+      "status": "completed",
+      "commits": [
+        "d5e3fab0a459174cdb9a5560697b214d200b8dc4"
+      ],
       "progress": [
         {
           "at": "2026-12-26T15:47:30.791Z",
@@ -991,10 +991,10 @@
       "source": "intake",
       "createdAt": "2026-12-26T15:46:32.342Z",
       "previousStatus": "pending_claim",
-      "assignee": "deepseek",
       "claimedAt": "2026-12-26T15:46:36.662Z",
-      "leaseExpiresAt": "2026-12-26T19:46:36.662Z",
-      "branch": "dev/deepseek"
+      "branch": "dev/deepseek",
+      "submittedBy": "deepseek",
+      "reviewNotes": "自查通过：原旧入口与旅程轴回归通过，无 schema/DB/发布修改；后续阶段保持未实现任务"
     },
     {
       "id": "K24",
@@ -1320,6 +1320,44 @@
       "taskId": "K23",
       "from": "deepseek",
       "message": "阶段一已实现并验证：六种局部动作/上下文提示词，scopeRootId 限制子树，预览新增2/修改0/删除0，局部放置保留旧坐标，应用到当前作品，撤销重做刷新保持，删除确认取消/确认与撤销恢复；npm test/typecheck/build/真实Edge通过。"
+    },
+    {
+      "id": "evt-2026-12-26T15:47:45.947Z-20",
+      "at": "2026-12-26T15:47:45.947Z",
+      "type": "review.requested",
+      "taskId": "K23",
+      "from": "deepseek",
+      "to": "waiting_review",
+      "commit": "d5e3fab0a459174cdb9a5560697b214d200b8dc4",
+      "message": "阶段一局部 AI/增量预览/删除确认/撤销重做/刷新保存已实现；测试与真实 Edge 通过"
+    },
+    {
+      "id": "evt-2026-12-26T15:47:48.929Z-21",
+      "at": "2026-12-26T15:47:48.929Z",
+      "type": "review.approved",
+      "taskId": "K23",
+      "from": "deepseek",
+      "to": "waiting_merge",
+      "commit": "d5e3fab0a459174cdb9a5560697b214d200b8dc4",
+      "message": "自查通过：原旧入口与旅程轴回归通过，无 schema/DB/发布修改；后续阶段保持未实现任务"
+    },
+    {
+      "id": "evt-2026-12-26T15:47:51.832Z-22",
+      "at": "2026-12-26T15:47:51.832Z",
+      "type": "task.completed",
+      "taskId": "K23",
+      "from": "deepseek",
+      "to": "completed",
+      "commit": "d5e3fab0a459174cdb9a5560697b214d200b8dc4",
+      "message": "合并 dev/deepseek。仅阶段一；K24-K27等待后续模型/确认，不声称整体五阶段完成"
+    },
+    {
+      "id": "evt-2026-12-26T15:47:51.832Z-23",
+      "at": "2026-12-26T15:47:51.832Z",
+      "type": "dependency.completed",
+      "taskId": "K24",
+      "from": "deepseek",
+      "message": "依赖 K23 已完成"
     }
   ]
 }

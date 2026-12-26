@@ -141,3 +141,4 @@
 - **安全增量：** `draftFromData(...scopeRootId)` 强制新增/修改/删除只能位于选中节点子树，禁止经 AI 删除当前选中根；`placeNewNodes` 同模式只将新增节点放在父节点附近、不移动原节点，自由塑形给新节点写 manual；跨模式/新作品保留原 layout。返回 `stats{added,modified,removed,removedCards}` 与差异；预览显示新增/修改/删除数量，删除需确认，取消不改数据。`Assistant` 新增 apply 到当前作品，保留另存副本。
 - **撤销/重做：** Studio 新增未来栈/重做按钮，Ctrl+Shift+Z/Ctrl+Y；新编辑清空 redo，外部更新、保存冲突、切换作品清空 undo/redo；保存/刷新/重开从最终结果恢复。历史是当前打开期间内存，不持久化。无 DB/schema/备份/同步/发布修改。
 - **测试：** `assistant-import-regression.cjs` 追加 selectedContext、局部统计、只布局新增、旧坐标保持/输入不变、scope 越界拒绝、删除确认数据展示；`npm test` 通过。真实 Edge `life-tree-ai-browser-smoke.cjs` 通过：模板创建→选节点→六动作/提示词→局部新增两层→预览→应用→撤销/重做→刷新保持→删除确认取消/确认→撤销恢复，输出 `LIFE_TREE_AI_BROWSER_CHECK_PASSED`。`typecheck` 与全量构建（1840 模块，JS1,181.06kB/gzip371.67kB，CSS109.47kB）通过。阶段二至五任务 K24–K27 仅登记，未声称实现。D18。
+- 提交：`d5e3fab0a459174cdb9a5560697b214d200b8dc4`（K23 completed；自查，无独立第二模型审查）。K24–K27 仍 pending_analysis，未实现。
