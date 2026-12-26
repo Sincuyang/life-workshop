@@ -1,0 +1,52 @@
+.studio{height:100%;font-size:13px;background:var(--card);overflow:auto}
+.studio :is(button,input,select,textarea,summary,a){border:1px solid #82938c44;min-height:38px;padding:8px 10px;border-radius:11px;background:var(--card);cursor:pointer;max-width:100%}
+.studio :is(button:hover,button[aria-pressed=true],button.prime){background:#137b6b;color:white}
+.studio button:disabled{opacity:.45}
+.studio input,.studio textarea{min-width:0;cursor:text}
+.studio textarea{width:100%;height:135px}
+.studio.lobby{background:linear-gradient(135deg,#24867811,transparent)}
+.studio main{max-width:980px;margin:auto;padding:28px 16px 110px}
+.studio small{font-weight:bold;letter-spacing:2px}
+.studio h2{font-weight:700;font-size:26px;margin:6px 0 22px}
+.studio h3{font-weight:650;font-size:17px;margin:24px 0 10px}
+.studio .boards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,46%),1fr));gap:10px}
+.studio .boards button{text-align:left;padding:16px 12px;border-radius:19px;font-size:12px}
+.studio .boards button:hover{border-color:#128376;transform:translateY(-2px)}
+.studio .boards b{display:block;font-size:36px;line-height:1.15;margin-bottom:16px}
+.studio strong{display:block;font-size:16px;margin-bottom:4px}
+.studio .work,.studio header,.studio footer,.studio .camera,.studio label{display:flex;align-items:center;gap:5px;padding:6px;flex-wrap:wrap}
+.studio .work button:first-child,.studio header input{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.studio details{margin-top:16px}
+.studio.editor{display:flex;flex-direction:column;position:relative;isolation:isolate;overflow:hidden}
+.studio .scene{flex:1;touch-action:none;overflow:hidden;user-select:none;background-size:22px 22px;position:relative;cursor:grab}
+.studio .leaf,.studio .leaf:hover{touch-action:none;position:absolute;background:#fffefa;color:#263138;box-shadow:0 6px 18px #23334818;width:166px;max-width:none;text-align:left;border:2px solid transparent;border-radius:16px;padding:13px;overflow:hidden;overflow-wrap:anywhere}
+.studio .leaf.book{width:226px;border-radius:5px 18px 18px 5px;min-height:180px;border-left:7px solid #dad1bc}
+.studio .leaf img{width:100%;height:78px;object-fit:cover;border-radius:9px;margin-bottom:6px}
+.studio .leaf small{letter-spacing:.6px;font-size:12px}
+.studio .leaf :is(strong,p){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.studio .leaf p{opacity:.72;font-size:12px}
+.studio footer,.studio .camera{justify-content:center}
+.studio footer button{flex:1;padding:8px 3px}
+.studio .camera{position:absolute;bottom:57px;left:0;right:0;pointer-events:none}
+.studio .camera button{pointer-events:auto;font-size:12px;padding:6px}
+.studio aside{position:absolute;right:8px;bottom:58px;z-index:6;max-height:calc(100% - 122px);width:min(322px,95%);overflow:auto;padding:0 12px 14px;border-radius:16px;background:var(--card);box-shadow:0 10px 45px #142b3c30;border:1px solid #7d908d52}
+.studio aside header{position:sticky;top:0;justify-content:space-between;background:var(--card);z-index:1}
+.studio aside>*{margin:4px 1px}
+.studio aside input:not([type=color]),.studio aside a{display:block;width:100%}
+.studio label{justify-content:space-between}
+.studio aside label input[type=range]{width:60%;padding:0}
+.studio .tray{display:flex;flex-wrap:wrap;gap:5px}
+.studio .tray button{flex:1 1 78px;font-size:12px}
+.studio .tray button[aria-pressed]{touch-action:auto}
+.studio .tray button:not([aria-pressed]){touch-action:none}
+.studio .faded{opacity:.15}
+.studio [role=status]{position:absolute;top:0;right:0;z-index:10;background:#176052;color:white}
+@media(max-width:700px){.studio aside{max-height:46%;width:calc(100% - 16px)}.studio .camera{bottom:51px}}
+.studio .studio-box input{margin:8px 0}
+.studio .studio-box select{width:54%}
+.studio aside .studio-box a{display:inline-block;margin-left:4px}
+.studio .studio-box .tray{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:9px}
+.studio .studio-box .tray button[data-source]{touch-action:pan-y;overflow-wrap:anywhere;padding:4px}
+.studio .studio-box b{display:block;touch-action:none;cursor:grab;font-size:22px;padding:5px;user-select:none}
+.studio .studio-box img{height:32px;width:100%;object-fit:cover;border-radius:6px}
+.studio .studio-box small{display:block;letter-spacing:0;font-weight:400;opacity:.68;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

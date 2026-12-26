@@ -1,0 +1,320 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const ts = require("typescript");
+const { createHash } = require("node:crypto");
+
+function load(file, imports = {}, extra = "") {
+  const code = ts.transpile(fs.readFileSync("src/" + file + ".ts", "utf8") + extra,
+    { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 });
+  const result = {};
+  new Function("exports", "require", code)(result, name => imports[name]);
+  return result;
+}
+
+process.env.TZ = "Asia/Shanghai";
+const { localDateValue } = load("lib/localDate");
+assert.equal(localDateValue(new Date("2026-12-25T16:01Z")), "2026-12-26");
+const axis = load("features/timeline/coords");
+let count = 0;
+for (let time = Date.UTC(2000,0,1); time < Date.UTC(2101,0,1); time += 86400000) {
+  const date = new Date(time).toISOString().slice(0,10);
+  assert.equal(axis.axisXToDate(axis.dateToAxisX(date)), date);
+  count++;
+}
+console.log("Date round trips passed:", count);
+
+const rows = new Map([["a", {id:"a", title:"first"}]]);
+const storage = new Map();
+global.localStorage = { getItem:k=>storage.get(k), setItem:(k,v)=>storage.set(k,v) };
+const db = {
+  blobs: { toArray:async()=>[] },
+  transaction:async(_, tables, run)=>run(),
+  table:name=>({
+    toArray:async()=>name==="events" ? [...rows.values()] : [],
+    get:async id=>rows.get(id),
+    put:async row=>rows.set(row.id,row),
+    delete:async id=>rows.delete(id)
+  })
+};
+const sync = load("sync/cloudflare", {
+  "../db": { db },
+  "../store": { useAppStore: { getState:()=>({ initialize:async()=>{} }) } }
+}, "\nexport {runSync};");
+const remote = [];
+function publish(id,title) {
+  const payload = JSON.stringify({id,title});
+  remote.push({collection:"events",id,payload,deleted:false,
+    contentHash:createHash("sha256").update(payload).digest("hex")});
+}
+let editDuringPull = false;
+global.fetch = async (url, options) => {
+  const request = new URL(url);
+  assert.equal(request.pathname, "/v1/changes");
+  if (options.method === "POST") {
+    const {changes} = JSON.parse(options.body);
+    if (!remote.length) {
+      publish("b","another device");
+      rows.set("a",{id:"a",title:"during upload"});
+    }
+    for (const change of changes) publish(change.id,JSON.parse(change.payload).title);
+    return Response.json({accepted:changes.length,cursor:remote.length});
+  }
+  if (editDuringPull) rows.set("b",{id:"b",title:"keep me"});
+  const since = Number(request.searchParams.get("since"));
+  return Response.json({changes:remote.slice(since),cursor:remote.length,hasMore:false});
+};
+async function testSync() {
+  const run = resolution=>sync.runSync({workerUrl:"https://example.invalid"},resolution);
+  assert.equal((await run()).cursor,0);
+  const second = await run();
+  assert.equal(second.pushed,1);
+  assert.equal(second.pulled,1);
+  assert.equal(rows.get("b").title,"another device");
+  assert.equal(JSON.parse(remote.at(-1).payload).title,"during upload");
+  assert.equal((await run()).pushed,0);
+  publish("b","updated remotely");
+  editDuringPull = true;
+  await assert.rejects(run(), /同步期间/);
+  assert.equal(rows.get("b").title,"keep me");
+  editDuringPull = false;
+  assert.equal((await run()).status,"conflict");
+  assert.equal((await run("cloud")).cursor,remote.length);
+  assert.equal(rows.get("b").title,"updated remotely");
+  rows.set("b",{id:"b",title:"local"});
+  publish("b","remote");
+  assert.equal((await run("local")).pushed,1);
+  assert.equal(JSON.parse(remote.at(-1).payload).title,"local");
+  console.log("Concurrent sync and conflict resolution passed");
+}
+testSync().catch(error=>{console.error(error);process.exitCode=1;});
+
+const { buildAdaptiveScale } = load("features/timeline/adaptiveScale", {"./coords":axis});
+const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-6, a+" != "+b);
+const modes = new Set();
+for (const width of [320,390,844,1366,1920]) {
+  const x = axis.dateToAxisX("2026-12-26");
+  const initial = axis.yearView(width,600,"2026-12-26");
+  close(initial.panX + x * initial.zoom, width/2);
+  close(initial.panY + axis.AXIS.y * initial.zoom, 300);
+  for (const zoom of [0.12,0.27,1,3,10,initial.zoom,28,75,200,720,900,3000,30000]) {
+    const camera = {zoom,panX:width/2-x*zoom,panY:300-axis.AXIS.y*zoom};
+    for (const anchor of [0,width/2,width]) {
+      const next = axis.zoomAround(camera,1.8,anchor,212);
+      close((anchor-camera.panX)/zoom,(anchor-next.panX)/next.zoom);
+      close((212-camera.panY)/zoom,(212-next.panY)/next.zoom);
+      if (zoom*1.8<=30000) {
+        const back = axis.zoomAround(next,1/1.8,anchor,212);
+        close(back.panX,camera.panX);
+        close(back.panY,camera.panY);
+      }
+    }
+    close(axis.cardVisualScale(zoom,true)*zoom,0.36);
+    const size = axis.cardVisualScale(zoom,false)*zoom;
+    assert.ok(size>=0.35999 && size<=0.82001);
+    assert.ok(axis.nearAxis(axis.AXIS.y+20/zoom,zoom));
+    assert.ok(!axis.nearAxis(axis.AXIS.y-24/zoom,zoom));
+    for (const panX of [-1e10,1e10]) {
+      const limited = axis.limitHorizontalPan({...camera,panX},width);
+      assert.ok(limited.panX+axis.AXIS.endX*zoom>=95);
+      assert.ok(limited.panX+axis.AXIS.startX*zoom<=width-95);
+    }
+    const scale = buildAdaptiveScale(zoom,x-width/2/zoom,x+width/2/zoom);
+    modes.add(scale.mode);
+    const last = new Map();
+    for (const label of scale.labels) {
+      const previous = last.get(label.offsetY);
+      if (previous) assert.ok((label.x-previous.x)*zoom>10);
+      last.set(label.offsetY,label);
+    }
+    if (zoom===initial.zoom) close(scale.pixelsPerYear,width);
+  }
+}
+assert.equal(modes.size,6);
+console.log("Camera, hit area, card sizes and all six scale modes passed");
+
+const { buildHome } = load("lib/home");
+const item = (id, date, extra={}) => ({id, date, title:id, collectionId:"one", createdAt:date, ...extra});
+const sample = [
+  item("memory","2024-12-26",{coverAssetId:"photo"}),
+  item("other","2025-12-26",{collectionId:"two",mockImage:"outside"}),
+  item("today","2026-12-26"),
+  item("future","2027-01-02",{mockImage:"future"}),
+  item("done","2027-01-01",{specialConfig:{completed:true}}),
+  item("annual","2020-02-29",{eventType:"anniversary",specialConfig:{yearly:true}}),
+  item("hidden","2026-12-01",{contentType:"text",coverAssetId:"private"})
+];
+const home = buildHome(sample,"one",[
+  {id:"over",startDate:"2025-12-25"},
+  {id:"ongoing",startDate:"2026-12-25",endDate:"2026-12-30"}
+],["photo","second","private"].map(id=>({id,kind:"image"})),[
+  {assetId:"photo",eventId:"memory"},{assetId:"second",eventId:"memory"},
+  {assetId:"private",eventId:"today",targetType:"contentNode"}
+],{photo:"first",second:"second",private:"private"},"2026-12-26");
+assert.deepEqual(home.memories.map(e=>e.id),["memory"]);
+assert.deepEqual(home.moments.map(e=>e.url),["first","second"]);
+assert.deepEqual(home.plans.map(p=>p.id),["ongoing","future","annual"]);
+assert.equal(home.plans.at(-1).startDate,"2028-02-29");
+assert.equal(home.recent[0].id,"today");
+assert.equal(buildHome([],"none",[],[],[],{},"2026-12-26").moments.length,0);
+console.log("Home collection scope, photos, memories and plans passed");
+
+const { monthCells, adjacentMonth } = load("lib/calendar");
+let totalCalendarDays = 0;
+for (let year=2000; year<=2100; year++) {
+  for (let number=1; number<=12; number++) {
+    const month = year + "-" + String(number).padStart(2,"0");
+    const cells = monthCells(month);
+    assert.equal(cells.length%7,0);
+    assert.ok(cells.length>=28 && cells.length<=42);
+    const dates = cells.filter(Boolean);
+    assert.equal(dates.length,new Date(Date.UTC(year,number,0)).getUTCDate());
+    assert.equal(cells.indexOf(month+"-01"),new Date(Date.UTC(year,number-1,1)).getUTCDay());
+    assert.equal(new Set(dates).size,dates.length);
+    totalCalendarDays += dates.length;
+  }
+}
+assert.equal(totalCalendarDays,36890);
+assert.equal(adjacentMonth("2000-01",-1),"2000-01");
+assert.equal(adjacentMonth("2100-12",1),"2100-12");
+assert.equal(adjacentMonth("2026-12",1),"2027-01");
+assert.equal(adjacentMonth("2027-01",-1),"2026-12");
+console.log("Calendar month lengths, weekday offsets and year boundaries passed");
+
+const { agesFor } = load("lib/life");
+assert.equal(agesFor("2024-02-29","2025-02-27")[0].age,0);
+assert.equal(agesFor("2024-02-29","2025-02-28")[0].age,1);
+assert.equal(agesFor("2024-02-29","2028-02-29")[1].end,"2028-02-28");
+assert.equal(agesFor("2004-12-26","2026-12-26").length,23);
+assert.equal(agesFor("2004-12-26","2026-12-25")[0].age,21);
+assert.equal(agesFor("2025-02-29","2026-12-25").length,0);
+assert.equal(agesFor("2027-01-01","2026-12-25").length,0);
+
+const library = load("features/timeline/materials", {"../../lib/bonds":load("lib/bonds"),"./cardTemplates":load("features/timeline/cardTemplates"),"../../lib/profile":load("lib/profile")});
+assert.equal(new Set(library.symbols.map(t=>t.id)).size,library.symbols.length);
+assert.ok(library.defaults.every(t=>t && t.create.specialConfig.glyph));
+for(const t of library.symbols){
+  assert.ok(t.name && t.create.specialConfig.glyph);
+  assert.equal(library.lookup(t.id),t);
+}
+const customSymbol=library.material("自定义","🧋","下午茶");
+assert.equal(library.lookup(customSymbol.id).name,"下午茶");
+assert.equal(library.lookup("destination:长白山").create.specialConfig.landmark,"天池");
+const places=library.symbols.filter(t=>t.create.eventType==="place").length;
+console.log("Material checks passed:",library.categories.length,"groups,",library.symbols.length-places,"symbols,",places,"places");
+
+const {activityGroups}=load("features/timeline/activityGroups",{"./coords":axis});
+const stamps=["15:30","09:20","17:00"].map((clock,i)=>({date:"2026-12-01",id:String(i),eventType:"activity",specialConfig:{clock}}));
+const pinRecord={date:"2026-12-01",id:"map",eventType:"place"};
+const mixedRows=[...stamps,pinRecord];
+const summary=activityGroups(mixedRows,15,true);
+assert.deepEqual(summary.singles,[pinRecord]);
+assert.deepEqual(summary.groups[0].items.map(e=>e.id),["1","0","2"]);
+assert.equal(activityGroups(mixedRows,100,true).singles.length,4);
+assert.equal(activityGroups(mixedRows,15,false).singles.length,4);
+assert.deepEqual(mixedRows.map(e=>e.id),["0","1","2","map"]);
+console.log("Activity aggregation, ordering and expansion passed");
+
+const profileApi=load("lib/profile");
+const student={...profileApi.blank,roles:["大学生","求职者"],major:"计算机科学与技术",end:"2027",courses:"数据库，数据库",plans:{"数据库 · 考试":{date:"2027-01-01"}}};
+const studentDates=profileApi.milestones(student,"2026-12-26");
+assert.equal(studentDates.filter(n=>n.title==="数据库 · 考试").length,1);
+assert.equal(studentDates[0].days,6);
+assert.equal(studentDates.find(n=>n.title==="大学毕业").days,undefined);
+assert.ok(studentDates.some(n=>n.title==="毕业设计提交"));
+const allRoles=profileApi.roles.flatMap(r=>library.packTemplates(r,student));
+for(const t of allRoles)assert.equal(library.lookup(t.id).name,t.name);
+console.log("Identity templates and milestones passed:",allRoles.length);
+
+const bonds=load("lib/bonds");
+assert.equal(bonds.duration("23:36","01:11"),"次日 · 1小时35分钟");
+assert.equal(bonds.nextAnnual("2004-02-29","2027-01-01"),"2027-02-28");
+assert.equal(library.bondCards.length,16);
+assert.ok(library.bondSymbols.length>=200);
+for(const t of [...library.bondCards,...library.bondSymbols])assert.equal(library.lookup(t.id),t);
+console.log("Bond cards, symbols and timing passed",library.bondSymbols.length);
+
+const {buildCatalog}=load("features/timeline/catalog",{"./cardTemplates":load("features/timeline/cardTemplates")});
+const category={name:"旅行清单",id:"c",color:"#156482",sortOrder:0};
+const model={name:"海边一天",id:"from",categoryId:"c",status:"active",publishedVersionId:"version"};
+const version={id:"version",templateId:"from",version:2,state:"published"};
+const catalog=buildCatalog([category],[model,{...model,id:"other",status:"archived"}],[version],[{templateVersionId:"version",parentId:null,title:"计划",order:0}]);
+assert.equal(catalog.size,2);
+assert.equal(catalog.get("category:c").create.categoryId,"c");
+assert.equal(catalog.get("published:from").structure,"计划");
+assert.equal(catalog.get("published:from").create.templateVersionId,"version");
+assert.equal(buildCatalog([], [model],[{...version,state:"draft"}],[]).size,0);
+assert.equal(buildCatalog([category],[{...model,status:"archived"}],[version],[]).size,1);
+console.log("Catalog category binding, draft exclusion and published versions passed");
+
+{
+ const {decode,yaml}=load("lib/blueprint",{yaml:require("yaml")});
+ const pack=decode("type: icon\nname: 微信聊天\nicon: 💬\ncategory: 情感互动");
+ assert.equal(pack.categories[0].items[0].icon,"💬");
+ const nested=decode(JSON.stringify({type:"eventTemplate",name:"旅途",category:"出行",fields:[{name:"回忆",type:"group",children:["地点",{name:"照片",type:"assets"}]}]}));
+ assert.equal(nested.templates[0].fields[0].children[1].type,"assets");
+ for(const p of [pack,nested])for(const format of [JSON.stringify,yaml])assert.deepEqual(decode(format(p)),p);
+ for(const invalid of ["schemaVersion: 2","type: category\nname: abc\nitems: [x,x]","type: icon\nname: bad\nimage: https://example.com","x: &x [a]\ny: *x","type: icon\nname: a\nname: b"])assert.throws(()=>decode(invalid));
+ let id=0;
+ const {plan}=load("lib/market",{"../db":{db:{},createId:()=>String(++id)}});
+ const first=plan(pack,[],[],{packs:[]},false);
+ assert.equal(first.total,2);
+ assert.equal(plan(pack,first.add,[],{packs:[first.entry]},false).total,0);
+ assert.equal(plan(pack,first.add,[],{packs:[first.entry]},true).entry.icons[0].name,"微信聊天 (2)");
+ const nodes=plan(nested,[],[],{packs:[]},false).records[0].nodes;
+ assert.equal(nodes[1].parentId,nodes[0].id);
+ console.log("Blueprint JSON/YAML round trips, validation, hierarchy and collisions passed");
+}
+
+{
+ const {modes,skins,skin,layout,blueprint,readBoard}=load("lib/studio",{yaml:require("yaml")});
+ const root={id:"root",title:"入学",note:"",date:"2023-09-01",icon:"🎓",x:0,y:0,size:1};
+ const branch={...root,id:"b",parent:"root",date:"2027-06-01"};
+ for(const mode of modes)for(const i of skins.keys()){
+ const cards=layout([root,branch],mode);
+ assert.notDeepEqual([cards[0].x,cards[0].y],[cards[1].x,cards[1].y]);
+ const b=blueprint({mode,name:"毕业",style:skin(i),cards});
+ for(const format of [JSON.stringify,require("yaml").stringify]){
+ const copy=readBoard(format(b));assert.equal(copy.cards[1].parent,"root");assert.equal(copy.style.name,skins[i][0]);
+ }
+ for(const parent of ["b","missing"])assert.throws(()=>readBoard(JSON.stringify({...b,cards:[root,{...branch,parent}]})));
+ }
+ console.log("Seven studio layouts, nine styles, canvas round trips and invalid branches passed");
+}
+
+{
+ const yaml=require("yaml"),studio=load("lib/studio",{yaml});
+ const {draft,extract,outline}=load("lib/assistant",{yaml,"./studio":studio});
+ const run=(v,base)=>draft(typeof v==="string"?v:JSON.stringify(v),"人生树",3,true,new Map([["学习","📖"]]),base).board;
+ const before=run("生成完成\n```yaml\nname: 大学\ncards:\n  - id: a\n    title: 学习\n```\n说明");
+ assert.equal(before.cards[0].icon,"📖");
+ before.cards[0].note="private";before.cards[0].photo="data:image/png;base64,YQ==";
+ before.cards[0].fields=[{name:"名字",value:"secret"}];
+ assert.doesNotMatch(outline(before,false),/private|secret|base64/);
+ const after=run({cards:[{id:"b",title:"实习",parent:"a"}]},before);
+ assert.deepEqual(after.cards[0].fields,before.cards[0].fields);
+ assert.equal(after.cards[0].photo,before.cards[0].photo);
+ assert.equal(before.cards.length,1);
+ assert.equal(extract('结果如下： {"name":"作品",} 完成').name,"作品");
+ for(const item of [{id:"b",parent:"b"},{date:"2027-02-29",parent:"a"},{parent:"missing"}])assert.throws(()=>run({cards:[{title:"新节点",...item}]},before));
+ console.log("Assistant extraction, privacy, copy edits, dates and cycles passed");
+}
+
+{
+ const {photoSize,resizePhoto}=load("features/timeline/photoSize");
+ for(const [w,h] of [[1600,900],[900,1600],[512,512],[400,4200],[6000,680]]){
+ const a=photoSize(w,h,320);
+ for(const handle of ["e","s","se"])for(const d of [-500,10,600]){
+ const b=resizePhoto(a.width,a.height,d,d,handle);
+ assert.ok(Math.abs(b.width/b.height-w/h)<1e-7);
+ assert.ok(Math.max(b.width,b.height)<=520.001);
+ }
+ }
+ console.log("Original photo ratio and all resize handles passed");
+}
+
+for(const days of [365,91,30,7]){
+ const w=1060,date="2026-12-26",cam=axis.yearView(w,600,date,days);
+ assert.ok(Math.abs(axis.dateToAxisX(date)*cam.zoom+cam.panX-w/2)<.001);
+ assert.ok(Math.abs(axis.axisXToTime((w-cam.panX)/cam.zoom)-axis.axisXToTime(-cam.panX/cam.zoom)-days*86400000)<1);
+}
+console.log("All four today spans are centered");

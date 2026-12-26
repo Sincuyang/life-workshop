@@ -32,7 +32,8 @@ export function timeToAxisX(time: number) {
 
 export function axisXToTime(x: number) {
   const progress = Math.max(0, Math.min(0.999999, (x - AXIS.startX) / AXIS_WIDTH));
-  return RANGE_START_MS + progress * RANGE_MS;
+  // Avoid truncating a fractional millisecond just before midnight.
+  return Math.round(RANGE_START_MS + progress * RANGE_MS);
 }
 
 export function screenToWorld(clientX: number, clientY: number, rect: DOMRect, camera: CameraState) {
@@ -85,5 +86,28 @@ export function connectorPath(event: TimelineEvent, visualScale = 1) {
 
 export function cardVisualScale(zoom: number, fixedScreenSize = false) {
   if (fixedScreenSize) return FIXED_CARD_SCREEN_SCALE / zoom;
-  return Math.min(1.15, Math.max(0.01, 0.82 / zoom));
+  return Math.max(0.36, Math.min(zoom * 1.15, 0.82)) / zoom;
+}
+
+export function zoomAround(camera: CameraState, factor: number, x: number, y: number): CameraState {
+  const zoom = Math.max(0.12, Math.min(30000, camera.zoom * factor));
+  return { zoom, panX: x - (x - camera.panX) * zoom / camera.zoom,
+    panY: y - (y - camera.panY) * zoom / camera.zoom };
+}
+
+export function yearView(width: number, height: number, date: string, days = 365.2425): CameraState {
+  const zoom = width * (RANGE_END_MS - RANGE_START_MS) / (AXIS_WIDTH * days * 86400000);
+  return { zoom, panX: width / 2 - dateToAxisX(date) * zoom, panY: height / 2 - AXIS.y * zoom };
+}
+
+export function nearAxis(worldY: number, zoom: number) {
+  return Math.abs(worldY - AXIS.y) * zoom <= 22;
+}
+
+export function limitHorizontalPan(camera: CameraState, width: number): CameraState {
+  if (width <= 0) return camera;
+  const margin = Math.min(96, width / 3);
+  const min = margin - AXIS.endX * camera.zoom;
+  const max = width - margin - AXIS.startX * camera.zoom;
+  return { ...camera, panX: Math.max(min, Math.min(max, camera.panX)) };
 }

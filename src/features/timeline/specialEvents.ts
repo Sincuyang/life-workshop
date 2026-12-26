@@ -7,6 +7,12 @@ export const specialEventTypeMeta: Record<TimelineEventType, { label: string; de
   holiday: { label: "假期", description: "起止日期、持续时间与假期状态" },
   deadline: { label: "截止日期 DDL", description: "精确倒计时、紧急程度与完成状态" },
   countdown: { label: "倒计时", description: "面向未来目标日的数字倒计时" },
+  life: { label: "人生大事件", description: "恋爱、婚姻、住房与职业变化" },
+  place: {label:"地点",description:"标记想去或到访的地方"},
+  bond:{label:"情感卡片",description:"聊天、约会与共同回忆"},
+  identity: {label:"专属卡片",description:"课程、技术、求职和创作"},
+  activity: {label:"日常活动",description:"用图形记录日常"},
+  memory: { label: "重要瞬间", description: "珍藏照片、心情和回忆" },
   milestone: { label: "人生里程碑", description: "重要节点、阶段与仪式感展示" },
 };
 

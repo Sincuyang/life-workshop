@@ -118,20 +118,26 @@ export function NormalEventCardContent({ event, presentation, visualScale, width
   const justify = layout.vertical === "top" ? "flex-start" : layout.vertical === "bottom" ? "flex-end" : "center";
   const alignItems = layout.horizontal === "center" ? "center" : "flex-start";
   const textAlign = layout.horizontal === "center" ? "center" : "left";
-  const compactMeta = screenWidth < 108;
-  return <div data-normal-smart-layout={layout.mode} data-title-size={layout.titleSize} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden" style={{ padding: px(layout.padding), justifyContent: justify, alignItems, textAlign, color: dark ? "hsl(var(--foreground))" : "#222936" }}>
+  const compactMeta = screenWidth < 156;
+  const textBudget = Math.max(36, screenWidth - 2 * layout.padding);
+  const fitSize = Math.floor(textBudget / Math.max(1, Math.min(6, Array.from(event.title).length)));
+  const displaySize = Math.min(layout.titleSize, Math.max(13,fitSize), settings.fontSize === "large" ? 32 : settings.fontSize === "small" ? 18 : 25);
+  const tiny = screenHeight < 95 || screenWidth < 95;
+  const titlePixels = tiny ? Math.min(15,displaySize,Math.max(11,Math.floor((screenWidth-11)/Math.min(4,Array.from(event.title).length||1)))) : displaySize;
+  const shortDate = event.date.slice(5).replace("-", " / ");
+  return <div data-normal-smart-layout={layout.mode} data-title-size={titlePixels} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden" style={{ padding: px(tiny ? 5 : layout.padding), justifyContent: justify, alignItems, textAlign, color: dark ? "hsl(var(--foreground))" : "#222936" }}>
     {(settings.showDate !== false || event.mood) && <div className="flex w-full shrink-0 items-center justify-between gap-2 whitespace-nowrap" style={{ fontSize: px(compactMeta ? 9 : 10.5), marginBottom: px(3) }}>
       <span className="flex items-center gap-1.5 font-semibold tabular-nums" style={{ color: accent }}>
-        {settings.showDate !== false && <>{compactMeta && <span aria-hidden="true">{event.date.replace(/-/g, ".")}</span>}<span className={compactMeta ? "sr-only" : undefined}>{formatDate(event.date)}</span></>}
+        {settings.showDate !== false && <>{compactMeta && <span aria-hidden="true">{tiny ? shortDate : event.date.replace(/-/g, ".")}</span>}<span className={compactMeta ? "sr-only" : undefined}>{formatDate(event.date)}</span></>}
         {event.mood && <span data-event-mood-badge={`${event.mood.id}:${event.mood.label}`} title={`心情：${event.mood.label}`} aria-label={`心情：${event.mood.label}`} className="inline-grid place-items-center rounded-full bg-amber-100 shadow-sm shadow-amber-200/60 ring-1 ring-amber-300/70 dark:bg-amber-300/20 dark:ring-amber-300/35" style={{ width: px(compactMeta ? 17 : 19), height: px(compactMeta ? 17 : 19), fontSize: px(compactMeta ? 13 : 15), lineHeight: 1 }}>{event.mood.emoji}</span>}
       </span>
       {!compactMeta && <span className="rounded-full px-1.5 py-0.5 text-[.86em]" style={{ color: accent, backgroundColor: `${accent}18` }}>{event.category}</span>}
     </div>}
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden" style={{ justifyContent: justify, alignItems, gap: px(layout.gap) }}>
-      <h3 data-smart-title className="w-full font-semibold tracking-tight" style={{ fontSize: px(layout.titleSize), lineHeight: 1.14, letterSpacing: layout.mode === "typography" ? "-.035em" : "-.015em", ...clampStyle(layout.titleLines) }}>{event.title}</h3>
-      {layout.showDescription && <p data-smart-description className="w-full text-muted-foreground" style={{ fontSize: px(layout.descriptionSize), lineHeight: 1.42, ...clampStyle(layout.descriptionLines) }}>{event.description}</p>}
+      <h3 data-smart-title className="w-full font-semibold tracking-tight" style={{ fontSize: px(tiny ? Math.min(15, displaySize) : displaySize), lineHeight: 1.14, letterSpacing: layout.mode === "typography" ? "-.035em" : "-.015em", ...clampStyle(tiny ? (screenHeight < 54 ? 1 : 2) : layout.titleLines) }}>{event.title}</h3>
+      {!tiny && layout.showDescription && <p data-smart-description className="w-full text-muted-foreground" style={{ fontSize: px(Math.min(screenWidth < 165 ? 12 : 14,layout.descriptionSize)), lineHeight: 1.42, ...clampStyle(layout.descriptionLines) }}>{event.description}</p>}
     </div>
-    <div className="flex w-full shrink-0 items-center justify-between gap-2" style={{ fontSize: px(9.5), marginTop: px(3), color: "hsl(var(--muted-foreground))" }}><span className="min-w-0 truncate">{event.tags.slice(0, 3).map((tag) => `#${tag}`).join(" ")}</span>{layout.descriptionClamped && <button type="button" data-expand-normal-card onPointerDown={onExpandPointerDown} onClick={(clickEvent) => { clickEvent.stopPropagation(); setExpanded(true); }} className="shrink-0 rounded border bg-card/80 px-1.5 py-0.5 font-medium text-foreground">展开全文</button>}</div>
+    {!tiny && <div className="flex w-full shrink-0 items-center justify-between gap-2" style={{ fontSize: px(11), marginTop: px(3), color: "hsl(var(--muted-foreground))" }}><span className="min-w-0 truncate">{event.tags.slice(0, 3).map((tag) => `#${tag}`).join(" ")}</span>{layout.descriptionClamped && <button type="button" data-expand-normal-card onPointerDown={onExpandPointerDown} onClick={(clickEvent) => { clickEvent.stopPropagation(); setExpanded(true); }} className="shrink-0 rounded border bg-card/80 px-1.5 py-0.5 font-medium text-foreground">展开全文</button>}</div>}
     {expanded && <div data-expanded-normal-card className="absolute inset-0 z-20 flex flex-col bg-card p-3 text-left" style={{ color: "hsl(var(--foreground))" }} onPointerDown={(pointerEvent) => pointerEvent.stopPropagation()}><div className="mb-1 flex items-center justify-between gap-2"><strong className="min-w-0 truncate" style={{ fontSize: px(15) }}>{event.title}</strong><button type="button" onPointerDown={(pointerEvent) => pointerEvent.stopPropagation()} onClick={(clickEvent) => { clickEvent.stopPropagation(); setExpanded(false); }} className="shrink-0 rounded border px-2 py-0.5 text-[10px]">收起</button></div><div className="scrollbar-thin min-h-0 flex-1 overflow-auto text-muted-foreground" style={{ fontSize: px(12), lineHeight: 1.55 }}>{event.description}</div></div>}
   </div>;
 }

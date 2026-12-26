@@ -1,0 +1,18 @@
+dialog.lw-ai{position:fixed;inset:0;margin:auto;width:min(580px,96vw);max-height:90dvh;background:var(--card);color:inherit;border:1px solid #82938c50;border-radius:20px;padding:0;overflow:auto;font-size:14px;box-shadow:0 24px 90px #0003}
+dialog.lw-ai::backdrop{background:#10213988;backdrop-filter:blur(4px)}
+dialog.lw-ai header{position:sticky;top:0;background:var(--card);display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-bottom:1px solid #82938c40}
+dialog.lw-ai main{padding:18px;overflow-wrap:anywhere}
+dialog.lw-ai h3{margin:14px 0;font-size:17px;font-weight:650}
+dialog.lw-ai textarea{display:block;width:100%;padding:12px;min-height:94px;border:1px solid #82938c70;border-radius:12px;background:transparent;cursor:text}
+dialog.lw-ai main>div{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+dialog.lw-ai :is(button,select,a){border:1px solid #82938c50;border-radius:10px;background:var(--card);padding:9px;font-size:13px;cursor:pointer}
+dialog.lw-ai button.go,.studio .ai-open,.lw-market .ai-open{background:#126957;color:white;font-weight:600}
+dialog.lw-ai p{margin:8px 0;font-size:13px;opacity:.85}
+dialog.lw-ai [role=alert]{color:#cf5151}
+dialog.lw-ai summary{cursor:pointer;margin:10px 0}
+dialog.lw-ai button:disabled{opacity:.45}
+.studio .ai-open{margin-bottom:14px}
+.studio header .ai-open{margin:0}
+dialog.lw-ai label{display:block;cursor:pointer}
+dialog.lw-ai input[type=checkbox]{min-height:0;width:auto}
+dialog.lw-ai input{vertical-align:middle}

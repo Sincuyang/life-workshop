@@ -37,7 +37,7 @@ export function ImportantEventsDialog({
 
   useEffect(() => {
     if (!open) return;
-    const target = initialEventId && importantEvents.some((event) => event.id === initialEventId) ? initialEventId : sorted[0]?.id ?? "new";
+    const target = initialEventId === "new" ? "new" : initialEventId && importantEvents.some((event) => event.id === initialEventId) ? initialEventId : sorted[0]?.id ?? "new";
     setSelectedId(target);
     setError("");
   }, [open, initialEventId]);

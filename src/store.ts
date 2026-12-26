@@ -1,3 +1,4 @@
+import {importedPhoto} from "./features/timeline/photoSize";
 import { create } from "zustand";
 import { createId, db, DEFAULT_CATEGORY_ID, DEFAULT_COLLECTION_ID, DEFAULT_WORKSPACE_ID, ensureSeeded } from "./db";
 import type {
@@ -39,6 +40,8 @@ import { AXIS, FIXED_CARD_SCREEN_SCALE, dateToAxisX } from "./features/timeline/
 import { randomCardTint } from "./features/timeline/cardTints";
 
 interface EventPatch {
+  personId?:string;
+  cardTint?: string;
   title: string;
   description: string;
   date: string;
@@ -90,11 +93,23 @@ interface AppState {
   axisThickness: number;
   selectedEventId: string | null;
   editorOpen: boolean;
+  draftPhotos: File[];
+  draftDate?: string;
+  draftType?: "life"|"memory"|"place"|"activity";
+  draftPerson?:string;
+  draftPosition?: EventInput["position"];
+  openCreateOnDate: (date: string, type?: "life"|"memory"|"place"|"activity", position?: EventInput["position"],person?:string) => void;
+  openPhotoEvent: (files: File[]) => void;
   editingEventId: string | null;
+  refreshMarket: () => Promise<void>;
   initialize: () => Promise<void>;
+  moveTravelPin: (event:TimelineEvent,travelPin?:[number,number])=>Promise<void>;
+  saveStickers: (event:TimelineEvent, stickers:NonNullable<TimelineEvent["stickers"]>)=>Promise<void>;
+  stampActivities: (items:{title:string;glyph:string;date:string;clock:string;group:string}[])=>Promise<TimelineEvent[]>;
+  undoStamps: (rows:TimelineEvent[])=>Promise<void>;
   createEvent: (input: EventInput) => Promise<TimelineEvent>;
   editEvent: (id: string, input: EventPatch) => Promise<void>;
-  addAssets: (eventId: string, files: File[]) => Promise<void>;
+  addAssets: (eventId: string, files: File[], patch?: EventPatch) => Promise<void>;
   importAssets: (files: File[]) => Promise<void>;
   attachAsset: (eventId: string, assetId: string) => Promise<void>;
   removePhoto: (eventId: string, assetId: string) => Promise<void>;
@@ -141,6 +156,7 @@ interface AppState {
   createTemplate: (name: string, description: string, categoryId?: string) => Promise<EventTemplateRecord>;
   updateTemplate: (id: string, patch: Partial<Pick<EventTemplateRecord, "name" | "description" | "categoryId">>) => Promise<void>;
   archiveTemplate: (id: string) => Promise<void>;
+  saveEventStructure: (id:string,name:string)=>Promise<string>;
   cloneTemplate: (id: string) => Promise<EventTemplateRecord | null>;
   createTemplateDraft: (templateId: string) => Promise<TemplateVersionRecord | null>;
   publishTemplate: (templateId: string) => Promise<boolean>;
@@ -177,6 +193,7 @@ interface AppState {
   createImportantEvent: (input: ImportantEventInput) => Promise<ImportantEventRecord>;
   updateImportantEvent: (id: string, patch: Partial<ImportantEventInput>) => Promise<void>;
   deleteImportantEvent: (id: string) => Promise<void>;
+  setCountdownMode: (mode: "rail" | "anchored" | "off") => Promise<void>;
   setImportantLayerVisibility: (layer: "rail" | "anchored", visible: boolean) => Promise<void>;
   setFixedCardZoom: (enabled: boolean) => Promise<void>;
   createTimelineView: (input: TimelineViewInput) => Promise<TimelineViewRecord>;
@@ -383,8 +400,10 @@ export const useAppStore = create<AppState>((set, get) => {
     axisThickness: 6,
     selectedEventId: null,
     editorOpen: false,
+    draftPhotos: [],
     editingEventId: null,
 
+    refreshMarket: refreshFromDb,
     initialize: async () => {
       try {
         await ensureSeeded();
@@ -467,6 +486,67 @@ export const useAppStore = create<AppState>((set, get) => {
       }
     },
 
+    moveTravelPin: async(event,travelPin)=>{
+      await db.transaction("rw",db.events,async()=>{
+        const live=await db.events.get(event.id);
+        if(!live||live.updatedAt!==event.updatedAt||live.eventType!=="place")throw new Error("记录已变动");
+        await db.events.update(event.id,{travelPin,updatedAt:new Date().toISOString()});
+      });
+      await refreshFromDb();
+    },
+    saveStickers: async (event,stickers)=>{
+      await db.transaction("rw",db.events,async()=>{
+        const live=await db.events.get(event.id);
+        if(!live||live.updatedAt!==event.updatedAt||stickers.length>8)throw new Error("记录已变动，请重新选择卡片");
+        await db.events.update(event.id,{stickers,updatedAt:new Date().toISOString()});
+      });
+      await refreshFromDb();
+    },
+    stampActivities: async items=>{
+      if(!items.length||items.length>100)throw new Error("每批请添加 1 至 100 条活动");
+      const {activeCollectionId:collectionId,collections,camera,events,activeWorkspaceId}=get();
+      const workspaceId=collections.find(c=>c.id===collectionId)?.workspaceId??activeWorkspaceId;
+      const now=new Date().toISOString();
+      const perDay=new Map<string,number>();
+      for(const e of events)if(e.collectionId===collectionId)perDay.set(e.date,(perDay.get(e.date)??0)+1);
+      const rows=items.map(({title,glyph,date,clock,group}):TimelineEvent=>{
+        const n=perDay.get(date)??0;
+        perDay.set(date,n+1);
+        const x=dateToAxisX(date)+(Math.floor(n/6)*60-25)/camera.zoom;
+        const y=AXIS.y+(n%2===0?-87-Math.floor(n%6/2)*58:36+Math.floor(n%6/2)*58)/camera.zoom;
+        return {id:createId("evt"),title,date,description:"",category:"未分类",categoryId:DEFAULT_CATEGORY_ID,tags:[group],
+          workspaceId,collectionId,x,y,width:140,height:140,createdAt:now,updatedAt:now,contentType:"mixed",eventType:"activity",
+          specialConfig:{glyph,display:"图文",clock}};
+      });
+      await db.transaction("rw",db.events,async()=>{
+        const existing=await db.events.where("collectionId").equals(collectionId).toArray();
+        const key=(e:TimelineEvent)=>JSON.stringify([e.date,e.title,e.specialConfig?.glyph,e.specialConfig?.clock??""]);
+        const seen=new Set(existing.filter(e=>e.eventType==="activity").map(key));
+        for(const row of rows){
+          if(seen.has(key(row)))throw new Error(row.date+" "+row.title+" 已有同时间记录，请调整日期或时间");
+          seen.add(key(row));
+        }
+        await db.events.bulkAdd(rows);
+      });
+      await refreshFromDb();
+      return rows;
+    },
+    undoStamps: async rows=>{
+      await db.transaction("rw",[db.events,db.assetRefs,db.contentBlocks,db.eventContentNodes,db.activityIntervals,db.contentRelations],async()=>{
+        const ids=new Set(rows.map(r=>r.id));
+        const live=await db.events.bulkGet([...ids]);
+        const changed=live.some((e,i)=>!e||e.collectionId!==get().activeCollectionId||e.updatedAt!==rows[i].updatedAt)
+          ||await db.assetRefs.filter(r=>ids.has(r.eventId)).first()
+          ||await db.contentBlocks.filter(r=>ids.has(r.eventId)).first()
+          ||await db.eventContentNodes.filter(r=>ids.has(r.eventId)).first()
+          ||await db.activityIntervals.filter(r=>ids.has(r.eventId)).first()
+          ||await db.contentRelations.filter(r=>ids.has(r.sourceEventId)||ids.has(r.targetId)).first();
+        if(changed)throw new Error("这批记录已变动，已停止撤销");
+        await db.events.bulkDelete([...ids]);
+      });
+      await refreshFromDb();
+      if(rows.some(e=>e.id===get().selectedEventId))set({selectedEventId:null});
+    },
     createEvent: async (input) => {
       const now = new Date().toISOString();
       const index = get().events.length;
@@ -493,11 +573,13 @@ export const useAppStore = create<AppState>((set, get) => {
       const contentNodes = buildTemplateInstanceNodes(templateVersionId, id, input.templateRootIds, get().templateNodes, now);
       const contentType = input.contentType ?? (visualAsset ? "mixed" : "text");
       const existingEvents = get().events;
-      const cardTint = randomCardTint(existingEvents[existingEvents.length - 1]?.cardTint);
+      const cardTint = input.cardTint ?? randomCardTint(existingEvents[existingEvents.length - 1]?.cardTint);
       const eventType = input.eventType ?? "normal";
-      const defaultSize = eventType === "holiday" ? { width: 500, height: 280 } : eventType === "milestone" ? { width: 480, height: 330 } : eventType === "anniversary" ? { width: 390, height: 260 } : eventType === "deadline" || eventType === "countdown" ? { width: 380, height: 270 } : { width: 320, height: 200 };
-      const width = input.position?.width ?? defaultSize.width;
-      const height = input.position?.height ?? defaultSize.height;
+      const defaultSize = eventType==="bond"?{width:390,height:260}:eventType==="identity"?{width:380,height:242}:eventType === "activity" ? {width:140,height:140} : eventType === "place" ? {width:390,height:270} : eventType === "life" || eventType === "memory" ? { width:390,height:260 } : eventType === "holiday" ? { width: 500, height: 280 } : eventType === "milestone" ? { width: 480, height: 330 } : eventType === "anniversary" ? { width: 390, height: 260 } : eventType === "deadline" || eventType === "countdown" ? { width: 380, height: 270 } : { width: 320, height: 200 };
+      const initialWidth=input.position?.width??defaultSize.width,initialHeight=input.position?.height??defaultSize.height;
+      const {width,height}=contentType==="image"&&visualAsset?.kind==="image"
+        ? await importedPhoto(input.files[assets.indexOf(visualAsset)],initialWidth,initialHeight)
+        : {width:initialWidth,height:initialHeight};
       let x = input.position?.x ?? 500 + (index % 4) * 390;
       let y = input.position?.y ?? (index % 2 === 0 ? 250 : 980);
       if (!input.position && get().fixedCardZoom) {
@@ -551,7 +633,9 @@ export const useAppStore = create<AppState>((set, get) => {
         templateVersionId,
         contentType,
         cardTint,
+        typography: input.typography,
         eventType,
+        personId:input.personId,
         specialConfig: input.specialConfig,
         mood: input.mood,
         focusScore: input.focusScore,
@@ -573,11 +657,11 @@ export const useAppStore = create<AppState>((set, get) => {
 
     editEvent: async (id, input) => {
       const updatedAt = new Date().toISOString();
-      await db.events.update(id, { ...input, updatedAt });
+      if (!await db.events.update(id, { ...input, updatedAt })) throw new Error("这条记录已不存在，请重新打开。");
       await refreshFromDb();
     },
 
-    addAssets: async (eventId, files) => {
+    addAssets: async (eventId, files, patch) => {
       const now = new Date().toISOString();
       const assets: AssetRecord[] = files.map((file) => {
         const kind = assetKind(file);
@@ -585,7 +669,7 @@ export const useAppStore = create<AppState>((set, get) => {
       });
       const refs: AssetReference[] = assets.map((asset) => ({ id: createId("ref"), assetId: asset.id, eventId, role: asset.kind, createdAt: now }));
       const event = await db.events.get(eventId);
-      if (!event) return;
+      if (!event) throw new Error("这条记录已不存在，请重新打开。");
       const existingVisualRef = get().assetRefs.some((ref) => {
         if (ref.eventId !== eventId) return false;
         const referencedAsset = get().assets.find((asset) => asset.id === ref.assetId);
@@ -597,8 +681,9 @@ export const useAppStore = create<AppState>((set, get) => {
         await db.assetRefs.bulkPut(refs);
         await db.blobs.bulkPut(files.map((file, i) => ({ id: assets[i].id, blob: file })));
         await db.events.update(eventId, {
+          ...patch,
           coverAssetId: event.coverAssetId ?? firstNewVisual?.id,
-          mediaMode: event.mediaMode ?? (firstNewVisual?.kind === "video" ? "video" : undefined),
+          mediaMode: patch?.mediaMode ?? event.mediaMode ?? (firstNewVisual?.kind === "video" ? "video" : undefined),
           mockImage: existingVisualRef || firstNewVisual ? undefined : event.mockImage,
           updatedAt: now,
         });
@@ -835,7 +920,8 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     persistEventRects: async () => {
-      await db.events.bulkPut(get().events);
+      // View changes must never overwrite event text, dates or deleted records.
+      await db.events.bulkUpdate(get().events.map(({ id, x, y }) => ({ key: id, changes: { x, y } })));
     },
 
     updateEventFields: (id, patch) => {
@@ -1137,6 +1223,26 @@ export const useAppStore = create<AppState>((set, get) => {
       await refreshFromDb();
     },
 
+    saveEventStructure: async (eventId,name)=>{
+      const source=get().events.find(e=>e.id===eventId);
+      const rows=get().eventContentNodes.filter(n=>n.eventId===eventId);
+      if(!source||!rows.length||!name.trim())throw new Error("需要模板名称和至少一个内容模块");
+      const now=new Date().toISOString();
+      const id=createId("tpl"),versionId=createId("tplv");
+      const ids=new Map(rows.map(n=>[n.id,createId("tn")]));
+      const nodes:TemplateNodeRecord[]=rows.map(n=>({
+        id:ids.get(n.id)!,templateVersionId:versionId,parentId:n.parentId?ids.get(n.parentId)??null:null,
+        title:n.title,kind:n.kind,order:n.order,config:{...n.config},
+        fields:n.fields.map(f=>({...f,id:createId("field")})),values:{},createdAt:now,updatedAt:now
+      }));
+      await db.transaction("rw",db.eventTemplates,db.templateVersions,db.templateNodes,async()=>{
+        await db.eventTemplates.add({id,name:name.trim().slice(0,50),categoryId:source.categoryId,description:"",status:"active",draftVersionId:versionId,createdAt:now,updatedAt:now});
+        await db.templateVersions.add({id:versionId,templateId:id,version:1,state:"draft",createdAt:now,updatedAt:now});
+        await db.templateNodes.bulkAdd(nodes);
+      });
+      await refreshFromDb();
+      return id;
+    },
     cloneTemplate: async (id) => {
       const source = get().eventTemplates.find((template) => template.id === id);
       if (!source) return null;
@@ -1637,6 +1743,14 @@ export const useAppStore = create<AppState>((set, get) => {
       await refreshFromDb();
     },
 
+    setCountdownMode: async (mode) => {
+      const value = { rail: mode === "rail", anchored: mode === "anchored" };
+      set({ importantLayerVisibility: value });
+      await db.settings.bulkPut([
+        { key: "importantLayerVisibility", value },
+        { key: "importantLayerVisibilityVersion", value: 2 },
+      ]);
+    },
     setImportantLayerVisibility: async (layer, visible) => {
       const next = { ...get().importantLayerVisibility, [layer]: visible };
       set({ importantLayerVisibility: next });
@@ -1752,8 +1866,10 @@ export const useAppStore = create<AppState>((set, get) => {
       await db.settings.put({ key: "theme", value: theme });
     },
 
-    openCreateEvent: () => set({ editorOpen: true, editingEventId: null }),
-    openEditEvent: (id) => set({ editorOpen: true, editingEventId: id }),
-    closeEditor: () => set({ editorOpen: false, editingEventId: null }),
+    openCreateOnDate: (draftDate,draftType,draftPosition,draftPerson) => set({ draftDate,draftType,draftPosition,draftPerson, draftPhotos: [], editorOpen: true, editingEventId: null }),
+    openPhotoEvent: (draftPhotos) => set({ editorOpen: true, editingEventId: null, draftPhotos }),
+    openCreateEvent: () => set({ editorOpen: true, draftPhotos: [], editingEventId: null }),
+    openEditEvent: (id) => set({ editorOpen: true, draftPhotos: [], editingEventId: id }),
+    closeEditor: () => set({ editorOpen: false, draftDate: undefined,draftType:undefined,draftPosition:undefined,draftPerson:undefined, draftPhotos: [], editingEventId: null }),
   };
 });

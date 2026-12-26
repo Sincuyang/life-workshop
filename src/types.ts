@@ -1,8 +1,19 @@
 export type EventCategory = string;
 export type TimelineOrientation = "vertical" | "horizontal";
 export type EventContentType = "text" | "image" | "mixed";
-export type TimelineEventType = "normal" | "anniversary" | "holiday" | "deadline" | "countdown" | "milestone";
+export type TimelineEventType = "normal" | "anniversary" | "holiday" | "deadline" | "countdown" | "milestone" | "life" | "memory" | "place" | "activity" | "identity" | "bond";
 export interface SpecialEventConfig {
+  bond?:string;
+  finish?:string;
+  agenda?:{time:string;name:string}[];
+  pack?:string;
+  fields?: Record<string,string>;
+  clock?: string;
+  glyph?: string;
+  display?: "图形" | "图文" | "标签" | "卡片";
+  placeStatus?: string;
+  landmark?: string;
+  lifeKind?: import("./lib/life").LifeKind;
   endDate?: string;
   yearly?: boolean;
   holidayType?: "statutory" | "school" | "personal" | "other";
@@ -17,6 +28,7 @@ export interface SpecialEventConfig {
 export type EventLayoutMode = "auto" | "center" | "left" | "balanced" | "typography";
 export type EventFontSize = "auto" | "small" | "medium" | "large";
 export interface EventTypographySettings {
+  art?: import("./features/timeline/CardArt").CardArt;
   mode?: EventLayoutMode;
   fontSize?: EventFontSize;
   horizontalAlign?: "auto" | "left" | "center";
@@ -67,6 +79,9 @@ export type ImportantEventInput = Pick<ImportantEventRecord, "title" | "descript
 };
 
 export interface TimelineEvent {
+  personId?:string;
+  travelPin?: [number,number];
+  stickers?: {glyph:string;name:string;x:number;y:number}[];
   id: string;
   title: string;
   description: string;
@@ -200,6 +215,9 @@ export interface PresentationRecord {
 }
 
 export interface EventInput {
+  personId?:string;
+  cardTint?: string;
+  typography?: EventTypographySettings;
   title: string;
   description: string;
   date: string;

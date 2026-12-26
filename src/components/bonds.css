@@ -1,0 +1,11 @@
+.bond-select{display:flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px;flex:none}
+.bond-select select,.bond-select button,.bond-book button,.bond-book input,.bond-book select{padding:8px;border-radius:10px;background:hsl(var(--muted));min-width:0;font-size:12px}
+.bond-select select,.bond-book input,.bond-book select{flex:1}
+.bond-select button{display:flex;align-items:center;gap:5px;background:#f7e0db;color:#74364a}
+.bond-select img{width:20px;height:20px;border-radius:50%}
+.bond-book form{display:grid;gap:8px}
+.bond-book label{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;font-size:13px}
+.bond-book button{white-space:nowrap;flex:none}
+.bond-book .berry,.bond-book button[aria-pressed=true]{background:#853e59;color:#fff}
+.bond-hero{background:radial-gradient(circle at 100% 100%,#ecadc8,transparent 64%),#ffe7cf;color:#662b45;padding:15px;border-radius:16px;font-size:13px}
+.bond-hero button{background:#fff7ef}

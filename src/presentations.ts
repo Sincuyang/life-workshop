@@ -9,7 +9,7 @@ export const presentationGradients: Record<PresentationRecord["theme"], string[]
 };
 
 export const canvasThemes: Record<PresentationRecord["theme"], { light: string; dark: string }> = {
-  rainbow: { light: "#edf0f4", dark: "#0c0e12" },
+  rainbow: { light: "#f6f7f9", dark: "#16181c" },
   ocean: { light: "#e9f0f4", dark: "#0b1115" },
   forest: { light: "#edf1eb", dark: "#0d120e" },
   sunset: { light: "#f3ede9", dark: "#140f0d" },

@@ -1,8 +1,20 @@
+import {CardLinks} from "./CardLinks";
+import {TodayControl} from "./TodayControl";
+import {resizePhoto} from "./photoSize";
+import {usePeople} from "../../components/BondBook";
+import {bondGroups} from "../../lib/bonds";
+import {ProfilePanel} from "../../components/ProfilePanel";
+import {activityGroups} from "./activityGroups";
+import {ActivityBubbles} from "./ActivityBubbles";
+import {useCatalog} from "./useCatalog";
+import { AgeBook } from "./AgeBook";
+import { localDateValue } from "../../lib/localDate";
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { CalendarClock, Clock3, Layers3, LocateFixed, Minus, Palette, Plus, Repeat2, Star, X } from "lucide-react";
+import { useNavigate,useSearchParams } from "react-router-dom";
+import { Maximize2, Minimize2, Search, ListFilter, SlidersHorizontal, Clock3, Layers3, Minus, Palette, Plus, Repeat2, Star, X } from "lucide-react";
 import { useAppStore } from "../../store";
 import type { CameraState } from "../../types";
-import { AXIS, FIXED_CARD_SCREEN_SCALE, MAX_CARD, MIN_CARD, TIME_RANGE, WORLD, axisXToDate, cardVisualScale, dateToAxisX, keepAxisInView, screenToWorld } from "./coords";
+import { AXIS, FIXED_CARD_SCREEN_SCALE, MAX_CARD, MIN_CARD, limitHorizontalPan, nearAxis, yearView, zoomAround, WORLD, axisXToDate, cardVisualScale, dateToAxisX, keepAxisInView, screenToWorld } from "./coords";
 import { EventCard } from "./EventCard";
 import { TimelineSvg } from "./TimelineSvg";
 import { Button } from "../../components/ui/button";
@@ -15,7 +27,7 @@ import type { ImportantEventKind } from "../../types";
 import { AnchoredImportantEventsLayer } from "./AnchoredImportantEventsLayer";
 import { TimelineScaleOverlay } from "./TimelineScaleOverlay";
 import { CardTemplateLibrary } from "./CardTemplateLibrary";
-import { addDaysToDateKey, cardTemplates, type CardTemplateId } from "./cardTemplates";
+import { addDaysToDateKey, type CardTemplateId } from "./cardTemplates";
 import { TimelineViewsDialog } from "../../components/TimelineViewsDialog";
 import { VerticalTimeline } from "./VerticalTimeline";
 import { useCoarsePointer } from "../../lib/useCoarsePointer";
@@ -30,7 +42,41 @@ function coverMedia(eventId: string) {
 
 export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }) {
   const { events, assetRefs, selectedEventId, selectEvent, camera, axisThickness, setAxisThickness, presentations, activePresentationId, selectPresentation, theme, activeCollectionId, eventCategories, importantEvents, importantLayerVisibility, setImportantLayerVisibility, fixedCardZoom, setFixedCardZoom, timelineViews, activeTimelineViewId, selectTimelineView, timelineOrientation, setTimelineOrientation, setCamera, persistCamera, updateEventRect, persistEventRect, reprojectEventRects, persistEventRects, updateEventFields, persistEventFields, createEvent, openCreateEvent, setCamera: saveCamera } = useAppStore();
-  const touchUi = useCoarsePointer();
+  const {people}=usePeople();
+  const [bondScope,setBondScope]=useState("");
+
+  const touchUi = useCoarsePointer(true);
+  const navigate = useNavigate();
+  const [search]=useSearchParams();
+  const {resolveTemplate:lookup}=useCatalog();
+  const [immersive, setImmersive] = useState(false);
+  const [panel, setPanel] = useState<"filter" | "settings" | null>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const togglePanel = (name: "filter" | "settings") => setPanel(current => current === name ? null : name);
+  const countdownMode = importantLayerVisibility.rail ? "rail" : importantLayerVisibility.anchored ? "anchored" : "off";
+  const setCountdownMode = useAppStore(state => state.setCountdownMode);
+  useEffect(() => {
+    setPanel(null);
+    setImmersive(false);
+  }, [timelineOrientation, touchUi]);
+  useEffect(() => {
+    if (!panel && !immersive) return;
+    const outside = (event: PointerEvent) => {
+      if (!toolbarRef.current?.contains(event.target as Node) && !(event.target as Element).closest('[data-age-book-dialog]')) setPanel(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector('[role="dialog"]')) return;
+      event.stopImmediatePropagation();
+      setPanel(null);
+      setImmersive(false);
+    };
+    window.addEventListener("pointerdown", outside);
+    window.addEventListener("keydown", escape, true);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("keydown", escape, true);
+    };
+  }, [panel, immersive]);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [timeAdjustMode, setTimeAdjustMode] = useState(false);
@@ -40,13 +86,14 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
   const [quickTitle, setQuickTitle] = useState("");
   const [viewportSize, setViewportSize] = useState({ width: 900, height: 700 });
   const [presentationOpen, setPresentationOpen] = useState(false);
+  useEffect(()=>{setBondScope("")},[activeCollectionId]);
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [eventScope, setEventScope] = useState<"all" | "regular" | "important">("all");
   const [dateScope, setDateScope] = useState<"all" | "past" | "future">("all");
   const [importantKind, setImportantKind] = useState<"all" | ImportantEventKind>("all");
   const [importantDialogOpen, setImportantDialogOpen] = useState(false);
   const [importantEditId, setImportantEditId] = useState<string | null>(null);
-  const [cardLibraryOpen, setCardLibraryOpen] = useState(() => !touchUi && localStorage.getItem("lifeWorkshop.cardLibraryOpen") === "true");
+  const [cardLibraryOpen, setCardLibraryOpen] = useState(() => search.has("box")||(!touchUi && localStorage.getItem("lifeWorkshop.cardLibraryOpen") === "true"));
   const [templateDrag, setTemplateDrag] = useState<{ id: CardTemplateId; screenX: number; screenY: number; date: string; valid: boolean } | null>(null);
   const [timelineViewsOpen, setTimelineViewsOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(selectedEventId ? [selectedEventId] : []));
@@ -66,55 +113,78 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
   }
 
   function safeCamera(cameraState: CameraState, viewportHeight: number) {
-    const railOpen = useAppStore.getState().importantLayerVisibility.rail;
-    return keepAxisInView(cameraState, viewportHeight, railOpen ? 184 : 104);
+    const railOpen = !!viewportRef.current?.querySelector("[data-important-rail]");
+    const width = viewportRef.current?.clientWidth ?? 0;
+    return keepAxisInView(limitHorizontalPan(cameraState, width), viewportHeight, railOpen ? 184 : 104);
   }
 
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
+    let wheelTimer: number | undefined;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       cancelLocateAnimation();
       const state = useAppStore.getState();
       const rect = viewport.getBoundingClientRect();
-      const before = screenToWorld(event.clientX, event.clientY, rect, state.camera);
-      const nextZoom = Math.max(0.12, Math.min(30000, state.camera.zoom * Math.exp(-event.deltaY * (event.ctrlKey ? 0.008 : 0.0015))));
-      const next: CameraState = safeCamera({
-        zoom: nextZoom,
-        panX: event.clientX - rect.left - before.x * nextZoom,
-        panY: event.clientY - rect.top - before.y * nextZoom,
-      }, rect.height);
+      if (dragEndRef.current) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1;
+      const factor = Math.exp(-event.deltaY * unit * (event.ctrlKey ? 0.008 : 0.0015));
+      const next = safeCamera(zoomAround(state.camera, factor, event.clientX - rect.left, event.clientY - rect.top), rect.height);
       if (state.fixedCardZoom) state.reprojectEventRects(state.camera, next);
       state.setCamera(next);
-      window.clearTimeout((viewport as HTMLDivElement & { _zoomTimer?: number })._zoomTimer);
-      (viewport as HTMLDivElement & { _zoomTimer?: number })._zoomTimer = window.setTimeout(() => {
+      window.clearTimeout(wheelTimer);
+      wheelTimer = window.setTimeout(() => {
+        wheelTimer = undefined;
         const current = useAppStore.getState();
         void current.persistCamera();
         if (current.fixedCardZoom) void current.persistEventRects();
       }, 180);
     };
     viewport.addEventListener("wheel", onWheel, { passive: false });
-    return () => viewport.removeEventListener("wheel", onWheel);
-  }, []);
+    return () => {
+      viewport.removeEventListener("wheel", onWheel);
+      const pending = wheelTimer !== undefined || locateAnimationRef.current !== null;
+      window.clearTimeout(wheelTimer);
+      cancelLocateAnimation();
+      dragEndRef.current?.(true);
+      if (!pending) return;
+      const state = useAppStore.getState();
+      void state.persistCamera();
+      if (state.fixedCardZoom) void state.persistEventRects();
+    };
+  }, [timelineOrientation]);
 
+  const previousSize = useRef({ width: 0, height: 0 });
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
     const update = () => {
-      setViewportSize({ width: viewport.clientWidth, height: viewport.clientHeight });
+      const width = viewport.clientWidth, height = viewport.clientHeight;
+      if (!width || !height) return;
+      const old = previousSize.current;
+      if (old.width === width && old.height === height) return;
+      previousSize.current = { width, height };
+      setViewportSize({ width, height });
+      cancelLocateAnimation();
+      dragEndRef.current?.(true);
       const state = useAppStore.getState();
-      const safe = safeCamera(state.camera, viewport.clientHeight);
-      if (safe.panY !== state.camera.panY) {
-        state.setCamera(safe);
-        void state.persistCamera();
+      const c = state.camera;
+      const initial = !old.width && c.zoom === 0.27 && c.panX === -20 && c.panY === 220;
+      const resized = old.width ? { ...c, panX: c.panX + (width-old.width)/2, panY: c.panY + (height-old.height)/2 } : c;
+      const next = safeCamera(initial ? yearView(width, height, localDateValue()) : resized, height);
+      if (state.fixedCardZoom && c.zoom !== next.zoom) {
+        state.reprojectEventRects(c, next);
+        void state.persistEventRects();
       }
+      state.setCamera(next);
+      void state.persistCamera();
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(viewport);
     return () => observer.disconnect();
-  }, []);
+  }, [timelineOrientation]);
 
   useEffect(() => {
     if (skipSelectionSync.current) {
@@ -139,6 +209,8 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         setSelectedIds(selectionRef.current);
         if (ids[0]) useAppStore.getState().selectEvent(ids[0]);
       } else if (event.key === "Escape") {
+        dragEndRef.current?.(true);
+        setQuickCreate(null);
         selectionRef.current = new Set();
         setSelectedIds(selectionRef.current);
         useAppStore.getState().selectEvent(null);
@@ -148,16 +220,20 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     return () => window.removeEventListener("keydown", shortcuts);
   }, [activeCollectionId]);
 
-  useEffect(() => () => dragEndRef.current?.(true), []);
+  useEffect(() => {
+    const abort = () => dragEndRef.current?.(true);
+    window.addEventListener("blur", abort);
+    return () => { window.removeEventListener("blur", abort); abort(); };
+  }, []);
 
   function beginPan(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || (dragEndRef.current && !touchPoints.current.size)) return;
     const target = event.target as Element;
     if (target.closest("[data-quick-create], [data-mobile-tools-backdrop], [data-mobile-timeline-tools]")) return;
     const cardElement = target.closest<HTMLElement>("[data-event-card]");
     const importantCardElement = target.closest<HTMLElement>("[data-important-card], [data-anchored-important-card]");
     const importantEventId = importantCardElement?.dataset.importantCard ?? importantCardElement?.dataset.anchoredImportantCard;
-    const browseMode = touchUi && interactionMode === "browse";
+    const browseMode = immersive || touchUi && interactionMode === "browse";
     if (cardElement && !browseMode) return;
     cancelLocateAnimation();
     if (event.pointerType === "touch") {
@@ -207,6 +283,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
           if (frame === null) frame = requestAnimationFrame(applyPinchCamera);
         };
         const end = (next?: PointerEvent | boolean) => {
+          if (typeof next === "object" && !touchPoints.current.has(next.pointerId)) return;
           if (!next) {
             touchPoints.current.clear();
             window.removeEventListener("pointermove", move);
@@ -237,7 +314,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     const state = useAppStore.getState();
     const rect = viewportRef.current!.getBoundingClientRect();
     const world = screenToWorld(event.clientX, event.clientY, rect, state.camera);
-    const onAxis = Math.abs(world.y - AXIS.y) <= 28 && world.x >= AXIS.startX && world.x <= AXIS.endX;
+    const onAxis = nearAxis(world.y, state.camera.zoom) && world.x >= AXIS.startX && world.x <= AXIS.endX;
     const start = { x: event.clientX, y: event.clientY, camera: { ...state.camera } };
     const movedThreshold = event.pointerType === "touch" ? 8 : 4;
     let moved = false;
@@ -248,13 +325,15 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
       if (!pendingCamera) return;
       const nextCamera = pendingCamera;
       pendingCamera = null;
-      useAppStore.getState().setCamera(nextCamera);
+      useAppStore.getState().setCamera(safeCamera(nextCamera, rect.height));
     };
     const flushPanCamera = () => {
       if (frame !== null) { cancelAnimationFrame(frame); frame = null; }
       applyPanCamera();
     };
     const move = (next: PointerEvent) => {
+      if (next.pointerId !== event.pointerId) return;
+      if (event.pointerType === "touch") touchPoints.current.set(next.pointerId, { x: next.clientX, y: next.clientY });
       if (!moved && Math.hypot(next.clientX - start.x, next.clientY - start.y) < movedThreshold) return;
       if (!moved) {
         moved = true;
@@ -273,6 +352,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
       const wasMoved = moved;
       flushPanCamera();
       if (cancelled) return;
+      if (!wasMoved && immersive) return;
       if (!wasMoved && browseMode) {
         const eventId = cardElement?.dataset.eventCard;
         if (eventId) {
@@ -301,8 +381,8 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         void useAppStore.getState().persistCamera();
       }
     };
-    const finish = () => end(false);
-    const cancel = () => end(true);
+    const finish = (e: PointerEvent) => { if (e.pointerId === event.pointerId) end(false); };
+    const cancel = (e: PointerEvent) => { if (e.pointerId === event.pointerId) end(true); };
     dragEndRef.current = end;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", finish);
@@ -313,6 +393,8 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
   function beginCardDrag(event: ReactPointerEvent<HTMLDivElement>, eventId: string) {
     if ((event.target as HTMLElement).closest("button")) return;
     event.stopPropagation();
+    if (event.button !== 0 || dragEndRef.current) return;
+    cancelLocateAnimation();
     if (event.ctrlKey || event.metaKey || event.shiftKey) {
       event.preventDefault();
       const next = new Set(selectionRef.current);
@@ -339,23 +421,25 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     const dragThreshold = event.pointerType === "touch" ? 10 : 4;
     setDraggingId(eventId);
     const move = (next: PointerEvent) => {
+      if (next.pointerId !== event.pointerId) return;
       const screenDistance = Math.hypot(next.clientX - start.x, next.clientY - start.y);
       if (!start.moved && screenDistance < dragThreshold) return;
       start.moved = true;
       const state = useAppStore.getState();
       let dx = (next.clientX - start.x) / state.camera.zoom;
       let dy = (next.clientY - start.y) / state.camera.zoom;
+      const scale = cardVisualScale(state.camera.zoom, state.fixedCardZoom);
       const minDx = Math.max(...start.origins.map((item) => -item.x));
-      const maxDx = Math.min(...start.origins.map((item) => WORLD.width - item.width - item.x));
+      const maxDx = Math.min(...start.origins.map((item) => WORLD.width - item.width * scale - item.x));
       const minDy = Math.max(...start.origins.map((item) => -item.y));
-      const maxDy = Math.min(...start.origins.map((item) => WORLD.height - item.height - item.y));
+      const maxDy = Math.min(...start.origins.map((item) => WORLD.height - item.height * scale - item.y));
       dx = Math.max(minDx, Math.min(maxDx, dx));
       dy = Math.max(minDy, Math.min(maxDy, dy));
       const bounds = {
         left: Math.min(...start.origins.map((item) => item.x)) + dx,
-        right: Math.max(...start.origins.map((item) => item.x + item.width)) + dx,
+        right: Math.max(...start.origins.map((item) => item.x + item.width * scale)) + dx,
         top: Math.min(...start.origins.map((item) => item.y)) + dy,
-        bottom: Math.max(...start.origins.map((item) => item.y + item.height)) + dy,
+        bottom: Math.max(...start.origins.map((item) => item.y + item.height * scale)) + dy,
       };
       const staticEvents = state.events.filter((item) => item.collectionId === activeCollectionId && !activeIds.includes(item.id));
       const threshold = 7 / state.camera.zoom;
@@ -363,13 +447,13 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
       let snapDx = 0, snapDy = 0;
       let bestXDiff = Infinity, bestYDiff = Infinity;
       for (const moving of [bounds.left, (bounds.left + bounds.right) / 2, bounds.right]) {
-        for (const target of [...staticEvents.flatMap((item) => [item.x, item.x + item.width / 2, item.x + item.width]), WORLD.width / 2]) {
+        for (const target of [...staticEvents.flatMap((item) => [item.x, item.x + item.width * scale / 2, item.x + item.width * scale]), WORLD.width / 2]) {
           const diff = target - moving;
           if (Math.abs(diff) <= threshold && Math.abs(diff) < bestXDiff) { bestXDiff = Math.abs(diff); snapDx = diff; guideX = target; }
         }
       }
       for (const moving of [bounds.top, (bounds.top + bounds.bottom) / 2, bounds.bottom]) {
-        for (const target of [...staticEvents.flatMap((item) => [item.y, item.y + item.height / 2, item.y + item.height]), WORLD.height / 2, AXIS.y]) {
+        for (const target of [...staticEvents.flatMap((item) => [item.y, item.y + item.height * scale / 2, item.y + item.height * scale]), WORLD.height / 2, AXIS.y]) {
           const diff = target - moving;
           if (Math.abs(diff) <= threshold && Math.abs(diff) < bestYDiff) { bestYDiff = Math.abs(diff); snapDy = diff; guideY = target; }
         }
@@ -379,8 +463,8 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
       setGuides({ x: guideX, y: guideY });
       for (const origin of start.origins) {
         state.updateEventRect(origin.id, {
-          x: Math.max(0, Math.min(WORLD.width - origin.width, origin.x + dx)),
-          y: Math.max(0, Math.min(WORLD.height - origin.height, origin.y + dy)),
+          x: Math.max(0, Math.min(WORLD.width - origin.width * scale, origin.x + dx)),
+          y: Math.max(0, Math.min(WORLD.height - origin.height * scale, origin.y + dy)),
         });
       }
     };
@@ -395,11 +479,11 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         for (const origin of start.origins) useAppStore.getState().updateEventRect(origin.id, { x: origin.x, y: origin.y });
         return;
       }
-      for (const origin of start.origins) void useAppStore.getState().persistEventRect(origin.id);
-      if (!start.moved && (touchUi || window.innerWidth < 1024)) onEventOpened?.();
+      if (start.moved) for (const origin of start.origins) void useAppStore.getState().persistEventRect(origin.id);
+      if (!start.moved) onEventOpened?.();
     };
-    const finish = () => end(false);
-    const cancel = () => end(true);
+    const finish = (e: PointerEvent) => { if (e.pointerId === event.pointerId) end(false); };
+    const cancel = (e: PointerEvent) => { if (e.pointerId === event.pointerId) end(true); };
     dragEndRef.current = end;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", finish);
@@ -410,59 +494,77 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
   function beginResize(event: ReactPointerEvent<HTMLButtonElement>, eventId: string, mode: "e" | "s" | "se") {
     event.stopPropagation();
     event.preventDefault();
+    if (event.button !== 0 || dragEndRef.current) return;
+    cancelLocateAnimation();
     const item = useAppStore.getState().events.find((candidate) => candidate.id === eventId);
     if (!item) return;
+    const lockPhoto=item.contentType==="image" && !!coverMedia(item.id).imageUrl;
     const start = { x: event.clientX, y: event.clientY, item: { ...item } };
     selectEvent(eventId);
     const move = (next: PointerEvent) => {
+      if (next.pointerId !== event.pointerId) return;
       const state = useAppStore.getState();
       const scale = cardVisualScale(state.camera.zoom, state.fixedCardZoom);
       const dx = (next.clientX - start.x) / (state.camera.zoom * scale);
       const dy = (next.clientY - start.y) / (state.camera.zoom * scale);
-      useAppStore.getState().updateEventRect(eventId, {
+      useAppStore.getState().updateEventRect(eventId, lockPhoto ? resizePhoto(start.item.width,start.item.height,dx,dy,mode) : {
         width: mode.includes("e") ? Math.max(MIN_CARD.width, Math.min(MAX_CARD.width, start.item.width + dx)) : start.item.width,
         height: mode.includes("s") ? Math.max(MIN_CARD.height, Math.min(MAX_CARD.height, start.item.height + dy)) : start.item.height,
       });
     };
-    const end = () => {
+    const end = (cancelled = false) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", finish);
-      window.removeEventListener("pointercancel", finish);
+      window.removeEventListener("pointercancel", cancel);
       dragEndRef.current = null;
-      void useAppStore.getState().persistEventRect(eventId);
+      const state = useAppStore.getState();
+      if (cancelled) state.updateEventRect(eventId, { width: item.width, height: item.height });
+      else {
+        const current = state.events.find(e => e.id === eventId);
+        if (current && (current.width !== item.width || current.height !== item.height)) void state.persistEventRect(eventId);
+      }
     };
-    const finish = () => end();
+    const finish = (e: PointerEvent) => { if (e.pointerId === event.pointerId) end(false); };
+    const cancel = (e: PointerEvent) => { if (e.pointerId === event.pointerId) end(true); };
     dragEndRef.current = end;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", finish);
-    window.addEventListener("pointercancel", finish);
+    window.addEventListener("pointercancel", cancel);
   }
 
   function beginNodeTimeDrag(eventId: string, pointerEvent: ReactPointerEvent<SVGCircleElement>) {
-    if (!timeAdjustMode) return;
+    if (immersive || !timeAdjustMode) return;
     pointerEvent.stopPropagation();
     pointerEvent.preventDefault();
+    if (pointerEvent.button !== 0 || dragEndRef.current) return;
+    cancelLocateAnimation();
     const item = useAppStore.getState().events.find((candidate) => candidate.id === eventId);
     if (!item) return;
     selectEvent(eventId);
     const start = { clientX: pointerEvent.clientX, axisX: dateToAxisX(item.date) };
     const move = (next: PointerEvent) => {
+      if (next.pointerId !== pointerEvent.pointerId) return;
       const zoom = useAppStore.getState().camera.zoom;
       const nextAxisX = start.axisX + (next.clientX - start.clientX) / zoom;
-      useAppStore.getState().updateEventFields(eventId, { date: axisXToDate(nextAxisX) });
+      const date = Math.abs(next.clientX - start.clientX) < (pointerEvent.pointerType === "touch" ? 8 : 4)
+        ? item.date : axisXToDate(nextAxisX);
+      useAppStore.getState().updateEventFields(eventId, { date });
     };
-    const end = () => {
+    const end = (cancelled = false) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", finish);
-      window.removeEventListener("pointercancel", finish);
+      window.removeEventListener("pointercancel", cancel);
       dragEndRef.current = null;
-      void useAppStore.getState().persistEventFields(eventId);
+      const state = useAppStore.getState();
+      if (cancelled) state.updateEventFields(eventId, { date: item.date, specialConfig: item.specialConfig });
+      else if (state.events.find(e => e.id === eventId)?.date !== item.date) void state.persistEventFields(eventId);
     };
-    const finish = () => end();
+    const finish = (e: PointerEvent) => { if (e.pointerId === pointerEvent.pointerId) end(false); };
+    const cancel = (e: PointerEvent) => { if (e.pointerId === pointerEvent.pointerId) end(true); };
     dragEndRef.current = end;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", finish);
-    window.addEventListener("pointercancel", finish);
+    window.addEventListener("pointercancel", cancel);
   }
 
   async function submitQuickCreate(event: FormEvent) {
@@ -506,14 +608,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     const rect = element.getBoundingClientRect();
     const centerX = rect.width / 2;
     const centerY = rect.height / 2;
-    const scopedEvents = state.events.filter((item) => item.collectionId === activeCollectionId);
-    const selectedEvent = scopedEvents.find((item) => item.id === state.selectedEventId);
-    const focusEvents = selectedEvent ? [selectedEvent] : scopedEvents;
-    const anchorWorldX = focusEvents.length
-      ? focusEvents.reduce((sum, item) => sum + dateToAxisX(item.date), 0) / focusEvents.length
-      : dateToAxisX(new Date().toISOString().slice(0, 10));
-    const zoom = Math.max(0.12, Math.min(30000, current.zoom * factor));
-    const next = { zoom, panX: centerX - anchorWorldX * zoom, panY: centerY - AXIS.y * zoom };
+    const next = safeCamera(zoomAround(current, factor, centerX, centerY), rect.height);
     if (state.fixedCardZoom) state.reprojectEventRects(current, next);
     state.setCamera(next);
     void state.persistCamera();
@@ -541,27 +636,13 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     void persistCamera();
   }
 
-  function locateToday() {
+  function locateToday(days:number) {
     if (!viewportRef.current) return;
     cancelLocateAnimation();
     const viewport = viewportRef.current;
     const width = viewport.clientWidth;
     const height = viewport.clientHeight;
-    const now = new Date();
-    const max = new Date(TIME_RANGE.endYear, 11, 31);
-    const min = new Date(TIME_RANGE.startYear, 0, 1);
-    const date = now > max ? max : now < min ? min : now;
-    const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    const firstDay = new Date(TIME_RANGE.startYear, 0, 1);
-    const finalDay = new Date(TIME_RANGE.endYear + 1, 0, 1);
-    const totalDays = (finalDay.getTime() - firstDay.getTime()) / 86_400_000;
-    const pixelsPerYear = ((AXIS.endX - AXIS.startX) * 365.2425) / totalDays;
-    const targetZoom = Math.max(0.12, Math.min(30000, width / pixelsPerYear));
-    const target: CameraState = {
-      zoom: targetZoom,
-      panX: width * 0.5 - dateToAxisX(today) * targetZoom,
-      panY: height * 0.5 - AXIS.y * targetZoom,
-    };
+    const target = safeCamera(yearView(width, height, localDateValue(),days), height);
     const state = useAppStore.getState();
     const start = { ...state.camera };
     const startedAt = performance.now();
@@ -614,7 +695,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
 
   function templatePosition(templateId: CardTemplateId, clientX: number, clientY: number) {
     const viewport = viewportRef.current;
-    if (!viewport) return null;
+    if (!viewport||clientX<0||clientY<0) return null;
     const rect = viewport.getBoundingClientRect();
     const valid = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
     const world = screenToWorld(clientX, clientY, rect, useAppStore.getState().camera);
@@ -625,11 +706,11 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     setTemplateDrag(templatePosition(templateId, clientX, clientY));
   }
 
-  async function dropTemplate(templateId: CardTemplateId, clientX: number, clientY: number) {
+  async function dropTemplate(templateId: CardTemplateId, clientX: number, clientY: number,personId?:string) {
     const target = templatePosition(templateId, clientX, clientY);
     setTemplateDrag(null);
     if (!target?.valid) return;
-    const template = cardTemplates.find((item) => item.id === templateId);
+    const template = lookup(templateId);
     if (!template) return;
     const state = useAppStore.getState();
     const width = template.previewEvent.width;
@@ -647,8 +728,10 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
       width,
       height,
     };
-    const created = await state.createEvent({ ...template.create, date, category: "未分类", tags: [], files: [], specialConfig, position });
+    if(templateId==='life'||templateId==='memory'||templateId==='place'){setCardLibraryOpen(false);state.openCreateOnDate(date,templateId,position,personId);return;}
+    const created = await state.createEvent({ ...template.create, personId, date, category: template.categoryName??"未分类", tags: template.create.specialConfig?.glyph?[template.hint]:[], files: [], specialConfig, position });
     selectEvent(created.id);
+    if(template.create.specialConfig?.glyph||template.categoryName)return created;
     window.setTimeout(() => {
       const input = document.querySelector<HTMLInputElement>("[data-event-inspector] input");
       input?.focus();
@@ -656,8 +739,8 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     }, 90);
   }
 
-  async function addTemplateAtView(templateId: CardTemplateId) {
-    const template = cardTemplates.find((item) => item.id === templateId);
+  async function addTemplateAtView(templateId: CardTemplateId, chosenDate?:string,personId?:string) {
+    const template = lookup(templateId);
     if (!template) return;
     let date = localDateKey();
     if (timelineOrientation === "horizontal" && viewportRef.current) {
@@ -665,13 +748,16 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
       const world = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2, rect, useAppStore.getState().camera);
       date = axisXToDate(world.x);
     }
+    if(chosenDate)date=chosenDate;
     const specialConfig = templateId === "holiday"
       ? { ...template.create.specialConfig, endDate: addDaysToDateKey(date, 2) }
       : templateId === "deadline"
         ? { ...template.create.specialConfig, completed: false }
         : template.create.specialConfig ? { ...template.create.specialConfig } : undefined;
-    const created = await useAppStore.getState().createEvent({ ...template.create, date, category: "未分类", tags: [], files: [], specialConfig });
+    if(templateId==='life'||templateId==='memory'||templateId==='place'){setCardLibraryOpen(false);useAppStore.getState().openCreateOnDate(date,templateId,undefined,personId);return;}
+    const created = await useAppStore.getState().createEvent({ ...template.create, personId, date, category: template.categoryName??"未分类", tags: template.create.specialConfig?.glyph?[template.hint]:[], files: [], specialConfig });
     selectEvent(created.id);
+    if(template.create.specialConfig?.glyph||template.categoryName)return created;
     if (touchUi) {
       setCardLibraryOpen(false);
       localStorage.setItem("lifeWorkshop.cardLibraryOpen", "false");
@@ -679,6 +765,20 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     }
   }
 
+  function locateMaterial(event:import("../../types").TimelineEvent){
+    setBondScope("");setCategoryFilter("all");setEventScope("all");setDateScope("all");
+    if(activeTimelineViewId!=="view_all")void selectTimelineView("view_all");
+    if(event.eventType==="activity")setGrouping(false);
+    selectEvent(event.id);
+    if(timelineOrientation==="vertical"){
+      requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-vertical-event="'+CSS.escape(event.id)+'"]')?.scrollIntoView({block:"center"})));
+    }else if(viewportRef.current){
+      const {clientWidth:w,clientHeight:h}=viewportRef.current;
+      const z=camera.zoom,s=z*cardVisualScale(z,fixedCardZoom);
+      const next=safeCamera({zoom:z,panX:w/2-event.x*z-event.width*s/2,panY:h/2-event.y*z-event.height*s/2},h);
+      saveCamera(next);void persistCamera();
+    }
+  }
   const viewStartX = -camera.panX / camera.zoom;
   const viewEndX = (viewportSize.width - camera.panX) / camera.zoom;
   const cardScreenScale = camera.zoom * cardVisualScale(camera.zoom, fixedCardZoom);
@@ -688,7 +788,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     const type = event.eventType ?? "normal";
     if (activeView?.categoryIds.length && (!event.categoryId || !activeView.categoryIds.includes(event.categoryId))) return false;
     if (activeView?.tags.length && !activeView.tags.some((tag) => event.tags.includes(tag))) return false;
-    return !viewTypes.length || viewTypes.includes(type);
+    return !viewTypes.length || viewTypes.includes(type) || (activeView?.id==="view_special" && (type==="memory" || type==="life" || type==="place"));
   };
   const importantInView = !viewTypes.length || viewTypes.includes("important");
   const todayKey = localDateKey();
@@ -698,22 +798,48 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
     const endDate = event.endDate || event.startDate;
     return dateScope === "past" ? event.startDate <= todayKey : endDate >= todayKey;
   };
-  const visibleEvents = eventScope === "important" ? [] : events.filter((event) => event.collectionId === activeCollectionId && matchesView(event) && matchesDateScope(event.date) && (categoryFilter === "all" || event.categoryId === categoryFilter));
-  const visibleImportantEvents = eventScope === "regular" || !importantInView ? [] : importantEvents.filter((event) => matchesImportantDateScope(event) && (importantKind === "all" || event.kind === importantKind));
+  const focusPerson=people.find(p=>p.id===bondScope);
+  const matchesPerson=(e:import("../../types").TimelineEvent)=>{
+    if(!bondScope)return true;
+    if(bondScope==="hide")return !e.personId&&e.eventType!=="bond"&&!e.tags.some(tag=>Object.prototype.hasOwnProperty.call(bondGroups,tag));
+    if(bondScope==="all")return !!e.personId||e.eventType==="bond"||e.tags.some(tag=>Object.prototype.hasOwnProperty.call(bondGroups,tag));
+    if(bondScope.startsWith("kind:"))return people.some(p=>p.id===e.personId&&p.kind===bondScope.slice(5));
+    return e.personId===bondScope;
+  };
+  const scopeLabel=bondScope==="hide"?"暂不显示情感与人物记录":bondScope==="all"?"情感与关系":focusPerson?.name??bondScope.slice(5);
+  const visibleEvents = eventScope === "important" ? [] : events.filter((event) => event.collectionId === activeCollectionId && matchesPerson(event) && matchesView(event) && matchesDateScope(event.date) && (categoryFilter === "all" || event.categoryId === categoryFilter));
+  const [grouping,setGrouping]=useState(true);
+  const {singles,groups}=activityGroups(visibleEvents,camera.zoom,grouping&&!immersive&&!draggingId&&!timeAdjustMode);
+  const linkedEvents=selectedEventId?[...singles.filter(e=>e.id!==selectedEventId),...singles.filter(e=>e.id===selectedEventId)]:singles;
+  const visibleImportantEvents = (bondScope&&bondScope!=="hide")||eventScope === "regular" || !importantInView ? [] : importantEvents.filter((event) => matchesImportantDateScope(event) && (importantKind === "all" || event.kind === importantKind));
+  const filterCount = [categoryFilter, eventScope, dateScope, importantKind].filter(value => value !== "all").length;
   const orientationControl = <div className="flex h-8 items-center rounded-md border bg-background p-0.5" role="group" aria-label="时间线布局方向" data-timeline-orientation-control><button type="button" aria-pressed={timelineOrientation === "vertical"} onClick={() => changeOrientation("vertical")} className={`h-7 rounded px-2 text-[10px] font-medium ${timelineOrientation === "vertical" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`}>竖向排列</button><button type="button" aria-pressed={timelineOrientation === "horizontal"} onClick={() => changeOrientation("horizontal")} className={`h-7 rounded px-2 text-[10px] font-medium ${timelineOrientation === "horizontal" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`}>横向排列</button></div>;
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-colors" style={{ background: canvasThemes[activePresentation?.theme ?? "rainbow"][theme] }}>
+    <div data-canvas-focus={immersive || undefined} className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-colors" style={{ background: canvasThemes[activePresentation?.theme ?? "rainbow"][theme] }}>
+      {bondScope&&<button data-clear-person-filter className="shrink-0 bg-[#f9e6e5] px-2 py-1 text-xs text-[#803850]" onClick={()=>setBondScope("")}>{scopeLabel}　× 清除筛选</button>}
       {timelineOrientation === "vertical" ? <>
-      <div className="timeline-toolbar flex min-h-12 shrink-0 items-center gap-1.5 overflow-x-auto border-b bg-card px-3 py-1.5">
-        <select aria-label="切换时间线视图" value={activeView?.id ?? "view_all"} onChange={(event) => { void selectTimelineView(event.target.value); selectEvent(null); }} className="h-8 shrink-0 rounded-md border bg-background px-2 text-[11px] outline-none">{timelineViews.map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
+      <div ref={toolbarRef} className="relative z-30 shrink-0 border-b bg-card">
+        <div className="flex items-center justify-between gap-1 px-2 py-2" data-vertical-toolbar>
+        <select aria-label="切换时间线视图" value={activeView?.id ?? "view_all"} onChange={(event) => { void selectTimelineView(event.target.value); selectEvent(null); }} className="h-10 min-w-0 max-w-40 flex-1 rounded-md border bg-background px-2 text-xs outline-none">{timelineViews.map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
+          <button className="flex h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium" data-vertical-filter aria-expanded={panel === "filter"} onClick={() => togglePanel("filter")}><ListFilter size={16}/>筛选{filterCount || ""}</button>
+          {orientationControl}
+        </div>
+        {panel === "filter" && <section className="canvas-menu vertical-filters"><AgeBook/>
+          <h3>筛选记录<button onClick={() => { setCategoryFilter("all"); setEventScope("all"); setDateScope("all"); setImportantKind("all"); }}>重置</button></h3>
+          <div className="canvas-options">
         <select aria-label="按事件分类筛选" value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); selectEvent(null); }} className="h-8 shrink-0 rounded-md border bg-background px-2 text-[11px] outline-none"><option value="all">全部分类</option>{eventCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
         <select aria-label="时间线显示范围" value={eventScope} onChange={(event) => setEventScope(event.target.value as typeof eventScope)} className="h-8 shrink-0 rounded-md border bg-background px-2 text-[11px] outline-none"><option value="all">全部内容</option><option value="regular">仅事件与卡片</option><option value="important">仅关键倒计时</option></select>
         <select aria-label="按日期查看过去或将来" value={dateScope} onChange={(event) => { setDateScope(event.target.value as typeof dateScope); selectEvent(null); }} className="h-8 shrink-0 rounded-md border bg-background px-2 text-[11px] outline-none" title="今天与进行中的跨日事件会同时保留"><option value="all">全部日期</option><option value="past">只看过去</option><option value="future">只看将来</option></select>
-        {orientationControl}
+          </div>
+          <div className="flex flex-wrap gap-2">
         <Button data-manage-timeline-views size="sm" variant="secondary" className="h-8 shrink-0 px-2 text-[10px]" onClick={() => setTimelineViewsOpen(true)}><Layers3 className="h-3.5 w-3.5"/>时间线视图</Button>
         <Button size="sm" variant="secondary" className="h-8 shrink-0 px-2 text-[10px]" onClick={() => { setImportantEditId(null); setImportantDialogOpen(true); }}><Star className="h-3.5 w-3.5"/>重要事件</Button>
+            <Button size="sm" onClick={() => setPanel(null)}>完成</Button>
+          </div>
+        </section>}
       </div>
+      <ProfilePanel strip/>
       {eventScope === "important" ? <VerticalTimeline events={[]} importantEvents={visibleImportantEvents} selectedId={selectedEventId} onSelect={selectEvent} onOpen={() => onEventOpened?.()} onOpenCardLibrary={() => setCardLibraryOpen(true)}/> : <VerticalTimeline events={visibleEvents} importantEvents={visibleImportantEvents} selectedId={selectedEventId} onSelect={selectEvent} onOpen={() => onEventOpened?.()} onOpenCardLibrary={() => setCardLibraryOpen(true)}/>}
       </> : <>
       {touchUi && <MobileTimelineControls
@@ -747,60 +873,97 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
         onAddEvent={openCreateEvent}
         onOpenCardLibrary={() => setCardLibraryOpen(true)}
         onLocateToday={locateToday}
-        onZoomOut={() => zoomAtCenter(0.55)}
+        onZoomOut={() => zoomAtCenter(1 / 1.8)}
         onZoomIn={() => zoomAtCenter(1.8)}
         onOpenPresentation={() => setPresentationOpen(true)}
         onOpenTimelineViews={() => setTimelineViewsOpen(true)}
         onOpenImportantEvents={() => { setImportantEditId(null); setImportantDialogOpen(true); }}
       />}
-      {!touchUi && <div className="timeline-toolbar flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-3 py-1.5">
-        <div className="hidden items-center gap-2 text-xs text-muted-foreground 2xl:flex"><span className="font-medium text-foreground">点击时间轴空白处直接新增</span><span>·</span><span>拖动空白区域平移</span><span>·</span><span>滚轮缩放</span></div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-          {orientationControl}
-          <Button size="sm" onClick={openCreateEvent}><Plus className="h-3.5 w-3.5" />新增事件</Button>
-          <button type="button" onClick={() => setTimeAdjustMode((value) => !value)} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${timeAdjustMode ? "border-primary bg-accent text-accent-foreground" : "bg-background text-muted-foreground hover:bg-secondary"}`} title="开启后横向拖动时间节点修改真实日期"><Clock3 className="h-3.5 w-3.5" />调整事件时间</button>
-          <button type="button" onClick={() => setContinuousAdd((value) => !value)} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${continuousAdd ? "border-primary bg-accent text-accent-foreground" : "bg-background text-muted-foreground hover:bg-secondary"}`} title="按 Enter 创建后继续点击其他日期新增"><Repeat2 className="h-3.5 w-3.5" />连续新增</button>
-          <div className="flex h-8 items-center rounded-md border bg-background p-0.5" role="group" aria-label="时间轴粗细">
-            {([2, 6, 16] as const).map((value) => <button key={value} type="button" onClick={() => void setAxisThickness(value)} className={`h-7 rounded px-2 text-[10px] transition-colors ${axisThickness === value ? "bg-accent font-semibold text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`} title={`时间轴粗细 ${value}px`}>{value}px</button>)}
-            <input aria-label="自定义时间轴粗细" type="number" min="1" max="24" value={axisThickness} onChange={(e) => { if (e.target.value !== "") void setAxisThickness(Number(e.target.value)); }} title="自定义 1–24px，屏幕尺寸固定，不随缩放变化" className="h-7 w-10 border-l bg-transparent px-1 text-center text-[10px] font-semibold text-foreground outline-none" />
-          </div>
-          <select aria-label="展示方案" value={activePresentationId} onChange={(e) => void selectPresentation(e.target.value)} className="h-8 max-w-32 rounded-md border bg-background px-2 text-[11px] outline-none" title="切换展示方案">{presentations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-          <select aria-label="切换时间线视图" value={activeView?.id ?? "view_all"} onChange={(e) => { void selectTimelineView(e.target.value); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 max-w-36 rounded-md border bg-background px-2 text-[11px] outline-none" title="切换多时间线视图">{timelineViews.map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
-          <Button data-manage-timeline-views size="sm" variant="secondary" className="h-8 px-2 text-[10px]" onClick={() => setTimelineViewsOpen(true)} title="新建、编辑和删除专题时间线"><Layers3 className="h-3.5 w-3.5"/>时间线视图</Button>
-          <select aria-label="时间线显示范围" value={eventScope} onChange={(e) => { setEventScope(e.target.value as "all" | "regular" | "important"); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 rounded-md border bg-background px-2 text-[11px] outline-none" title="选择显示全部、普通事件或重要事件"><option value="all">全部事件</option><option value="regular">仅普通事件</option><option value="important">仅重要事件</option></select>
-          <select aria-label="按日期查看过去或将来" value={dateScope} onChange={(e) => { setDateScope(e.target.value as typeof dateScope); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 rounded-md border bg-background px-2 text-[11px] outline-none" title="今天与进行中的跨日事件会同时保留"><option value="all">全部日期</option><option value="past">只看过去</option><option value="future">只看将来</option></select>
-          {eventScope !== "regular" && <select aria-label="重要事件类型筛选" value={importantKind} onChange={(e) => setImportantKind(e.target.value as "all" | ImportantEventKind)} className="h-8 rounded-md border bg-background px-2 text-[11px] outline-none" title="筛选悬浮的重要事件类型"><option value="all">全部重要类型</option>{(Object.entries(importantKindLabels) as Array<[ImportantEventKind, string]>).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}
-          {eventScope !== "important" && <select aria-label="按事件分类筛选" value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 rounded-md border bg-background px-2 text-[11px] outline-none" title="按事件分类筛选"><option value="all">全部分类</option>{eventCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}
-          <Button data-open-important-events size="sm" variant="secondary" onClick={() => { setImportantEditId(null); setImportantDialogOpen(true); }} title="管理重要事件、假期、考试和截止日期"><Star className="h-3.5 w-3.5" />重要事件<span className="rounded bg-secondary px-1.5 py-0.5 text-[9px] text-muted-foreground">{visibleImportantEvents.length}</span></Button>
-          <div className="flex h-8 items-center rounded-md border bg-background p-0.5" role="group" aria-label="重要事件显示方式">
-            <button type="button" data-important-layer-toggle="rail" aria-pressed={importantLayerVisibility.rail} onClick={() => void setImportantLayerVisibility("rail", !importantLayerVisibility.rail)} className={`h-7 rounded px-2 text-[10px] font-medium transition-colors ${importantLayerVisibility.rail ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`} title="开启或关闭顶部关键倒计时栏">顶部倒计时</button>
-            <button type="button" data-important-layer-toggle="anchored" aria-pressed={importantLayerVisibility.anchored} onClick={() => void setImportantLayerVisibility("anchored", !importantLayerVisibility.anchored)} className={`h-7 rounded px-2 text-[10px] font-medium transition-colors ${importantLayerVisibility.anchored ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`} title="开启或关闭时间轴内按真实日期刷新显示的关键倒计时">时间轴显示</button>
-          </div>
-          <button type="button" data-fixed-cards-toggle aria-pressed={fixedCardZoom} onClick={() => void setFixedCardZoom(!fixedCardZoom)} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[10px] font-medium transition-colors ${fixedCardZoom ? "border-primary bg-accent text-accent-foreground" : "bg-background text-muted-foreground hover:bg-secondary"}`} title={fixedCardZoom ? "默认模式：缩放时卡片保持屏幕大小和上下位置，左右位置仍随时间轴移动" : "已关闭固定模式：卡片会随画布一起缩放和移动"}><span className={`h-1.5 w-1.5 rounded-full ${fixedCardZoom ? "bg-primary" : "bg-muted-foreground/45"}`} />固定卡片</button>
-          <Button size="sm" variant="secondary" onClick={() => setPresentationOpen(true)} title="编辑组件与展示方案"><Palette className="h-3.5 w-3.5" />展示</Button>
-          <select aria-label="定位年份" className="h-8 rounded-md border bg-background px-2 text-xs outline-none" defaultValue="" onChange={(e) => { jumpYear(e.target.value); e.target.value = ""; }}><option value="" disabled>定位年份</option>{[2000, 2010, 2020, 2025, 2026, 2030, 2050, 2075, 2100].map((year) => <option key={year} value={year}>{year}</option>)}</select>
-          <Button size="sm" variant="secondary" onClick={locateToday} title="回到今天"><CalendarClock className="h-3.5 w-3.5" />回到今天</Button>
-          <div className="flex h-8 items-center overflow-hidden rounded-md border bg-background"><button className="grid h-8 w-8 place-items-center hover:bg-secondary" onClick={() => zoomAtCenter(0.55)} title="缩小"><Minus className="h-3.5 w-3.5" /></button><button className="h-8 min-w-14 border-x px-2 text-[11px] text-muted-foreground hover:bg-secondary" onClick={resetCamera} title="显示完整时间范围">{camera.zoom < 1 ? `${(camera.zoom * 100).toFixed(camera.zoom < 0.1 ? 1 : 0)}%` : `${camera.zoom.toFixed(1)}×`}</button><button className="grid h-8 w-8 place-items-center hover:bg-secondary" onClick={() => zoomAtCenter(1.8)} title="放大"><Plus className="h-3.5 w-3.5" /></button></div>
-          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={resetCamera} title="定位画布"><LocateFixed className="h-4 w-4" /></Button>
+      {!touchUi && !immersive && <div ref={toolbarRef} className="canvas-bar" data-canvas-toolbar>
+        <div className="canvas-actions">
+          <span className="canvas-name">时间线</span><AgeBook/>
+          <select aria-label="切换时间线视图" value={activeView?.id ?? "view_all"} onChange={(e) => { void selectTimelineView(e.target.value); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 max-w-36 rounded-md border bg-background px-2 text-xs outline-none" title="切换多时间线视图">{timelineViews.map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
+          <button className="canvas-tool" aria-expanded={panel === "filter"} onClick={() => togglePanel("filter")} title="筛选">
+            <ListFilter size={16}/><span>筛选</span>{filterCount > 0 && <b>{filterCount}</b>}
+          </button>
+          <button className="canvas-tool" aria-expanded={panel === "settings"} onClick={() => togglePanel("settings")} title="画布设置">
+            <SlidersHorizontal size={16}/><span>画布</span>{(timeAdjustMode || continuousAdd) && <i className="h-2 w-2 rounded-full bg-primary"/>}
+          </button>
+          <div className="ml-auto"/>
+          <button className="canvas-tool" title="全局搜索" aria-label="全局搜索" onClick={() => navigate("/search?focus=1")}><Search size={16}/></button>
+          <button className="canvas-tool" title="沉浸浏览" aria-label="沉浸浏览" data-enter-focus onClick={() => { setPanel(null); setQuickCreate(null); setImmersive(true); }}><Maximize2 size={16}/></button>
+          <Button size="sm" className="h-9 rounded-xl px-3" onClick={openCreateEvent}><Plus size={16}/>新建事件</Button>
         </div>
+        {panel === "filter" && <section className="canvas-menu" aria-label="筛选时间线">
+          <h3>筛选时间线<button onClick={() => { setCategoryFilter("all"); setEventScope("all"); setDateScope("all"); setImportantKind("all"); }}>重置</button></h3>
+          <div className="canvas-options">
+          <select aria-label="时间线显示范围" value={eventScope} onChange={(e) => { setEventScope(e.target.value as "all" | "regular" | "important"); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 rounded-md border bg-background px-2 text-xs outline-none" title="选择显示全部、普通事件或重要事件"><option value="all">全部事件</option><option value="regular">仅普通事件</option><option value="important">仅重要事件</option></select>
+          <select aria-label="按日期查看过去或将来" value={dateScope} onChange={(e) => { setDateScope(e.target.value as typeof dateScope); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 rounded-md border bg-background px-2 text-xs outline-none" title="今天与进行中的跨日事件会同时保留"><option value="all">全部日期</option><option value="past">只看过去</option><option value="future">只看将来</option></select>
+          {eventScope !== "regular" && <select aria-label="重要事件类型筛选" value={importantKind} onChange={(e) => setImportantKind(e.target.value as "all" | ImportantEventKind)} className="h-8 rounded-md border bg-background px-2 text-xs outline-none" title="筛选悬浮的重要事件类型"><option value="all">全部重要类型</option>{(Object.entries(importantKindLabels) as Array<[ImportantEventKind, string]>).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}
+          {eventScope !== "important" && <select aria-label="按事件分类筛选" value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); selectionRef.current = new Set(); setSelectedIds(selectionRef.current); selectEvent(null); }} className="h-8 rounded-md border bg-background px-2 text-xs outline-none" title="按事件分类筛选"><option value="all">全部分类</option>{eventCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+          <Button data-manage-timeline-views size="sm" variant="secondary" className="h-8 px-2 text-xs" onClick={() => setTimelineViewsOpen(true)} title="新建、编辑和删除专题时间线"><Layers3 className="h-3.5 w-3.5"/>时间线视图</Button>
+          <Button data-open-important-events size="sm" variant="secondary" onClick={() => { setImportantEditId(null); setImportantDialogOpen(true); }} title="管理重要事件、假期、考试和截止日期"><Star className="h-3.5 w-3.5" />重要事件<span className="rounded bg-secondary px-1.5 py-0.5 text-[9px] text-muted-foreground">{visibleImportantEvents.length}</span></Button>
+          </div>
+        </section>}
+        {panel === "settings" && <section className="canvas-menu" aria-label="画布设置">
+          <h3>布局与定位</h3>
+          <div className="flex flex-wrap gap-2">
+          {orientationControl}
+          <select aria-label="定位年份" className="h-8 rounded-md border bg-background px-2 text-xs outline-none" defaultValue="" onChange={(e) => { jumpYear(e.target.value); e.target.value = ""; }}><option value="" disabled>定位年份</option>{[2000, 2010, 2020, 2025, 2026, 2030, 2050, 2075, 2100].map((year) => <option key={year} value={year}>{year}</option>)}</select>
+          </div>
+          <h3>倒计时</h3>
+          <div className="canvas-segments">
+            {(["rail", "anchored", "off"] as const).map((mode, i) =>
+              <button key={mode} data-important-layer-toggle={mode} aria-pressed={countdownMode === mode}
+                onClick={() => void setCountdownMode(mode)}>{["顶部显示", "沿轴显示", "隐藏"][i]}</button>)}
+          </div>
+          <h3>编辑方式</h3>
+          <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setTimeAdjustMode((value) => !value)} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${timeAdjustMode ? "border-primary bg-accent text-accent-foreground" : "bg-background text-muted-foreground hover:bg-secondary"}`} title="开启后横向拖动时间节点修改真实日期"><Clock3 className="h-3.5 w-3.5" />调整事件时间</button>
+          <button type="button" onClick={() => setContinuousAdd((value) => !value)} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${continuousAdd ? "border-primary bg-accent text-accent-foreground" : "bg-background text-muted-foreground hover:bg-secondary"}`} title="按 Enter 创建后继续点击其他日期新增"><Repeat2 className="h-3.5 w-3.5" />连续新增</button>
+          <button type="button" data-fixed-cards-toggle aria-pressed={fixedCardZoom} onClick={() => void setFixedCardZoom(!fixedCardZoom)} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${fixedCardZoom ? "border-primary bg-accent text-accent-foreground" : "bg-background text-muted-foreground hover:bg-secondary"}`} title={fixedCardZoom ? "默认模式：缩放时卡片保持屏幕大小和上下位置，左右位置仍随时间轴移动" : "已关闭固定模式：卡片会随画布一起缩放和移动"}><span className={`h-1.5 w-1.5 rounded-full ${fixedCardZoom ? "bg-primary" : "bg-muted-foreground/45"}`} />固定卡片</button>
+          </div>
+          <h3>轴线粗细与外观</h3>
+          <div className="flex flex-wrap gap-2">
+          <div className="flex h-8 items-center rounded-md border bg-background p-0.5" role="group" aria-label="时间轴粗细">
+            {([2, 6, 16] as const).map((value) => <button key={value} type="button" onClick={() => void setAxisThickness(value)} className={`h-7 rounded px-2 text-xs transition-colors ${axisThickness === value ? "bg-accent font-semibold text-accent-foreground" : "text-muted-foreground hover:bg-secondary"}`} title={`时间轴粗细 ${value}px`}>{value}px</button>)}
+            <input aria-label="自定义时间轴粗细" type="number" min="1" max="24" value={axisThickness} onChange={(e) => { if (e.target.value !== "") void setAxisThickness(Number(e.target.value)); }} title="自定义 1–24px，屏幕尺寸固定，不随缩放变化" className="h-7 w-10 border-l bg-transparent px-1 text-center text-xs font-semibold text-foreground outline-none" />
+          </div>
+          <select aria-label="展示方案" value={activePresentationId} onChange={(e) => void selectPresentation(e.target.value)} className="h-8 max-w-32 rounded-md border bg-background px-2 text-xs outline-none" title="切换展示方案">{presentations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+          <Button size="sm" variant="secondary" onClick={() => setPresentationOpen(true)} title="编辑组件与展示方案"><Palette className="h-3.5 w-3.5" />展示</Button>
+            <button className="canvas-tool" onClick={() => void useAppStore.getState().setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "浅色模式" : "深色模式"}</button>
+          </div>
+        </section>}
       </div>}
+      {!touchUi && !immersive && <div className="canvas-zoom" data-floating-zoom>
+          <div className="flex h-8 items-center overflow-hidden rounded-md border bg-background"><button className="grid h-8 w-8 place-items-center hover:bg-secondary" onClick={() => zoomAtCenter(1 / 1.8)} title="缩小"><Minus className="h-3.5 w-3.5" /></button><button className="h-8 min-w-14 border-x px-2 text-xs text-muted-foreground hover:bg-secondary" onClick={resetCamera} title="显示完整时间范围">{camera.zoom < 1 ? `${(camera.zoom * 100).toFixed(camera.zoom < 0.1 ? 1 : 0)}%` : `${camera.zoom.toFixed(1)}×`}</button><button className="grid h-8 w-8 place-items-center hover:bg-secondary" onClick={() => zoomAtCenter(1.8)} title="放大"><Plus className="h-3.5 w-3.5" /></button></div>
+          <TodayControl locate={locateToday}/>
+      </div>}
+      {immersive && <button className="canvas-exit" data-exit-focus onClick={() => setImmersive(false)} title="退出沉浸浏览 (Esc)"><Minimize2 size={16}/>退出浏览</button>}
+      {!immersive&&<ProfilePanel strip/>}
       <div ref={viewportRef} data-timeline-viewport className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden outline-none" onPointerDown={beginPan}>
         <div className="absolute left-0 top-0 origin-top-left will-change-transform" style={{ width: WORLD.width, height: WORLD.height, transform: `translate(${camera.panX}px, ${camera.panY}px) scale(${camera.zoom})` }}>
-          <TimelineSvg events={visibleEvents} selectedId={selectedEventId} zoom={camera.zoom} thickness={axisThickness} timeAdjustMode={timeAdjustMode} viewStartX={viewStartX} viewEndX={viewEndX} presentation={activePresentation} fixedScreenCards={fixedCardZoom} onNodePointerDown={beginNodeTimeDrag} />
-          {guides.x !== null && <div data-alignment-guide="x" className="pointer-events-none absolute bottom-0 top-0 z-[8] w-px bg-primary/80 shadow-[0_0_0_1px_rgba(53,104,201,.15)]" style={{ left: guides.x }} />}
-          {guides.y !== null && <div data-alignment-guide="y" className="pointer-events-none absolute left-0 right-0 z-[8] h-px bg-primary/80 shadow-[0_0_0_1px_rgba(53,104,201,.15)]" style={{ top: guides.y }} />}
+          <TimelineSvg events={singles} selectedId={selectedEventId} zoom={camera.zoom} thickness={axisThickness} timeAdjustMode={!immersive && timeAdjustMode} viewStartX={viewStartX} viewEndX={viewEndX} presentation={activePresentation} fixedScreenCards={fixedCardZoom} onNodePointerDown={beginNodeTimeDrag} />
+          {guides.x !== null && <div data-alignment-guide="x" className="pointer-events-none absolute bottom-0 top-0 z-[8] bg-primary/80" style={{ left: guides.x, width: 1/camera.zoom }} />}
+          {guides.y !== null && <div data-alignment-guide="y" className="pointer-events-none absolute left-0 right-0 z-[8] bg-primary/80" style={{ top: guides.y, height: 1/camera.zoom }} />}
         </div>
+        <CardLinks events={linkedEvents} camera={camera} scale={cardScreenScale} selectedId={selectedEventId} dark={theme==="dark"}/>
         <div className="absolute inset-0 z-[4]">
-          {visibleEvents.map((event) => {
+          {singles.map((event) => {
             const media = coverMedia(event.id);
-            return <EventCard key={event.id} event={event} left={camera.panX + event.x * camera.zoom} top={camera.panY + event.y * camera.zoom} presentation={activePresentation} visualScale={cardScreenScale} imageUrl={media.imageUrl} videoUrl={media.videoUrl} selected={selectedIds.has(event.id)} photoCount={assetRefs.filter((ref) => ref.eventId === event.id).length} dragging={draggingId === event.id} dark={theme === "dark"} onPointerDown={touchUi && interactionMode === "browse" ? undefined : (e) => beginCardDrag(e, event.id)} onResizePointerDown={(e, mode) => beginResize(e, event.id, mode)} showResizeHandles={!touchUi || interactionMode === "edit"} onToggleDeadline={() => toggleDeadlineComplete(event.id)} />;
+            return <EventCard person={people.find(p=>p.id===event.personId)?.name} key={event.id} event={event} left={camera.panX + event.x * camera.zoom} top={camera.panY + event.y * camera.zoom} presentation={activePresentation} visualScale={cardScreenScale} imageUrl={media.imageUrl} videoUrl={media.videoUrl} selected={selectedIds.has(event.id)} photoCount={assetRefs.filter((ref) => ref.eventId === event.id).length} dragging={draggingId === event.id} dark={theme === "dark"} onPointerDown={immersive || touchUi && interactionMode === "browse" ? undefined : (e) => beginCardDrag(e, event.id)} onResizePointerDown={(e, mode) => beginResize(e, event.id, mode)} showResizeHandles={!immersive && (!touchUi || interactionMode === "edit")} onToggleDeadline={() => toggleDeadlineComplete(event.id)} />;
           })}
         </div>
-        {importantLayerVisibility.rail && <ImportantEventsLayer events={visibleImportantEvents} camera={camera} viewport={viewportSize} showMarkers={!importantLayerVisibility.anchored} compact={touchUi} allowCanvasPan={touchUi && interactionMode === "browse"} interactive={!(touchUi && interactionMode === "edit")} onOpen={(id) => { setImportantEditId(id); setImportantDialogOpen(true); }} />}
-        {importantLayerVisibility.anchored && <AnchoredImportantEventsLayer events={visibleImportantEvents} camera={camera} viewport={viewportSize} topInset={importantLayerVisibility.rail ? (touchUi ? 116 : 174) : touchUi ? 8 : 12} compact={touchUi} allowCanvasPan={touchUi && interactionMode === "browse"} interactive={!touchUi} onOpen={(id) => { setImportantEditId(id); setImportantDialogOpen(true); }} />}
-        <TimelineScaleOverlay camera={camera} viewport={viewportSize} presentation={activePresentation} thickness={axisThickness} />
-        {templateDrag?.valid && <div data-template-drop-indicator className="pointer-events-none absolute inset-0 z-[36]"><div className="absolute inset-y-0 w-px border-l border-dashed border-primary/70" style={{ left: camera.panX + dateToAxisX(templateDrag.date) * camera.zoom }}/><div className="absolute -translate-x-1/2 rounded-full bg-primary px-2.5 py-1 text-[10px] font-semibold text-primary-foreground shadow" style={{ left: camera.panX + dateToAxisX(templateDrag.date) * camera.zoom, top: 8 }}>{templateDrag.date}</div>{(() => { const template = cardTemplates.find((item) => item.id === templateDrag.id); if (!template) return null; return <div className="absolute rounded-xl border-2 border-dashed border-primary/70 bg-primary/10" style={{ left: templateDrag.screenX - template.previewEvent.width * FIXED_CARD_SCREEN_SCALE / 2, top: templateDrag.screenY - template.previewEvent.height * FIXED_CARD_SCREEN_SCALE / 2, width: template.previewEvent.width * FIXED_CARD_SCREEN_SCALE, height: template.previewEvent.height * FIXED_CARD_SCREEN_SCALE }}/>; })()}</div>}
-        {!touchUi && <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-md border bg-card/95 px-2 py-1 text-[10px] text-muted-foreground shadow-sm">{selectedIds.size > 1 ? `已选择 ${selectedIds.size} 个事件 · 拖动可批量移动` : selectedIds.size === 1 ? "已选择事件 · 右侧可编辑" : "未选择事件"}</div>}
+        {!immersive && importantLayerVisibility.rail && <ImportantEventsLayer events={visibleImportantEvents} camera={camera} viewport={viewportSize} showMarkers={!touchUi || !importantLayerVisibility.anchored} compact={touchUi} allowCanvasPan={touchUi && interactionMode === "browse"} interactive={!(touchUi && interactionMode === "edit")} onOpen={(id) => { setImportantEditId(id); setImportantDialogOpen(true); }} />}
+        {!immersive && importantLayerVisibility.anchored && (touchUi || !importantLayerVisibility.rail) && <AnchoredImportantEventsLayer events={visibleImportantEvents} camera={camera} viewport={viewportSize} topInset={importantLayerVisibility.rail ? (touchUi ? 116 : 174) : touchUi ? 8 : 12} compact={touchUi} allowCanvasPan={touchUi && interactionMode === "browse"} interactive={!touchUi} onOpen={(id) => { setImportantEditId(id); setImportantDialogOpen(true); }} />}
+        <ActivityBubbles groups={groups} camera={camera} width={viewportSize.width} expand={()=>setGrouping(false)}/>
+        {!grouping&&!immersive&&<button onPointerDown={e=>e.stopPropagation()} onClick={()=>setGrouping(true)} className="absolute bottom-4 left-3 z-30 rounded-xl border bg-card p-2 text-xs shadow">恢复活动聚合</button>}
+        {!immersive && <AgeBook camera={camera} width={viewportSize.width}/>}
+        <TimelineScaleOverlay events={linkedEvents} selectedId={selectedEventId} camera={camera} viewport={viewportSize} presentation={activePresentation} thickness={axisThickness} />
+        {templateDrag?.valid && <div data-template-drop-indicator className="pointer-events-none absolute inset-0 z-[36]"><div className="absolute inset-y-0 w-px border-l border-dashed border-primary/70" style={{ left: camera.panX + dateToAxisX(templateDrag.date) * camera.zoom }}/><div className="absolute -translate-x-1/2 rounded-full bg-primary px-2.5 py-1 text-[10px] font-semibold text-primary-foreground shadow" style={{ left: camera.panX + dateToAxisX(templateDrag.date) * camera.zoom, top: 8 }}>{templateDrag.date}</div>{(() => { const template = lookup(templateDrag.id); if (!template) return null; return <div className="absolute rounded-xl border-2 border-dashed border-primary/70 bg-primary/10" style={{ left: templateDrag.screenX - template.previewEvent.width * FIXED_CARD_SCREEN_SCALE / 2, top: templateDrag.screenY - template.previewEvent.height * FIXED_CARD_SCREEN_SCALE / 2, width: template.previewEvent.width * FIXED_CARD_SCREEN_SCALE, height: template.previewEvent.height * FIXED_CARD_SCREEN_SCALE }}/>; })()}</div>}
+        {!touchUi && !immersive && selectedIds.size > 1 && <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-md border bg-card/95 px-2 py-1 text-[10px] text-muted-foreground shadow-sm">{selectedIds.size > 1 ? `已选择 ${selectedIds.size} 个事件 · 拖动可批量移动` : selectedIds.size === 1 ? "已选择事件 · 右侧可编辑" : "未选择事件"}</div>}
         {quickCreate && (
           <form data-quick-create onSubmit={submitQuickCreate} className={`absolute z-30 -translate-x-1/2 rounded-xl border bg-card p-3 text-card-foreground shadow-2xl ${touchUi ? "w-[min(288px,calc(100%-24px))]" : "w-72"}`} style={{ left: quickCreate.screenX, top: quickCreate.screenY }}>
             <div className="mb-2 flex items-center justify-between"><span className="text-[11px] font-semibold text-primary">{quickCreate.date} · 直接新增</span><button type="button" onClick={() => { setQuickCreate(null); setQuickTitle(""); }} className="grid h-6 w-6 place-items-center rounded text-muted-foreground hover:bg-secondary"><X className="h-3.5 w-3.5" /></button></div>
@@ -813,7 +976,7 @@ export function TimelineCanvas({ onEventOpened }: { onEventOpened?: () => void }
       <PresentationDialog open={presentationOpen} onOpenChange={setPresentationOpen} />
       <ImportantEventsDialog open={importantDialogOpen} onOpenChange={(open) => { setImportantDialogOpen(open); if (!open) setImportantEditId(null); }} initialEventId={importantEditId} />
       <TimelineViewsDialog open={timelineViewsOpen} onOpenChange={setTimelineViewsOpen}/>
-      <CardTemplateLibrary open={cardLibraryOpen} onOpenChange={(open) => { setCardLibraryOpen(open); localStorage.setItem("lifeWorkshop.cardLibraryOpen", String(open)); }} dark={theme === "dark"} compact={touchUi} onDragMove={moveTemplateDrag} onDrop={(templateId, clientX, clientY) => { void dropTemplate(templateId, clientX, clientY); if (touchUi) { setCardLibraryOpen(false); localStorage.setItem("lifeWorkshop.cardLibraryOpen", "false"); } }} onTapTemplate={(templateId) => void addTemplateAtView(templateId)} />
+      {!immersive && ((timelineOrientation === "horizontal" && !touchUi) || cardLibraryOpen) && <CardTemplateLibrary scope={bondScope} filterBy={(v)=>{setBondScope(v);selectEvent(null);setCardLibraryOpen(false);if(v&&v!=="hide"){setCategoryFilter("all");setEventScope("all");setDateScope("all");void selectTimelineView("view_all")}}} onLocate={locateMaterial} canDrag={true} open={cardLibraryOpen} onOpenChange={(open) => { setCardLibraryOpen(open); localStorage.setItem("lifeWorkshop.cardLibraryOpen", String(open)); }} dark={theme === "dark"} compact={touchUi} onDragMove={moveTemplateDrag} onDrop={dropTemplate} onTapTemplate={addTemplateAtView} />}
     </div>
   );
 }

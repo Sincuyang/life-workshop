@@ -284,7 +284,7 @@ export function defaultTimelineViews(now = new Date().toISOString()): TimelineVi
   return [
     { id: "view_all", name: "全部时间线", description: "汇总全部事件、特殊卡片与关键倒计时", builtIn: true, contentTypes: [], categoryIds: [], tags: [], sortOrder: 0, createdAt: now, updatedAt: now },
     { id: "view_life", name: "生活与旅行", description: "只查看生活、旅行相关普通事件", contentTypes: ["normal"], categoryIds: ["cat_life", "cat_travel"], tags: [], sortOrder: 1, createdAt: now, updatedAt: now },
-    { id: "view_special", name: "特殊事件", description: "纪念日、假期、DDL、倒计时和里程碑", contentTypes: ["anniversary", "holiday", "deadline", "countdown", "milestone"], categoryIds: [], tags: [], sortOrder: 2, createdAt: now, updatedAt: now },
+    { id: "view_special", name: "特殊事件", description: "纪念日、假期、DDL、倒计时和里程碑", contentTypes: ["anniversary", "holiday", "deadline", "countdown", "milestone", "life", "memory"], categoryIds: [], tags: [], sortOrder: 2, createdAt: now, updatedAt: now },
     { id: "view_countdown", name: "倒计时", description: "目标倒计时与关键重要日期", contentTypes: ["countdown", "important"], categoryIds: [], tags: [], sortOrder: 3, createdAt: now, updatedAt: now },
   ];
 }

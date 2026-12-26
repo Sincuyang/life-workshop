@@ -1,24 +1,9 @@
-import { useEffect, useState } from "react";
+import { useTodayKey } from "../../lib/useTodayKey";
+import { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import type { CameraState, ImportantEventRecord } from "../../types";
 import { AXIS, dateToAxisX } from "./coords";
-import { countdownFor, importantKindLabels, importantPriorityLabels, localDateKey } from "../../importantEvents";
-
-function useTodayKey() {
-  const [today, setToday] = useState(() => localDateKey());
-  useEffect(() => {
-    const refresh = () => setToday(localDateKey());
-    const timer = window.setInterval(refresh, 60_000);
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, []);
-  return today;
-}
+import { countdownFor, importantKindLabels, importantPriorityLabels } from "../../importantEvents";
 
 export function ImportantEventsLayer({
   events,
@@ -40,10 +25,21 @@ export function ImportantEventsLayer({
   interactive?: boolean;
 }) {
   const today = useTodayKey();
-  const [collapsed, setCollapsed] = useState(compact);
+  const [collapsed, setCollapsed] = useState(() => compact || localStorage.getItem("lifeWorkshop.railExpanded") !== "true");
   if (!events.length) return null;
   const axisY = camera.panY + AXIS.y * camera.zoom;
-  const sorted = [...events].sort((a, b) => a.startDate.localeCompare(b.startDate) || a.priority.localeCompare(b.priority));
+  const sorted = [...events].sort((a, b) => {
+    const pastA = (a.endDate || a.startDate) < today;
+    const pastB = (b.endDate || b.startDate) < today;
+    if (pastA !== pastB) return pastA ? 1 : -1;
+    return (pastA ? -1 : 1) * a.startDate.localeCompare(b.startDate) || a.priority.localeCompare(b.priority);
+  });
+  const first = sorted[0];
+  const summary = countdownFor(first, today);
+  const toggleRail = () => {
+    if (!compact) localStorage.setItem("lifeWorkshop.railExpanded", String(collapsed));
+    setCollapsed(!collapsed);
+  };
 
   return (
     <div data-important-layer className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-label="悬浮在时间线之上的重要事件">
@@ -63,9 +59,11 @@ export function ImportantEventsLayer({
       <section data-important-rail-compact={compact ? "true" : "false"} className={`${interactive ? "pointer-events-auto" : "pointer-events-none opacity-85"} absolute overflow-hidden rounded-xl border bg-card/95 shadow-[0_5px_18px_rgba(21,31,46,.09)] backdrop-blur-sm ${compact ? "inset-x-2 top-2" : "inset-x-3 top-3"}`}>
         <div className={`flex items-center gap-2 ${compact ? "h-8 px-2.5" : "h-9 px-3"}`}>
           <strong className={`${compact ? "text-[10px]" : "text-[11px]"} font-semibold`}>关键倒计时</strong>
-          <span className="hidden text-[9px] text-muted-foreground sm:inline">{events.length} 个重要事件 · 根据本机日期自动刷新</span>
-          <span className="ml-auto hidden items-center gap-1 text-[9px] text-muted-foreground lg:flex"><i className="h-1.5 w-1.5 rounded-full bg-destructive" />P0 硬截止 / 最重要</span>
-          <button type="button" data-toggle-important-rail onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setCollapsed((value) => !value); }} className="ml-1 grid h-6 w-6 place-items-center rounded text-muted-foreground hover:bg-secondary" title={collapsed ? "展开重要事件" : "收起重要事件"}>{collapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}</button>
+          {!compact && <button type="button" className="min-w-0 flex-1 truncate text-left text-xs text-muted-foreground hover:text-foreground" onPointerDown={e => e.stopPropagation()} onClick={toggleRail}>
+            {collapsed ? <>{first.title} · <strong className="font-medium text-primary">{summary.state} {summary.number} {summary.unit}</strong></> : "按日期排列，已结束的事件在后"}
+          </button>}
+          <span className="ml-auto shrink-0 text-xs text-muted-foreground">{events.length} 项</span>
+          <button type="button" data-toggle-important-rail aria-expanded={!collapsed} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); toggleRail(); }} className="ml-1 grid h-6 w-6 place-items-center rounded text-muted-foreground hover:bg-secondary" title={collapsed ? "展开重要事件" : "收起重要事件"}>{collapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}</button>
         </div>
         {!collapsed && <div className={`scrollbar-thin flex overflow-x-auto ${compact ? "gap-1.5 px-2 pb-2" : "gap-2 px-3 pb-3"}`} data-important-rail>
           {sorted.map((event) => {

@@ -106,8 +106,8 @@ export function buildAdaptiveScale(zoom: number, viewStartX: number, viewEndX: n
   if (pixelsPerYear >= 44) {
     const yearLabelOpacity = mode === "year" || mode === "month" || mode === "week" || mode === "day" ? 1 : smooth(pixelsPerYear, 44, 58);
     for (let year = Math.max(TIME_RANGE.startYear, startYear); year <= Math.min(TIME_RANGE.endYear, endYear); year += 1) {
-      if (year % 10 === 0) continue;
-      addLabel(`year-label-${year}`, localTime(year, 0, 1), String(year), -29, mode === "year" ? 12 : 10.5, yearLabelOpacity, 550, "foreground");
+      if (year % 10 === 0 && mode === "decade") continue;
+      addLabel(`year-label-${year}`, localTime(year, 0, 1), String(year), mode==="year"||mode==="decade"?-29:-42, mode === "year" ? 12 : 11.5, yearLabelOpacity, 550, "foreground");
     }
   }
 
@@ -123,15 +123,15 @@ export function buildAdaptiveScale(zoom: number, viewStartX: number, viewEndX: n
   }
 
   if (mode === "year" && pixelsPerMonth >= 8) {
-    const monthLabels = pixelsPerMonth >= 36;
+    const monthLabels = pixelsPerMonth >= 51;
     const quarterSpacing = pixelsPerMonth * 3;
     for (let year = Math.max(TIME_RANGE.startYear, startYear); year <= Math.min(TIME_RANGE.endYear, endYear); year += 1) {
       for (let month = 0; month < 12; month += 1) {
         const time = localTime(year, month, 1);
         if (time < visibleStart - DAY_MS * 31 || time > visibleEnd + DAY_MS * 31) continue;
         const quarter = month % 3 === 0;
-        if (monthLabels && month > 0) addLabel(`month-label-${year}-${month}`, time, `${month + 1}月`, 23, 10.5, smooth(pixelsPerMonth, 36, 50), 520, "muted");
-        else if (!monthLabels && quarter && pixelsPerYear >= 72 && quarterSpacing >= 18) addLabel(`quarter-label-${year}-${month}`, time, `${month + 1}月`, 23, 10.5, smooth(quarterSpacing, 18, 32), 520, "muted");
+        if (monthLabels) addLabel(`month-label-${year}-${month}`, time, `${month + 1}月`, 25, 15, 1, 650, "accent");
+        else if (!monthLabels && quarter && pixelsPerYear >= 72 && quarterSpacing >= 41) addLabel(`quarter-label-${year}-${month}`, time, `${month + 1}月`, 25, 15, 1, 650, "accent");
       }
     }
   }
@@ -142,8 +142,8 @@ export function buildAdaptiveScale(zoom: number, viewStartX: number, viewEndX: n
         const time = localTime(year, month, 1);
         if (time < visibleStart - DAY_MS * 31 || time > visibleEnd + DAY_MS * 31) continue;
         if (mode === "month" || pixelsPerMonth >= 44) {
-          const text = month === 0 ? `${year}年1月` : `${month + 1}月`;
-          addLabel(`primary-month-${year}-${month}`, time, text, mode === "month" ? 28 : 23, mode === "month" ? 12 : 10.5, mode === "month" ? 1 : smooth(pixelsPerMonth, 44, 58), month === 0 ? 650 : 560, month === 0 ? "foreground" : "muted");
+          const text = `${month + 1}月`;
+          addLabel(`primary-month-${year}-${month}`, time, text, -24, 17, 1, 700, "accent");
         }
       }
     }
@@ -151,7 +151,7 @@ export function buildAdaptiveScale(zoom: number, viewStartX: number, viewEndX: n
 
   if ((mode === "month" || mode === "week") && pixelsPerWeek >= 9) {
     const weekOpacity = 0.26 + smooth(pixelsPerWeek, 9, 24) * 0.48;
-    const showWeekLabels = pixelsPerWeek >= 22 && mode === "month";
+    const showWeekLabels = pixelsPerWeek >= 44 && mode === "month";
     for (let year = Math.max(TIME_RANGE.startYear, startYear); year <= Math.min(TIME_RANGE.endYear, endYear); year += 1) {
       for (let month = 0; month < 12; month += 1) {
         for (const day of [8, 15, 22, 29]) {
@@ -159,21 +159,24 @@ export function buildAdaptiveScale(zoom: number, viewStartX: number, viewEndX: n
           const time = localTime(year, month, day);
           if (time < visibleStart || time > visibleEnd) continue;
           addTick(`week-${year}-${month}-${day}`, time, mode === "week" ? 6 : 4.5, mode === "week" ? 1 : 0.8, mode === "week" ? 0.65 : weekOpacity);
-          if (showWeekLabels) addLabel(`week-label-${year}-${month}-${day}`, time, `${day}日`, 38, 9.5, smooth(pixelsPerWeek, 22, 34), 500, "muted");
+          if (showWeekLabels) addLabel(`week-label-${year}-${month}-${day}`, time, `${day}日`, 24, 15, 1, 650, "foreground");
         }
       }
     }
   }
 
-  if (mode === "week" && pixelsPerDay >= 9) {
+  if (mode === "week") {
+    const step=pixelsPerDay>=46?1:pixelsPerDay>=23?2:4;
     const opacity = smooth(pixelsPerDay, 9, 16);
     for (let year = startYear; year <= endYear; year += 1) {
       for (let month = 0; month < 12; month += 1) {
         const days = monthDays(year, month);
         for (let day = 1; day <= days; day += 1) {
-          if ([1, 8, 15, 22, 29].includes(day)) continue;
+          
           const time = localTime(year, month, day);
           if (time < visibleStart || time > visibleEnd) continue;
+          if((day-1)%step===0)addLabel(`day-label-${year}-${month}-${day}`,time,`${day}日`,24,15,1,650,"foreground");
+          if([1,8,15,22,29].includes(day))continue;
           addTick(`day-${year}-${month}-${day}`, time, 3.4, 0.7, opacity);
         }
       }
@@ -181,7 +184,7 @@ export function buildAdaptiveScale(zoom: number, viewStartX: number, viewEndX: n
   }
 
   if (mode === "day") {
-    const labelsEvery = pixelsPerDay >= 78 ? 1 : 4;
+    
     for (let year = startYear; year <= endYear; year += 1) {
       for (let month = 0; month < 12; month += 1) {
         const days = monthDays(year, month);
@@ -189,7 +192,7 @@ export function buildAdaptiveScale(zoom: number, viewStartX: number, viewEndX: n
           const time = localTime(year, month, day);
           if (time < visibleStart || time > visibleEnd) continue;
           addTick(`primary-day-${year}-${month}-${day}`, time, day === 1 ? 9 : 6.5, day === 1 ? 1.4 : 1, day === 1 ? 0.82 : 0.58);
-          if (day === 1 || day % labelsEvery === 0) addLabel(`day-label-${year}-${month}-${day}`, time, day === 1 ? `${month + 1}月1日` : `${day}日`, 27, 11.5, 1, day === 1 ? 650 : 540, day === 1 ? "foreground" : "muted");
+          addLabel(`day-label-${year}-${month}-${day}`,time,`${day}日`,24,16,1,650,"foreground");
         }
       }
     }
@@ -204,7 +207,7 @@ export function buildAdaptiveScale(zoom: number, viewStartX: number, viewEndX: n
               const time = localTime(year, month, day, hour);
               if (time < visibleStart || time > visibleEnd) continue;
               addTick(`hour-${year}-${month}-${day}-${hour}`, time, 3, 0.65, 0.28);
-              if (labelHours && (hour % (hourStep === 1 ? 1 : 6) === 0)) addLabel(`hour-label-${year}-${month}-${day}-${hour}`, time, `${String(hour).padStart(2, "0")}:00`, 44, 8.5, 0.7, 480, "muted");
+              if (labelHours && (hour % (hourStep === 1 ? 1 : 6) === 0)) addLabel(`hour-label-${year}-${month}-${day}-${hour}`, time, `${String(hour).padStart(2, "0")}:00`, 48, 11, 0.9, 480, "muted");
             }
           }
         }
@@ -212,5 +215,24 @@ export function buildAdaptiveScale(zoom: number, viewStartX: number, viewEndX: n
     }
   }
 
-  return { mode, pixelsPerYear, ticks, labels };
+  // Keep a month reference when zoomed into the middle of a month.
+  if((mode==="week"||mode==="day"||mode==="month")&&!labels.some(l=>l.text.endsWith("月")&&l.x>=viewStartX+24/zoom&&l.x<=viewEndX-24/zoom)){
+    const x=(viewStartX+viewEndX)/2;
+    const d=new Date(axisXToTime(x));
+    if(d.getFullYear()>=TIME_RANGE.startYear&&d.getFullYear()<=TIME_RANGE.endYear)
+      labels.push({key:"context-month",x,text:(d.getMonth()+1)+"月",offsetY:-24,fontSize:17,opacity:1,weight:700,tone:"accent"});
+  }
+  // Keep adjacent dates readable at month boundaries and scale transitions.
+  const visible: ScaleLabel[] = [];
+  const rightEdges = new Map<number, number>();
+  for (const label of labels.sort((a, b) => a.x - b.x)) {
+    if (label.opacity <= 0) continue;
+    const halfWidth = Array.from(label.text).reduce((sum, char) =>
+      sum + (char.charCodeAt(0) < 128 ? 0.69 : 1.07) * label.fontSize / 2, 0);
+    const center = label.x * zoom;
+    if (center - halfWidth < (rightEdges.get(label.offsetY) ?? -Infinity) + (/[月日]$/.test(label.text)?11:5)) continue;
+    rightEdges.set(label.offsetY, center + halfWidth);
+    visible.push(label);
+  }
+  return { mode, pixelsPerYear, ticks, labels: visible };
 }

@@ -1,0 +1,19 @@
+.template-panes{display:none}
+@media(max-width:1080px){
+  [data-templates-page]{flex-direction:column}
+  .template-panes{display:flex;padding:6px;gap:5px;border-bottom:1px solid hsl(var(--border))}
+  .template-panes button{flex:1;font-size:13px;padding:8px;border-radius:8px}
+  .template-panes button[aria-pressed=true]{background:hsl(var(--accent));font-weight:600}
+  [data-templates-page]>aside,[data-templates-page]>main{width:100%;min-width:0;min-height:0;flex:1 1 0;overflow:auto}
+  [data-templates-page] main>div{flex-wrap:wrap}
+  [data-templates-page] main>div.overflow-auto{flex:1 0 170px}
+  [data-templates-page]:not([data-pane="列表"])>aside:first-of-type,
+  [data-templates-page]:not([data-pane="结构"])>main,
+  [data-templates-page]:not([data-pane="字段"])>[data-template-inspector]{display:none}
+}
+@media(max-width:800px){
+  [data-event-content-workspace]{flex-direction:column}
+  [data-event-content-workspace]>aside{width:100%;height:40%;min-height:180px;border-bottom:1px solid hsl(var(--border))}
+  [data-event-content-workspace]>main{min-height:0}
+  [data-event-content-workspace] main .flex{flex-wrap:wrap}
+}

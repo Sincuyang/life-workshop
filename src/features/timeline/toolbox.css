@@ -1,0 +1,34 @@
+.material-box{inset:10px 10px 10px auto;width:min(342px,96%);overflow:hidden}
+.material-box[data-compact=true]{inset:auto 5px 5px;width:auto;min-height:min(240px,92%)}
+.material-box nav{display:flex;gap:2px;padding:5px;flex:none}
+.material-box nav button,.box-groups button{flex:1;font-size:12px;height:34px;border-radius:9px}
+.material-box nav button[aria-pressed=true],.box-groups button[aria-pressed=true]{color:hsl(var(--primary-foreground));background:hsl(var(--primary));font-weight:600}
+.box-groups{flex:none;overflow-y:auto;overscroll-behavior:contain;width:64px;background:hsl(var(--muted));padding:4px;scrollbar-width:thin}
+.box-groups button{display:block;width:100%;height:40px}
+.box-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:5px}
+.box-cell{position:relative;min-width:0;overflow:hidden;border-radius:12px;background:hsl(var(--muted)/.55)}
+.box-cell:hover{background:hsl(var(--accent))}
+.box-cell.wide{grid-column:1/-1}
+.box-cell>[role=button]{display:flex;align-items:center;flex-direction:column;justify-content:center;gap:6px;padding:16px 0 8px;user-select:none;cursor:grab;-webkit-touch-callout:none}
+.box-cell>[role=button]>span{font-size:29px;line-height:1.25;max-width:100%;overflow:hidden;white-space:nowrap}
+.box-cell b{font-weight:500;font-size:11px;white-space:nowrap;max-width:96%;overflow:hidden;text-overflow:ellipsis}
+.box-cell>button{position:absolute;right:0;top:0;width:24px;height:24px;font-size:14px;color:hsl(var(--muted-foreground))}
+.box-cell>button[aria-pressed=true]{color:#de9624}
+
+.batch-panel{display:flex;flex-direction:column;gap:9px;font-size:12px;padding:12px;overflow:auto;overscroll-behavior:contain}
+.batch-panel>*{flex:none}
+.batch-panel input,.batch-panel button{background:hsl(var(--muted));border-radius:8px;padding:6px;min-height:34px}
+.batch-panel button:hover{box-shadow:inset 0 0 0 1px currentColor}
+.batch-panel button[aria-pressed=true],.batch-panel [data-save-batch]{background:hsl(var(--primary));color:hsl(var(--primary-foreground))}
+.batch-panel button:disabled{opacity:.5}
+
+.material-box[data-moving=true]{opacity:0;pointer-events:none}
+.box-cell.wide [role=button]>div{touch-action:none}
+
+.material-box .box-groups button[data-bond-group]{font-size:11px;line-height:1.2}
+.material-box nav button{white-space:nowrap;font-size:11px}
+.material-box[data-compact=true]:has(.bond-select){min-height:min(355px,96%)}
+
+.material-box nav{overflow-x:auto;scrollbar-width:thin}
+.material-box nav button{min-width:40px;flex:1 0 auto}
+.material-box .box-cell small{line-height:1.5}

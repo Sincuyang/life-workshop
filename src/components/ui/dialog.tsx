@@ -13,11 +13,11 @@ export const DialogContent = forwardRef<
   ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ className, children, ...props }, ref) => (
   <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out" />
+    <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/35 backdrop-blur-[3px] data-[state=open]:animate-in data-[state=closed]:animate-out" />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 max-h-[calc(100vh-32px)] w-[min(560px,calc(100vw-28px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border bg-card text-card-foreground shadow-2xl outline-none",
+        "fixed left-1/2 top-1/2 z-50 max-h-[calc(100vh-32px)] w-[min(560px,calc(100vw-28px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl outline-none",
         className,
       )}
       {...props}
@@ -33,11 +33,11 @@ export const DialogContent = forwardRef<
 DialogContent.displayName = "DialogContent";
 
 export function DialogHeader({ className, ...props }: ComponentPropsWithoutRef<"div">) {
-  return <div className={cn("border-b px-6 pb-4 pt-5", className)} {...props} />;
+  return <div className={cn("border-b px-6 pb-4 pr-14 pt-5", className)} {...props} />;
 }
 
 export function DialogTitle({ className, ...props }: ComponentPropsWithoutRef<typeof DialogPrimitive.Title>) {
-  return <DialogPrimitive.Title className={cn("text-xl font-semibold tracking-tight", className)} {...props} />;
+  return <DialogPrimitive.Title className={cn("text-lg font-semibold", className)} {...props} />;
 }
 
 export function DialogDescription({ className, ...props }: ComponentPropsWithoutRef<typeof DialogPrimitive.Description>) {
@@ -45,5 +45,5 @@ export function DialogDescription({ className, ...props }: ComponentPropsWithout
 }
 
 export function DialogFooter({ className, ...props }: ComponentPropsWithoutRef<"div">) {
-  return <div className={cn("flex justify-end gap-2 border-t bg-muted/50 px-6 py-4", className)} {...props} />;
+  return <div className={cn("flex justify-end gap-2 border-t bg-card px-6 py-4", className)} {...props} />;
 }

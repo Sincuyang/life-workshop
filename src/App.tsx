@@ -1,13 +1,14 @@
+import {Studio} from "./pages/Studio";
+import { JournalPage } from "./pages/JournalPage";
 import { useEffect } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { DashboardPage } from "./pages/DashboardPage";
 import { TimelinePage } from "./pages/TimelinePage";
 import { AssetLibraryPage } from "./pages/AssetLibraryPage";
 import { SearchPage } from "./pages/SearchPage";
 import { BackupPage } from "./pages/BackupPage";
-import { CategoriesPage } from "./pages/CategoriesPage";
-import { TemplatesPage } from "./pages/TemplatesPage";
+import { MaterialsPage } from "./pages/MaterialsPage";
 import { ContentLibraryPage } from "./pages/ContentLibraryPage";
 import { EventContentWorkspace } from "./pages/EventContentWorkspace";
 import { DownloadPage } from "./pages/DownloadPage";
@@ -32,14 +33,17 @@ export default function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<DashboardPage />} />
+        <Route path="journal" element={<JournalPage />} />
         <Route path="timeline" element={<TimelinePage />} />
         <Route path="insights" element={<InsightsPage />} />
         <Route path="library" element={<AssetLibraryPage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="backup" element={<BackupPage />} />
         <Route path="sync" element={<CloudSyncPage />} />
-        <Route path="categories" element={<CategoriesPage />} />
-        <Route path="templates" element={<TemplatesPage />} />
+        <Route path="studio" element={<Studio/>} />
+        <Route path="materials" element={<MaterialsPage />} />
+        <Route path="categories" element={<Navigate replace to="/materials?tab=categories" />} />
+        <Route path="templates" element={<Navigate replace to="/materials?tab=templates" />} />
         <Route path="content-library" element={<ContentLibraryPage />} />
         <Route path="events/:eventId" element={<EventContentWorkspace />} />
         <Route path="download" element={<DownloadPage />} />

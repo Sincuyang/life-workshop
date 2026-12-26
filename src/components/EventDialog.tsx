@@ -1,3 +1,10 @@
+import {usePeople} from "./BondBook";
+import {BondFields} from "../features/timeline/BondCard";
+import {IdentityFields} from "../features/timeline/IdentityCard";
+import { MapPin, SmilePlus } from "lucide-react";
+import { lifeTypes, type LifeKind } from "../lib/life";
+import { Flag, Star } from "lucide-react";
+import { localDateValue } from "../lib/localDate";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlarmClock, Award, FileText, Heart, ImagePlus, Sun, Timer, Trash2 } from "lucide-react";
 import { useAppStore } from "../store";
@@ -14,12 +21,26 @@ function parseTags(value: string) {
   return [...new Set(value.split(/[,，、#\s]+/).map((tag) => tag.trim()).filter(Boolean))].slice(0, 8);
 }
 
-function localDateValue(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+function smallScreen() {
+  return window.innerWidth < 768 || window.matchMedia("(pointer: coarse)").matches;
+}
+
+function PendingFile({ file, remove }: { file: File; remove: () => void }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    if (!file.type.startsWith("image/")) { setUrl(""); return; }
+    const preview = URL.createObjectURL(file);
+    setUrl(preview);
+    return () => URL.revokeObjectURL(preview);
+  }, [file]);
+  return <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-xl bg-secondary">
+    {url ? <img src={url} alt={file.name} className="h-full w-full object-cover"/> : <span className="w-20 truncate text-xs">{file.name}</span>}
+    <button type="button" onClick={remove} aria-label={"移除 " + file.name} className="absolute right-0 top-0 grid h-9 w-9 place-items-center rounded-bl-xl bg-black/60 text-white"><Trash2 size={16}/></button>
+  </div>;
 }
 
 export function EventDialog() {
-  const { editorOpen, editingEventId, selectedEventId, events, assets, assetRefs, assetUrls, eventCategories, eventTemplates, templateVersions, templateNodes, closeEditor, createEvent, editEvent, addAssets, removePhoto, setCover } = useAppStore();
+  const { editorOpen, draftPhotos, draftDate, draftType, draftPosition,draftPerson, editingEventId, events, assets, assetRefs, assetUrls, eventCategories, eventTemplates, templateVersions, templateNodes, closeEditor, createEvent, editEvent, addAssets, removePhoto, setCover } = useAppStore();
   const editing = events.find((event) => event.id === editingEventId);
   const eventAssets = editing ? [...new Set(assetRefs.filter((ref) => ref.eventId === editing.id && (!ref.targetType || ref.targetType === "event")).map((ref) => ref.assetId))].map((assetId) => assets.find((asset) => asset.id === assetId)).filter((asset): asset is NonNullable<typeof asset> => Boolean(asset)) : [];
   const visualAssets = eventAssets.filter((asset) => asset.kind === "image" || asset.kind === "video");
@@ -27,7 +48,7 @@ export function EventDialog() {
   const attachments = eventAssets.filter((asset) => asset.kind !== "image" && asset.kind !== "video");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [date, setDate] = useState("2026-06-01");
+  const [date, setDate] = useState(() => localDateValue());
   const [category, setCategory] = useState<EventCategory>("未分类");
   const [tags, setTags] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -41,27 +62,32 @@ export function EventDialog() {
   const [mediaMode, setMediaMode] = useState<EventMediaMode>("video");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const {people}=usePeople();
+  const [personId,setPersonId]=useState("");
   const [mobileQuick, setMobileQuick] = useState(false);
+  const [quickAvailable, setQuickAvailable] = useState(false);
 
   useEffect(() => {
-    if (!editorOpen) return;
+    if (!editorOpen) { setFiles([]); return; }
     setTitle(editing?.title ?? "");
     setDescription(editing?.description ?? "");
-    setDate(editing?.date ?? events.find((event) => event.id === selectedEventId)?.date ?? localDateValue());
+    setDate(editing?.date ?? draftDate ?? localDateValue());
     setCategory(editing?.category ?? "未分类");
     setTags(editing?.tags.join(", ") ?? "");
-    setFiles([]);
+    setFiles(draftPhotos);
     setTemplateVersionId("");
     setTemplateRootIds([]);
     setContentType(editing?.contentType ?? (editing && (editing.coverAssetId || editing.mockImage) ? "mixed" : editing ? "text" : "mixed"));
-    setEventType(editing?.eventType ?? "normal");
-    setSpecialConfig(editing?.specialConfig ? { ...editing.specialConfig } : {});
+    setPersonId(editing?editing.personId??"":draftPerson??"");
+    setEventType(editing?.eventType ?? draftType ?? "normal");
+    setSpecialConfig(editing?.specialConfig ? { ...editing.specialConfig } : draftType==='life'?{lifeKind:'love'}:{});
     setMood(editing?.mood ? { ...editing.mood } : undefined);
     setFocusScore(editing?.focusScore);
     setMediaMode(editing?.mediaMode ?? "video");
-    setMobileQuick(!editing && window.innerWidth < 768);
+    setQuickAvailable(!editing && !draftType && (smallScreen() || draftPhotos.length > 0));
+    setMobileQuick(!editing && !draftType && (smallScreen() || draftPhotos.length > 0));
     setError("");
-  }, [editorOpen, editing]);
+  }, [editorOpen, editing, draftPhotos, draftDate,draftType,draftPerson]);
 
   const availableTemplates = eventTemplates.filter((template) => template.status === "active" && template.publishedVersionId);
   const templateRoots = templateVersionId ? templateNodes.filter((node) => node.templateVersionId === templateVersionId && node.parentId === null).sort((a, b) => a.order - b.order) : [];
@@ -74,10 +100,22 @@ export function EventDialog() {
     { value: "deadline" as const, icon: AlarmClock },
     { value: "countdown" as const, icon: Timer },
     { value: "milestone" as const, icon: Award },
+    { value: "life" as const, icon: Flag },
+    { value:"place" as const,icon:MapPin },
+    { value:"bond" as const,icon:Star },
+    { value:"identity" as const,icon:Flag },
+    { value:"activity" as const,icon:SmilePlus },
+    { value: "memory" as const, icon: Star },
   ];
 
   function chooseEventType(type: TimelineEventType) {
     setEventType(type);
+    if(type==="bond")setSpecialConfig({glyph:"💬",bond:"微信聊天"});
+    if(type==="identity")setSpecialConfig({pack:"大学生",glyph:"📚",fields:{}});
+    if(type==="place") setSpecialConfig({placeStatus:"想去"});
+    if(type==="activity") setSpecialConfig({glyph:"⭐",display:"图文"});
+    if (type === "life") setSpecialConfig({lifeKind: specialConfig.lifeKind ?? "love"});
+    if (type === "memory") setSpecialConfig({});
     if (type === "anniversary") setSpecialConfig((current) => ({ yearly: current.yearly ?? true }));
     if (type === "holiday") setSpecialConfig((current) => ({ holidayType: current.holidayType ?? "other", endDate: current.endDate && current.endDate >= date ? current.endDate : date }));
     if (type === "deadline") setSpecialConfig((current) => ({ dueTime: current.dueTime ?? "18:00", reminderMinutes: current.reminderMinutes ?? 60, completed: Boolean(current.completed) }));
@@ -86,22 +124,36 @@ export function EventDialog() {
     if (type === "normal") setSpecialConfig({});
   }
 
+  function addFiles(input: HTMLInputElement) {
+    const added = Array.from(input.files ?? []);
+    input.value = "";
+    if (!added.length) return;
+    const valid = added.filter(file => file.size <= 25 * 1024 * 1024);
+    setError(valid.length === added.length ? "" : "超过 25 MB 的文件未添加。");
+    setFiles(current => [...current, ...valid]);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    if (!title.trim()) return setError("请填写事件标题。");
+    if (saving) return;
+    const photoOnly = !editing && !title.trim() && eventType === "normal" && files.some(file => file.type.startsWith("image/"));
+    const fallback = eventType==="bond"?specialConfig.bond||"共同回忆":eventType === "life" && specialConfig.lifeKind !== "custom" ? lifeTypes[specialConfig.lifeKind ?? "love"] :
+      eventType === "memory" ? description.trim().slice(0,24) || "重要瞬间" : "";
+    if (!title.trim() && !photoOnly && !fallback) return setError(compact ? "请写一句话或选择照片。" : "请填写事件标题。");
     if (!date) return setError("请选择真实日期。");
     if (files.some((file) => file.size > 25 * 1024 * 1024)) return setError("单个文件不能超过 25 MB。");
     if (eventType === "holiday" && specialConfig.endDate && specialConfig.endDate < date) return setError("假期结束日期不能早于开始日期。");
     setSaving(true);
     try {
-      const normalizedSpecial: SpecialEventConfig | undefined = eventType === "normal" ? undefined : eventType === "anniversary" ? { yearly: Boolean(specialConfig.yearly) } : eventType === "holiday" ? { endDate: specialConfig.endDate && specialConfig.endDate >= date ? specialConfig.endDate : date, holidayType: specialConfig.holidayType ?? "other" } : eventType === "deadline" ? { dueTime: specialConfig.dueTime || "18:00", reminderMinutes: specialConfig.reminderMinutes ?? 60, completed: Boolean(specialConfig.completed) } : eventType === "countdown" ? { targetTime: specialConfig.targetTime || "00:00", countdownTheme: specialConfig.countdownTheme ?? "blue", keepAfterArrival: specialConfig.keepAfterArrival !== false } : { stage: specialConfig.stage?.trim() || undefined };
-      const input = { title: title.trim(), description: description.trim(), date, category, categoryId: eventCategories.find((item) => item.name === category)?.id, tags: parseTags(tags), files, templateVersionId: eventType === "normal" && templateVersionId ? templateVersionId : undefined, templateRootIds: eventType === "normal" && templateVersionId ? templateRootIds : undefined, contentType, eventType, specialConfig: normalizedSpecial, mood, focusScore, mediaMode: videoAssets.length || files.some((file) => file.type.startsWith("video/")) ? mediaMode : undefined };
+      const normalizedSpecial: SpecialEventConfig | undefined = (eventType==="bond"||eventType==="identity")?specialConfig:eventType==="place" ? {landmark:specialConfig.landmark,placeStatus:specialConfig.placeStatus??"想去",glyph:specialConfig.glyph} : eventType==="activity" ? {clock:specialConfig.clock,glyph:specialConfig.glyph?.trim()||"⭐",display:specialConfig.display??"图文"} : eventType === "normal" ? undefined : eventType === "anniversary" ? { yearly: Boolean(specialConfig.yearly) } : eventType === "holiday" ? { endDate: specialConfig.endDate && specialConfig.endDate >= date ? specialConfig.endDate : date, holidayType: specialConfig.holidayType ?? "other" } : eventType === "deadline" ? { dueTime: specialConfig.dueTime || "18:00", reminderMinutes: specialConfig.reminderMinutes ?? 60, completed: Boolean(specialConfig.completed) } : eventType === "countdown" ? { targetTime: specialConfig.targetTime || "00:00", countdownTheme: specialConfig.countdownTheme ?? "blue", keepAfterArrival: specialConfig.keepAfterArrival !== false } : eventType === "life" ? {lifeKind:specialConfig.lifeKind ?? "love"} : eventType === "memory" ? {} : { stage: specialConfig.stage?.trim() || undefined };
+      const input = {personId:personId||undefined, title: photoOnly ? date + " 的照片" : title.trim() || fallback, description: description.trim(), date, category, categoryId: eventCategories.find((item) => item.name === category)?.id, tags: parseTags(tags), files, templateVersionId: eventType === "normal" && templateVersionId ? templateVersionId : undefined, templateRootIds: eventType === "normal" && templateVersionId ? templateRootIds : undefined, contentType: photoOnly ? "image" as const : contentType, eventType, specialConfig: normalizedSpecial, mood, focusScore, mediaMode: videoAssets.length || files.some((file) => file.type.startsWith("video/")) ? mediaMode : undefined };
       if (editing) {
-        await editEvent(editing.id, { title: input.title, description: input.description, date: input.date, category: input.category, categoryId: input.categoryId, tags: input.tags, contentType, eventType, specialConfig: normalizedSpecial, mood, focusScore, mediaMode: input.mediaMode });
-        if (files.length) await addAssets(editing.id, files);
+        const patch = {personId:input.personId, title: input.title, description: input.description, date: input.date, category: input.category, categoryId: input.categoryId, tags: input.tags, contentType, eventType, specialConfig: normalizedSpecial, mood, focusScore, mediaMode: input.mediaMode };
+        if (files.length) await addAssets(editing.id, files,patch);
+        else await editEvent(editing.id,patch);
       } else {
-        await createEvent(input);
+        await createEvent({...input,position:draftPosition});
       }
       closeEditor();
     } catch (cause) {
@@ -113,17 +165,25 @@ export function EventDialog() {
 
   return (
     <Dialog open={editorOpen} onOpenChange={(open) => !open && closeEditor()}>
-      <DialogContent className="max-md:bottom-0 max-md:top-auto max-md:w-full max-md:max-w-none max-md:translate-y-0 max-md:rounded-b-none">
-        <form onSubmit={submit}>
+      <DialogContent data-event-entry onOpenAutoFocus={e => { if (smallScreen()) e.preventDefault(); }} className="max-md:bottom-0 max-md:top-auto max-md:w-full max-md:max-w-none max-md:translate-y-0 max-md:rounded-b-none">
+        <form onSubmit={submit} className="event-entry-form">
           <DialogHeader>
-            <DialogTitle>{editing ? "编辑事件" : "新建时间轴事件"}</DialogTitle>
-            <DialogDescription>事件内容保存到 IndexedDB；图片与事件关联，卡片位置可继续在画布中调整。</DialogDescription>
+            <DialogTitle>{editing ? "编辑事件" : compact ? "快速记录" : "新建时间轴事件"}</DialogTitle>
+            <DialogDescription className={compact ? "sr-only" : ""}>选择日期，添加文字或照片，保存到当前时间线。</DialogDescription>
           </DialogHeader>
-          <div className="scrollbar-thin grid max-h-[60vh] gap-4 overflow-auto px-6 py-5">
+          <div className="scrollbar-thin min-h-0 grid grid-cols-1 max-h-[60vh] gap-4 overflow-auto px-6 py-5">
             {error && <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+            {compact && <label className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-primary/40 bg-accent/50 text-sm font-medium text-primary">
+              <ImagePlus size={20}/>{files.length ? "继续添加照片" : "从相册添加照片"}
+              <input data-quick-photos type="file" accept="image/*" multiple className="sr-only" onChange={e => addFiles(e.currentTarget)}/>
+            </label>}
+            {files.length > 0 && <div className="flex gap-2 overflow-x-auto pb-1" data-pending-files>
+              {files.map((file, index) => <PendingFile key={index + file.name} file={file}
+                remove={() => setFiles(current => current.filter((_, i) => i !== index))}/>)}
+            </div>}
             <div className={`grid gap-2 ${compact ? "hidden" : ""}`}>
               <span className="text-sm font-medium">事件类型</span>
-              <div className="grid grid-cols-3 gap-2" data-event-type-selector>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-event-type-selector>
                 {typeOptions.map((option) => { const Icon = option.icon; const meta = specialEventTypeMeta[option.value]; return <button key={option.value} type="button" data-event-type-option={option.value} onClick={() => chooseEventType(option.value)} className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors ${eventType === option.value ? "border-primary bg-accent text-accent-foreground" : "bg-background hover:bg-secondary"}`}><Icon className="mt-0.5 h-4 w-4 shrink-0" /><span className="min-w-0"><strong className="block text-xs font-medium">{meta.label}</strong><span className="mt-0.5 block truncate text-[9px] opacity-65">{meta.description}</span></span></button>; })}
               </div>
             </div>
@@ -131,24 +191,43 @@ export function EventDialog() {
             {eventType === "holiday" && <div className="grid grid-cols-2 gap-3 rounded-lg border bg-background p-3"><label className="grid gap-1.5 text-xs font-medium">结束日期<input data-holiday-end type="date" min={date} max="2100-12-31" value={specialConfig.endDate ?? date} onChange={(event) => setSpecialConfig((current) => ({ ...current, endDate: event.target.value }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none" /></label><label className="grid gap-1.5 text-xs font-medium">假期类型<select data-holiday-type value={specialConfig.holidayType ?? "other"} onChange={(event) => setSpecialConfig((current) => ({ ...current, holidayType: event.target.value as SpecialEventConfig["holidayType"] }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none">{Object.entries(holidayTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label></div>}
             {eventType === "deadline" && <div className="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-3"><label className="grid gap-1.5 text-xs font-medium">截止时间<input data-deadline-time type="time" value={specialConfig.dueTime ?? "18:00"} onChange={(event) => setSpecialConfig((current) => ({ ...current, dueTime: event.target.value }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none" /></label><label className="grid gap-1.5 text-xs font-medium">提醒<select value={specialConfig.reminderMinutes ?? 60} onChange={(event) => setSpecialConfig((current) => ({ ...current, reminderMinutes: Number(event.target.value) }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none"><option value={0}>不提醒</option><option value={30}>提前 30 分钟</option><option value={60}>提前 1 小时</option><option value={180}>提前 3 小时</option><option value={1440}>提前 1 天</option></select></label><label className="flex items-end gap-2 pb-2 text-xs font-medium"><input type="checkbox" checked={Boolean(specialConfig.completed)} onChange={(event) => setSpecialConfig((current) => ({ ...current, completed: event.target.checked }))} />已完成</label></div>}
             {eventType === "countdown" && <div className="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-2"><label className="grid gap-1.5 text-xs font-medium">目标时间<input data-countdown-time type="time" value={specialConfig.targetTime ?? "00:00"} onChange={(event) => setSpecialConfig((current) => ({ ...current, targetTime: event.target.value }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none" /></label><label className="grid gap-1.5 text-xs font-medium">主题颜色<select data-countdown-theme value={specialConfig.countdownTheme ?? "blue"} onChange={(event) => setSpecialConfig((current) => ({ ...current, countdownTheme: event.target.value as SpecialEventConfig["countdownTheme"] }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none">{Object.entries(countdownThemeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="flex items-center gap-2 text-xs sm:col-span-2"><input type="checkbox" checked={specialConfig.keepAfterArrival !== false} onChange={(event) => setSpecialConfig((current) => ({ ...current, keepAfterArrival: event.target.checked }))} />目标日到达后继续保留到达状态卡片</label></div>}
+            {eventType === "life" && <div className="grid grid-cols-3 gap-2" role="group" aria-label="人生大事件类型">
+              {(Object.keys(lifeTypes) as LifeKind[]).map(kind=><button key={kind} type="button" data-life-kind={kind}
+                aria-pressed={specialConfig.lifeKind===kind} className="min-h-10 rounded-xl border text-sm aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                onClick={()=>{setSpecialConfig({lifeKind:kind}); if(!title.trim() || Object.values(lifeTypes).some(v=>v===title) || title==="人生大事件")setTitle(kind==="custom"?"":lifeTypes[kind]);}}>{lifeTypes[kind]}</button>)}
+            </div>}
+            {(people.length>0||eventType==="bond")&&<label className="grid gap-1 text-xs">关联人物<select data-person-choice value={personId} className="h-10 rounded-lg bg-muted px-2" onChange={e=>setPersonId(e.target.value)}><option value="">未关联 · 可在素材箱「情感」创建人物</option>{people.map(p=><option key={p.id} value={p.id}>{p.name} · {p.kind}</option>)}</select></label>}
+            {eventType==="bond"&&<BondFields config={specialConfig} onChange={setSpecialConfig}/>}
+            {eventType==="identity"&&<IdentityFields title={title} config={specialConfig} onChange={setSpecialConfig}/>}
+            {eventType==="place" && <div className="grid gap-2">
+              <label className="text-xs">填写地点名称，可在下方添加地标照片。</label>
+              <input aria-label="地标" className="h-10 rounded-xl border bg-background px-3" placeholder="地标或地区（选填）" value={specialConfig.landmark??""} onChange={e=>setSpecialConfig({...specialConfig,landmark:e.target.value})}/>
+              <div className="flex flex-wrap gap-1">{["想去","已计划","旅途中","已到访","想再去","曾经居住","特别重要","已取消"].map(s=><button key={s} data-place-status={s} type="button" aria-pressed={(specialConfig.placeStatus??"想去")===s} className="rounded-lg border px-3 py-2 text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={()=>setSpecialConfig({...specialConfig,placeStatus:s})}>{s}</button>)}</div>
+            </div>}
+            {eventType==="activity" && <div className="flex flex-wrap items-center gap-2">
+              <input type="time" aria-label="活动时间" className="h-10 rounded-lg border bg-background px-2" value={specialConfig.clock??""} onChange={e=>setSpecialConfig({...specialConfig,clock:e.target.value})}/>
+              <input aria-label="代表图形" maxLength={16} className="h-11 w-16 rounded-xl border bg-background text-center text-xl" value={specialConfig.glyph??"⭐"} onChange={e=>setSpecialConfig({...specialConfig,glyph:e.target.value})}/>
+              {(["图形","图文","标签","卡片"] as const).map(s=><button type="button" key={s} aria-pressed={(specialConfig.display??"图文")===s} className="rounded-lg border px-2 py-2 text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={()=>setSpecialConfig({...specialConfig,display:s})}>{s}</button>)}
+            </div>}
+            {eventType === "memory" && <p className="text-sm text-muted-foreground">写下想记住的那一刻。可以配照片，也可以只写文字。</p>}
             {eventType === "milestone" && <label className="grid gap-1.5 text-xs font-medium">所属人生阶段<input data-milestone-stage value={specialConfig.stage ?? ""} onChange={(event) => setSpecialConfig((current) => ({ ...current, stage: event.target.value }))} placeholder="例如：大学阶段、职业起步、个人创作" className="h-9 rounded-lg border bg-background px-2.5 text-xs outline-none" /></label>}
             <label className="grid gap-1.5 text-sm font-medium">
-              事件标题
-              <input className="h-10 rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} autoFocus placeholder="例如：完成第一次独立旅行" />
+              {eventType==="place"?"地点名称":compact ? "写一句话" : "事件标题"}
+              <input className="h-10 rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} autoFocus={!compact} placeholder={eventType==="place"?"例如：长白山":compact ? "选照片后可留空" : "例如：完成第一次独立旅行"} />
             </label>
-            <EventMoodPicker value={mood} onChange={setMood} />
-            <EventFocusPicker value={focusScore} onChange={setFocusScore} />
-            <div className="grid grid-cols-2 gap-3">
+            {!compact && <EventMoodPicker value={mood} onChange={setMood} />}
+            {!compact && <EventFocusPicker value={focusScore} onChange={setFocusScore} />}
+            <div className={compact ? "grid" : "grid grid-cols-2 gap-3"}>
               <label className="grid gap-1.5 text-sm font-medium">
                 {dateLabel}
                 <input type="date" min="2000-01-01" max="2100-12-31" className="h-10 rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" value={date} onChange={(e) => setDate(e.target.value)} />
               </label>
-              <label className="grid gap-1.5 text-sm font-medium">
+              {!compact && <label className="grid gap-1.5 text-sm font-medium">
                 分类
                 <select className="h-10 rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" value={category} onChange={(e) => setCategory(e.target.value as EventCategory)}>
                   {(eventCategories.length ? eventCategories.map((item) => item.name) : categories).map((item) => <option key={item}>{item}</option>)}
                 </select>
-              </label>
+              </label>}
             </div>
             <label className={`grid gap-1.5 text-sm font-medium ${compact ? "hidden" : ""}`}>
               描述
@@ -198,17 +277,18 @@ export function EventDialog() {
               </div>
             </div>}
             {editing && attachments.length > 0 && <div className="grid gap-2"><span className="text-sm font-medium">已关联附件</span>{attachments.map((asset) => <div key={asset.id} className="flex items-center justify-between rounded-lg border bg-background px-3 py-2 text-xs"><span className="min-w-0 truncate">{asset.name}</span><button type="button" className="text-destructive" onClick={() => removePhoto(editing.id, asset.id)}>移除</button></div>)}</div>}
-            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-3 text-sm hover:bg-secondary/60">
+            {!compact && <>            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-3 text-sm hover:bg-secondary/60">
               <span><span className="flex items-center gap-2 font-medium"><ImagePlus className="h-4 w-4" />添加图片或附件</span><span className="mt-1 block text-xs text-muted-foreground">支持图片、视频、PDF、文档等，单文件不超过 25 MB，不上传云端</span></span>
               <span className="rounded-md border bg-card px-3 py-1.5 text-xs font-medium">{files.length ? `已选 ${files.length} 个` : "选择文件"}</span>
-              <input type="file" accept="image/*,video/*,.pdf,.txt,.md,.csv,.doc,.docx,.xls,.xlsx,.zip" multiple className="hidden" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
-            </label>
-            {files.length > 0 && <div className="flex flex-wrap gap-1.5">{files.map((file) => <span key={`${file.name}-${file.size}`} className="rounded-md bg-secondary px-2 py-1 text-xs text-secondary-foreground">{file.name}</span>)}</div>}
-            {!editing && window.innerWidth < 768 && <button type="button" data-toggle-event-advanced onClick={() => setMobileQuick((current) => !current)} className="h-9 rounded-lg text-xs font-medium text-primary hover:bg-accent">{compact ? "更多设置：事件类型、描述、标签与模板" : "收起为快速记录"}</button>}
+              <input type="file" accept="image/*,video/*,.pdf,.txt,.md,.csv,.doc,.docx,.xls,.xlsx,.zip" multiple className="hidden" onChange={(e) => addFiles(e.currentTarget)} />
+            </label></>}
+
+
           </div>
           <DialogFooter>
+            {!editing && quickAvailable && <button type="button" data-toggle-event-advanced className="mr-auto min-h-10 px-1 text-sm font-medium text-primary" onClick={() => setMobileQuick(value => !value)}>{compact ? "更多设置" : "快速记录"}</button>}
             <Button type="button" variant="secondary" onClick={closeEditor}>取消</Button>
-            <Button type="submit" disabled={saving}>{saving ? "正在保存…" : editing ? "保存修改" : "创建事件"}</Button>
+            <Button type="submit" disabled={saving}>{saving ? "正在保存…" : editing ? "保存修改" : compact ? "保存" : "创建事件"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -12,6 +12,12 @@ const contentTypeOptions: Array<{ value: TimelineViewContentType; label: string;
   { value: "holiday", label: "假期", hint: specialEventTypeMeta.holiday.description },
   { value: "deadline", label: "DDL 截止事项", hint: specialEventTypeMeta.deadline.description },
   { value: "countdown", label: "倒计时事件", hint: specialEventTypeMeta.countdown.description },
+  { value: "life", label: "人生大事件", hint: specialEventTypeMeta.life.description },
+  { value:"place", label:"地点",hint:"想去与去过的地点" },
+  { value:"bond", label:"情感卡片",hint:"聊天、约会、旅行与关系变化" },
+  { value:"identity",label:"身份专属",hint:"课程、求职与项目记录" },
+  { value:"activity",label:"日常活动",hint:"图形与活动记录" },
+  { value: "memory", label: "重要瞬间", hint: specialEventTypeMeta.memory.description },
   { value: "milestone", label: "人生里程碑", hint: specialEventTypeMeta.milestone.description },
   { value: "important", label: "关键倒计时 / 重要日期", hint: "顶部关键倒计时与时间轴内同步卡片" },
 ];

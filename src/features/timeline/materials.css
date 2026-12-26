@@ -1,0 +1,31 @@
+[data-event-type=activity][data-event-card]{min-width:0;min-height:0;background:transparent!important;box-shadow:none!important}
+[data-event-type=activity][data-selected=true]{outline:3px dashed #809cd9}
+.symbol-face,.travel-print{height:100%;width:100%;container-type:size;position:relative;isolation:isolate}
+.symbol-face{display:grid;place-items:center;text-align:center}
+.symbol-face>div{display:flex;max-width:100%;align-items:center;flex-direction:column;gap:4cqh;line-height:1.1}
+.symbol-face span{font-size:min(58cqw,58cqh);filter:drop-shadow(0 4px 3px #15273c24);max-width:100%;overflow:hidden;white-space:nowrap}
+.symbol-face b,.symbol-face small{display:block;max-width:98cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18cqmin;border-radius:40px;padding:4cqmin 8cqmin;color:#233440;background:#fff9eb}
+.symbol-face[data-display=图形] span{font-size:80cqmin}
+.symbol-face[data-display=标签]>div,.symbol-face[data-display=卡片]>div{border-radius:18cqmin;background:#fff5df;gap:2cqmin;padding:6cqmin;color:#243342}
+.symbol-face[data-display=标签]>div{flex-direction:row}
+.symbol-face[data-display=标签] span{font-size:24cqmin;flex:none}
+.symbol-face[data-display=标签] b,.symbol-face[data-display=卡片] b{font-size:16cqmin;padding:0;background:none;max-width:85cqmin}
+.symbol-face[data-display=卡片] span{font-size:31cqmin}
+.symbol-face small{font-size:11cqmin;line-height:1.35;background:none;padding:0;max-width:84cqmin}
+.travel-print{background:#294758;display:flex;flex-direction:column;justify-content:space-between;padding:5%;color:white}
+.travel-print>img,.travel-print>svg,.travel-print:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.travel-print:after{content:"";background:linear-gradient(#0c182b66,transparent 35%,#0a1f34df);z-index:-1}
+.travel-print header{display:flex;align-items:center;justify-content:space-between;font-size:4.5cqw;letter-spacing:.04em}
+.travel-print b{border-radius:30px;background:#fff5dc;padding:1.6cqw 3cqw;color:#284a43}
+.travel-print[data-wish=true] b{background:#22354a99;border:1px dashed white;color:white}
+.travel-print strong,.travel-print span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.travel-print strong{font:700 11cqw/1.35 Georgia,"Songti SC",serif;letter-spacing:.06em}
+.travel-print span{font-size:4.7cqw;letter-spacing:.12em}
+
+[data-glyph="🟢"]{position:relative;display:inline-block}
+[data-glyph="🟢"]:before,[data-glyph="🟢"]:after{content:"";position:absolute;left:21%;top:28%;width:48%;height:36%;border-radius:55%;background:radial-gradient(circle at 31% 39%,#129761 6%,transparent 8%),radial-gradient(circle at 67% 39%,#129761 6%,transparent 8%),#fff;box-shadow:0 1px 2px #00723e80}
+[data-glyph="🟢"]:after{left:45%;top:45%;width:37%;height:30%}
+
+.symbol-face:has(.stamp-clock)>div{gap:2cqmin}
+.symbol-face:has(.stamp-clock) span{font-size:46cqmin}
+.stamp-clock{font-size:15cqmin;font-weight:650;color:hsl(var(--foreground));line-height:1.1}

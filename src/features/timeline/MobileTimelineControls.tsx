@@ -1,5 +1,7 @@
+import {TodayControl} from "./TodayControl";
+import { AgeBook } from "./AgeBook";
 import { useState } from "react";
-import { CalendarRange, Clock3, Hand, Layers3, LayoutGrid, LocateFixed, Minus, Palette, PencilLine, Plus, Repeat2, SlidersHorizontal, Star, X } from "lucide-react";
+import { CalendarRange, Clock3, Hand, Layers3, LayoutGrid, Minus, Palette, PencilLine, Plus, Repeat2, SlidersHorizontal, Star, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { importantKindLabels } from "../../importantEvents";
 import type { EventCategoryRecord, ImportantEventKind, PresentationRecord, TimelineOrientation, TimelineViewRecord } from "../../types";
@@ -36,7 +38,7 @@ interface Props {
   onContinuousAddChange: (enabled: boolean) => void;
   onAddEvent: () => void;
   onOpenCardLibrary: () => void;
-  onLocateToday: () => void;
+  onLocateToday: (days:number) => void;
   onZoomOut: () => void;
   onZoomIn: () => void;
   onOpenPresentation: () => void;
@@ -54,9 +56,11 @@ export function MobileTimelineControls(props: Props) {
         <button type="button" data-mobile-mode="browse" aria-pressed={!editing} onClick={() => props.onModeChange("browse")} className={`flex h-8 items-center gap-1 rounded-md px-2 text-[10px] font-medium ${!editing ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}><Hand className="h-3.5 w-3.5"/>浏览</button>
         <button type="button" data-mobile-mode="edit" aria-pressed={editing} onClick={() => props.onModeChange("edit")} className={`flex h-8 items-center gap-1 rounded-md px-2 text-[10px] font-medium ${editing ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}><PencilLine className="h-3.5 w-3.5"/>编辑</button>
       </div>
-      <Button data-mobile-open-card-library size="sm" variant="secondary" onClick={props.onOpenCardLibrary} className="h-9 shrink-0 px-2.5"><LayoutGrid className="h-3.5 w-3.5"/>卡片库</Button>
+      <AgeBook compact/><button type="button" data-mobile-tools-toggle onClick={() => setToolsOpen(true)} className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-[11px] font-medium text-muted-foreground"><SlidersHorizontal className="h-3.5 w-3.5"/>设置</button>
+      <button type="button" className="h-10 shrink-0 rounded-lg bg-secondary px-3 text-xs font-medium" onClick={() => props.onOrientationChange("vertical")}>竖向</button>
       <Button data-mobile-add-event size="sm" onClick={props.onAddEvent} className="h-9 shrink-0 px-2.5"><Plus className="h-3.5 w-3.5"/>新增</Button>
-      <Button size="sm" variant="secondary" onClick={props.onLocateToday} className="h-9 shrink-0 px-2.5"><LocateFixed className="h-3.5 w-3.5"/>今天</Button>
+      <Button data-mobile-open-card-library size="sm" variant="secondary" onClick={props.onOpenCardLibrary} className="h-9 shrink-0 px-2.5"><LayoutGrid className="h-3.5 w-3.5"/>素材箱</Button>
+      <TodayControl locate={props.onLocateToday}/>
       <div className="flex h-9 shrink-0 items-center overflow-hidden rounded-lg border bg-background">
         <button type="button" className="grid h-8 w-8 place-items-center text-muted-foreground" onClick={props.onZoomOut} title="缩小" aria-label="缩小"><Minus className="h-3.5 w-3.5"/></button>
         <span className="h-5 w-px bg-border"/>
@@ -64,7 +68,6 @@ export function MobileTimelineControls(props: Props) {
       </div>
       <select aria-label="切换时间线视图" value={props.activeViewId} onChange={(event) => props.onViewChange(event.target.value)} className="h-9 max-w-32 shrink-0 rounded-lg border bg-background px-2 text-[11px] outline-none">{props.timelineViews.map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
       <button type="button" data-mobile-date-scope={props.dateScope} onClick={() => props.onDateScopeChange(props.dateScope === "all" ? "past" : props.dateScope === "past" ? "future" : "all")} className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium ${props.dateScope === "all" ? "bg-background text-muted-foreground" : "border-primary bg-accent text-accent-foreground"}`} title="切换全部日期、只看过去或只看将来"><CalendarRange className="h-3.5 w-3.5"/>{props.dateScope === "all" ? "全部日期" : props.dateScope === "past" ? "只看过去" : "只看将来"}</button>
-      <button type="button" data-mobile-tools-toggle onClick={() => setToolsOpen(true)} className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-[11px] font-medium text-muted-foreground"><SlidersHorizontal className="h-3.5 w-3.5"/>设置</button>
     </div>
 
     {toolsOpen && <>

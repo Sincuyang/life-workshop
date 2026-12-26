@@ -344,7 +344,7 @@ async function applyRemoteChanges(
   const downloaded: BlobRecord[] = [];
   let downloadedBlobs = 0;
   for (const [key, change] of remote) {
-    if (skipKeys.has(key)) continue;
+    if (skipKeys.has(key) || (change.deleted && !records.has(key))) continue;
     if (!change.deleted && records.get(key)?.hash === change.contentHash) continue;
     if (change.deleted) {
       writes.push({ collection: change.collection, id: change.id, data: null });
@@ -362,6 +362,11 @@ async function applyRemoteChanges(
     await db.transaction("rw", [...LOCAL_TABLES], async () => {
       for (const write of writes) {
         const table = db.table(write.collection);
+        const current = await table.get(write.id);
+        const snapshot = records.get(recordKey(write.collection, write.id));
+        if ((current === undefined ? undefined : stableStringify(current)) !== snapshot?.payload) {
+          throw new Error("同步期间本地记录发生变化，已暂停覆盖，请重新同步。");
+        }
         if (write.data) await table.put(write.data);
         else await table.delete(write.id);
       }
@@ -413,6 +418,12 @@ async function runSync(config: CloudflareSyncConfig, resolution?: "local" | "clo
   const localChanges = createLocalChanges(localRecords, localBlobs.hashes, baseline);
   const remote = await fetchRemoteChanges(config, baseline.cursor);
   const remoteLatest = latestRemoteChanges(remote.changes);
+  // Ignore echoes of acknowledged uploads, even if the user has edited again.
+  for (const [key, change] of remoteLatest) {
+    if (!change.deleted && baseline.records[key] === change.contentHash) {
+      remoteLatest.delete(key);
+    }
+  }
   const localChangeByKey = new Map(localChanges.map((change) => [recordKey(change.collection, change.id), change]));
   const conflicts: CloudflareSyncConflict[] = [];
   for (const [key, localChange] of localChangeByKey) {
@@ -435,34 +446,18 @@ async function runSync(config: CloudflareSyncConfig, resolution?: "local" | "clo
   const skipRemote = resolution === "local" ? conflictKeys : new Set<string>();
   const applied = await applyRemoteChanges(config, remoteLatest, localRecords, localBlobs.hashes, skipRemote);
 
-  if (resolution === "cloud") {
-    for (const key of conflictKeys) {
-      const remoteChange = remoteLatest.get(key);
-      if (remoteChange) baseline.records[key] = remoteChange.deleted ? "" : remoteChange.contentHash;
-    }
-    const remainingLocal = await readLocalRecords();
-    const remainingBlobs = await prepareLocalBlobs(remainingLocal, baseline);
-    const remainingChanges = createLocalChanges(remainingLocal, remainingBlobs.hashes, baseline).filter((change) => !conflictKeys.has(recordKey(change.collection, change.id)));
-    for (const change of remainingChanges) {
-      if (!change.deleted && change.collection === "assets" && change.blobHash) {
-        const blob = localBlobs.uploads.get(change.blobHash)?.blob;
-        if (blob) await uploadBlob(config, change.blobHash, blob);
-      }
-    }
-    let pushed = 0;
-    try { pushed = await pushChanges(config, remainingChanges); } catch (error) {
-      if (error instanceof CloudflareConflictError) return handleConflictResponse(config, error.conflicts, baseline);
-      throw error;
-    }
-    return finalizeSync(config, baseline, pushed, applied.applied, 0, applied.downloadedBlobs, baseline.cursor);
-  }
-
-  for (const change of localChanges) {
-    if (change.deleted || change.collection !== "assets" || !change.blobHash) continue;
+  const pending = localChanges.filter(change =>
+    resolution !== "cloud" || !conflictKeys.has(recordKey(change.collection, change.id)));
+  const uploaded = new Set<string>();
+  for (const change of pending) {
+    if (change.deleted || change.collection !== "assets" || !change.blobHash || uploaded.has(change.blobHash)) continue;
     const upload = localBlobs.uploads.get(change.blobHash);
-    if (upload) await uploadBlob(config, upload.sha256, upload.blob);
+    if (upload) {
+      await uploadBlob(config, upload.sha256, upload.blob);
+      uploaded.add(change.blobHash);
+    }
   }
-  const changesToPush = localChanges.map((change) => {
+  const changesToPush = pending.map((change) => {
     const key = recordKey(change.collection, change.id);
     const remoteConflict = resolution === "local" && conflictKeys.has(key) ? remoteLatest.get(key) : undefined;
     return remoteConflict ? { ...change, baseHash: remoteConflict.deleted ? null : remoteConflict.contentHash } : change;
@@ -474,7 +469,22 @@ async function runSync(config: CloudflareSyncConfig, resolution?: "local" | "clo
     if (error instanceof CloudflareConflictError) return handleConflictResponse(config, error.conflicts, baseline);
     throw error;
   }
-  return finalizeSync(config, baseline, pushed, applied.applied, localBlobs.uploads.size, applied.downloadedBlobs, remote.cursor);
+  // A fresh status cursor or DB read could acknowledge unseen concurrent edits.
+  const records = Object.fromEntries([...localRecords].map(([key, record]) => [key, record.hash]));
+  for (const [key, change] of remoteLatest) {
+    if (skipRemote.has(key)) continue;
+    if (change.deleted) delete records[key];
+    else records[key] = change.contentHash;
+    if (change.collection === "assets") {
+      delete localBlobs.signatures[change.id];
+      if (change.deleted || !change.blobHash) delete localBlobs.hashes[change.id];
+      else localBlobs.hashes[change.id] = change.blobHash;
+    }
+  }
+  return finalizeSync({
+    cursor: remote.cursor, records, blobs: localBlobs.hashes,
+    blobSignatures: localBlobs.signatures, syncedAt: new Date().toISOString(),
+  }, pushed, applied.applied, uploaded.size, applied.downloadedBlobs);
 }
 
 async function handleConflictResponse(config: CloudflareSyncConfig, conflicts: CloudflareSyncConflict[], baseline: CloudflareSyncBaseline): Promise<CloudflareSyncResult> {
@@ -488,29 +498,14 @@ async function handleConflictResponse(config: CloudflareSyncConfig, conflicts: C
 }
 
 async function finalizeSync(
-  config: CloudflareSyncConfig,
-  baseline: CloudflareSyncBaseline,
+  nextBaseline: CloudflareSyncBaseline,
   pushed: number,
   pulled: number,
   uploadedBlobs: number,
   downloadedBlobs: number,
-  cursor: number,
 ) {
-  await useAppStore.getState().initialize();
-  const statusResponse = await workerFetch(config, "/v1/status");
-  if (!statusResponse.ok) throw new Error(await readError(statusResponse));
-  const remoteStatus = await statusResponse.json() as { cursor: number };
-  const finalRecords = await readLocalRecords();
-  const signatureBase: CloudflareSyncBaseline = { ...baseline, blobSignatures: baseline.blobSignatures };
-  const finalBlobs = await prepareLocalBlobs(finalRecords, signatureBase);
-  const nextBaseline: CloudflareSyncBaseline = {
-    cursor: Math.max(cursor, remoteStatus.cursor),
-    records: Object.fromEntries([...finalRecords].map(([key, record]) => [key, record.hash])),
-    blobs: finalBlobs.hashes,
-    blobSignatures: finalBlobs.signatures,
-    syncedAt: new Date().toISOString(),
-  };
   saveBaseline(nextBaseline);
+  if (pulled) await useAppStore.getState().initialize();
   const result: CloudflareSyncResult = {
     status: "synced", pushed: Math.max(pushed, 0), pulled: Math.max(pulled, 0),
     uploadedBlobs, downloadedBlobs, cursor: nextBaseline.cursor, syncedAt: nextBaseline.syncedAt,

@@ -1,5 +1,8 @@
-import type { CameraState, PresentationRecord } from "../../types";
-import { AXIS } from "./coords";
+import {EventNode} from "./TimelineSvg";
+import {RoundDate} from "./RoundDate";
+import {StudioLine,mainSkin} from "../../components/StudioLine";
+import type { CameraState, TimelineEvent, PresentationRecord } from "../../types";
+import { AXIS,dateToAxisX } from "./coords";
 import { buildAdaptiveScale } from "./adaptiveScale";
 import { presentationGradients } from "../../presentations";
 
@@ -10,17 +13,18 @@ import { presentationGradients } from "../../presentations";
  * zoomed month still contains several complete rainbow transitions.
  */
 export function TimelineScaleOverlay({
-  camera,
+  events,selectedId,camera,
   viewport,
   presentation,
   thickness,
 }: {
-  camera: CameraState;
+  events:TimelineEvent[];selectedId:string|null;camera: CameraState;
   viewport: { width: number; height: number };
   presentation: PresentationRecord;
   thickness: number;
 }) {
   if (!viewport.width || !viewport.height) return null;
+  const custom=mainSkin();
   const viewStartX = -camera.panX / camera.zoom;
   const viewEndX = (viewport.width - camera.panX) / camera.zoom;
   const scale = buildAdaptiveScale(camera.zoom, viewStartX, viewEndX);
@@ -37,6 +41,7 @@ export function TimelineScaleOverlay({
   const gradientId = "screen-timeline-gradient";
 
   return <svg
+    data-scale-mode={scale.mode}
     data-timeline-scale-overlay
     data-screen-gradient-cycles={cycles}
     className="pointer-events-none absolute inset-0 z-[28] h-full w-full overflow-hidden"
@@ -55,8 +60,7 @@ export function TimelineScaleOverlay({
 
     {lineEnd > lineStart && <>
       <line data-timeline-axis-visible x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY} stroke="none" strokeWidth={thickness / camera.zoom} opacity="0" />
-      <line data-screen-axis-shadow x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY} stroke="hsl(var(--background))" strokeWidth={thickness + 2} strokeLinecap="round" opacity=".72" />
-      <line data-screen-axis x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY} stroke={`url(#${gradientId})`} strokeWidth={thickness} strokeLinecap="round" />
+      {custom?<StudioLine x={lineStart} y={axisScreenY} u={lineEnd} v={axisScreenY} s={{...custom,shape:"直线"}}/>:<line data-screen-axis x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY} stroke={`url(#${gradientId})`} strokeWidth={thickness} strokeLinecap="round" />}
     </>}
 
     {scale.ticks.map((tick) => {
@@ -75,11 +79,20 @@ export function TimelineScaleOverlay({
       />;
     })}
 
+    {events.map(event=>{
+      const x=camera.panX+dateToAxisX(event.date)*camera.zoom;
+      if(x< -12||x>viewport.width+12)return null;
+      const selected=event.id===selectedId;
+      return <g key={event.id} transform={"translate("+x+" "+(axisScreenY-AXIS.y)+")"}>
+        <EventNode event={event} nx={0} u={1} selected={selected}/>
+      </g>
+    })}
     {scale.labels.map((label) => {
       const x = camera.panX + label.x * camera.zoom;
       const y = axisScreenY + label.offsetY;
       if (x < -100 || x > viewport.width + 100 || y < 8 || y > viewport.height - 8) return null;
       const fill = label.tone === "accent" ? "hsl(var(--primary))" : label.tone === "foreground" ? "hsl(var(--foreground))" : "hsl(var(--muted-foreground))";
+      if (/[月日]$/.test(label.text)) return <g key={label.key} data-screen-scale-label={label.key.split("-")[0]}><RoundDate text={label.text} x={x} y={y} color={fill} size={label.fontSize} badge/></g>;
       return <text
         key={`screen-${label.key}`}
         data-screen-scale-label={label.key.split("-")[0]}
