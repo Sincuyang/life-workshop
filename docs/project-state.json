@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T15:24:30.637Z",
+  "updatedAt": "2026-12-26T15:25:15.949Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,10 +14,8 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [
-      "K21"
-    ],
-    "summary": "deepseek 正在执行 K21：抽取完整版模块注册与导航元数据，减少路由标题菜单重复耦合，保持现有功能、数据与界面不变",
+    "activeTaskIds": [],
+    "summary": "K21: waiting_merge → completed",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -900,13 +898,15 @@
       "id": "K21",
       "title": "抽取完整版模块注册与导航元数据，减少路由标题菜单重复耦合，保持现有功能、数据与界面不变",
       "description": "抽取完整版模块注册与导航元数据，减少路由标题菜单重复耦合，保持现有功能、数据与界面不变",
-      "status": "in_progress",
+      "status": "completed",
       "model": "deepseek",
       "risk": "low",
       "complexity": "low",
       "dependsOn": [],
       "acceptance": "复现并确认“抽取完整版模块注册与导航元数据，减少路由标题菜单重复耦合，保持现有功能、数据与界面不变”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
-      "commits": [],
+      "commits": [
+        "448867ce44599f0045aa7184d66b65db88646557"
+      ],
       "files": [],
       "progress": [
         {
@@ -919,10 +919,10 @@
       "source": "intake",
       "createdAt": "2026-12-26T15:21:31.260Z",
       "previousStatus": "pending_claim",
-      "assignee": "deepseek",
       "claimedAt": "2026-12-26T15:21:39.307Z",
-      "leaseExpiresAt": "2026-12-26T19:21:39.307Z",
-      "branch": "dev/deepseek"
+      "branch": "dev/deepseek",
+      "submittedBy": "deepseek",
+      "reviewNotes": "自查通过：路由/导航/标题顺序文案有契约回归，无数据/依赖/配置变更，纳入完整版"
     }
   ],
   "decisions": [
@@ -1056,6 +1056,36 @@
       "taskId": "K21",
       "from": "deepseek",
       "message": "模块元数据 JSON/注册表完成，App 路由与 AppShell 标题/桌面导航/手机主导航/抽屉菜单统一从注册表派生；新增注册表契约回归。typecheck、npm test、完整生产构建、studio baseline 已通过，待文档回写提交。"
+    },
+    {
+      "id": "evt-2026-12-26T15:25:13.254Z-7",
+      "at": "2026-12-26T15:25:13.254Z",
+      "type": "review.requested",
+      "taskId": "K21",
+      "from": "deepseek",
+      "to": "waiting_review",
+      "commit": "448867ce44599f0045aa7184d66b65db88646557",
+      "message": "模块注册表改造通过类型检查、npm test、完整构建和真实浏览器 baseline；等待复核"
+    },
+    {
+      "id": "evt-2026-12-26T15:25:14.569Z-8",
+      "at": "2026-12-26T15:25:14.569Z",
+      "type": "review.approved",
+      "taskId": "K21",
+      "from": "deepseek",
+      "to": "waiting_merge",
+      "commit": "448867ce44599f0045aa7184d66b65db88646557",
+      "message": "自查通过：路由/导航/标题顺序文案有契约回归，无数据/依赖/配置变更，纳入完整版"
+    },
+    {
+      "id": "evt-2026-12-26T15:25:15.949Z-9",
+      "at": "2026-12-26T15:25:15.949Z",
+      "type": "task.completed",
+      "taskId": "K21",
+      "from": "deepseek",
+      "to": "completed",
+      "commit": "448867ce44599f0045aa7184d66b65db88646557",
+      "message": "已合并到 dev/deepseek；完整版保持全部模块，暂不多变体"
     }
   ]
 }
