@@ -8,7 +8,7 @@
 
 > **完整版内聚第一步（K21，已完成 · `448867c`）：** 用户暂缓多变体，先做完整版低耦合。`src/modules/registry.json` 集中 13 个页面模块的 id/路由/标题/图标/桌面与手机导航顺序，`registry.ts` 是唯一页面组合根；`App.tsx` 与 `AppShell.tsx` 从它生成，不再各自维护页面、标题、菜单三份列表。仍静态导入全部页面、单一完整包；未实现变体剔除/运行时隐藏/store 解耦。D16；后续高风险 store/domain 边界仍未开始。
 
-> **AI 助手导入容错（K22）：** `src/lib/aiImport.ts` 标准 JSON 优先、Markdown 围栏/回复文字提取、失败后最小修复（反斜杠/注释/尾逗号/字符串内换行）、失败中文原因+原回复位置+一键修复；`draftFromData` 显式校验 cards 结构/唯一 ID/parent/循环。`Assistant.tsx` 保留原文并在修复成功后预览/创建，旧 YAML/`extract`/旅程轴回归保持。D17。
+> **AI 助手导入容错（K22，已完成 · `792ab20`）：** `src/lib/aiImport.ts` 标准 JSON 优先、Markdown 围栏/回复文字提取、失败后最小修复（反斜杠/注释/尾逗号/字符串内换行）、失败中文原因+原回复位置+一键修复；`draftFromData` 显式校验 cards 结构/唯一 ID/parent/循环。`Assistant.tsx` 保留原文并在修复成功后预览/创建，旧 YAML/`extract`/旅程轴回归保持。D17。未重发 APK。
 
 入口 [AGENTS](../AGENTS.md)。完整模型交接与逐任务记录见 [HANDOFF](HANDOFF.md)，问题见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。本页保留当前接手所需摘要；历史沉入 [CHANGELOG](CHANGELOG.md)。
 
@@ -32,7 +32,7 @@
 | `npm run build -- --outDir artifacts/context/k12-build` | 退出 0，1834 模块；主 JS 1,158.88 kB（gzip 363.67 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k14-build` | 退出 0，1835 模块；主 JS 1,163.37 kB（gzip 365.16 kB）、CSS 108.46 kB（gzip 22.92 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `node scripts/context.cjs check` | 退出 0：`25 files, local links, 10 skills, 14 named routes, schema markers and project-state OK`；同时校验 v2 共享状态结构、真实路径/任务引用/提交/事件/镜像索引。 |
-| `node scripts/context.cjs audit` | 退出 0：`files: 216, lines: 25957, src: 128, staticReach: 128, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `node scripts/context.cjs audit` | 退出 0：`files: 219, lines: 26672, src: 129, staticReach: 129, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
 | `npm run typecheck` / `npm run build` / `studio-smoke baseline`（K21） | 通过；注册表改造后 1839 模块、单 JS 1,164.83 kB（gzip 365.91 kB）、CSS 108.46 kB；临时 Vite 上真实 Edge `/studio` baseline 通过。仍完整版单包，未做变体构建。 |
 | AI 导入容错（K22） | `npm test` 新增 `assistant-import-regression.cjs` 通过（标准/Markdown JSON、多平台代表性格式、合法转义保留、错误位置/原文保留、cards/parent/循环）；`typecheck`/`build`（1840模块、JS1,174.00kB/gzip368.99kB、CSS108.63kB）通过；真实 Edge `assistant-browser-smoke.cjs` 通过：截断错误保留原文→反斜杠+尾逗号修复预览→创建画布落库正文正确。 |
 | 标准 `node --experimental-websocket scripts/studio-smoke.cjs` | K11 后首次失败于合成 WebM `readyState>=1` 超时，第二次退出 0，包含新增 `Studio payload limit guard passed` 与 `Studio smoke passed`（测试标题 500 万字符被拒、提示、输入回退旧值、IndexedDB 行长度未变）。 |

@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T15:33:35.427Z",
+  "updatedAt": "2026-12-26T15:34:50.088Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,10 +14,8 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [
-      "K22"
-    ],
-    "summary": "deepseek 正在执行 K22：优化 AI 创作助手导入：兼容多平台 JSON/Markdown 输出解析、校验、预览与一键修复",
+    "activeTaskIds": [],
+    "summary": "K22: waiting_merge → completed",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -933,13 +931,15 @@
       "id": "K22",
       "title": "优化 AI 创作助手导入：兼容多平台 JSON/Markdown 输出解析、校验、预览与一键修复",
       "description": "优化 AI 创作助手导入：兼容多平台 JSON/Markdown 输出解析、校验、预览与一键修复",
-      "status": "in_progress",
+      "status": "completed",
       "model": "deepseek",
       "risk": "medium",
       "complexity": "medium",
       "dependsOn": [],
       "acceptance": "验证标准/Markdown JSON、多代码块/回复文字、BOM、合法转义保留、Markdown 反斜杠、尾逗号、注释、字符串内换行、截断失败位置与原文保留；校验 cards 数组/对象、唯一 ID、缺失 parent、自环/多节点循环；UI 错误/一键修复预览并真实创建画布保持旅程轴旧回归。",
-      "commits": [],
+      "commits": [
+        "792ab208f7df448fdef9fe55e9b4927a1d3c9647"
+      ],
       "files": [],
       "progress": [
         {
@@ -952,10 +952,10 @@
       "source": "intake",
       "createdAt": "2026-12-26T15:29:26.254Z",
       "previousStatus": "pending_claim",
-      "assignee": "deepseek",
       "claimedAt": "2026-12-26T15:29:29.766Z",
-      "leaseExpiresAt": "2026-12-26T19:29:29.766Z",
-      "branch": "dev/deepseek"
+      "branch": "dev/deepseek",
+      "submittedBy": "deepseek",
+      "reviewNotes": "自查：标准优先不损合法转义，失败保留原文，旧 extract/YAML/旅程轴回归通过"
     }
   ],
   "decisions": [
@@ -1157,6 +1157,36 @@
       "taskId": "K22",
       "from": "deepseek",
       "message": "容错解析器、卡片图校验、中文错误位置/一键修复 UII 已实现；npm test（含新多平台格式回归）和 typecheck 通过；真实 Edge 验证错误保留、修复预览并成功创建画布写入 IndexedDB。"
+    },
+    {
+      "id": "evt-2026-12-26T15:34:46.426Z-14",
+      "at": "2026-12-26T15:34:46.426Z",
+      "type": "review.requested",
+      "taskId": "K22",
+      "from": "deepseek",
+      "to": "waiting_review",
+      "commit": "792ab208f7df448fdef9fe55e9b4927a1d3c9647",
+      "message": "解析器、预览/修复 UI、校验与回归完成；typecheck/build/npm test/真实 Edge 冒烟通过"
+    },
+    {
+      "id": "evt-2026-12-26T15:34:48.276Z-15",
+      "at": "2026-12-26T15:34:48.276Z",
+      "type": "review.approved",
+      "taskId": "K22",
+      "from": "deepseek",
+      "to": "waiting_merge",
+      "commit": "792ab208f7df448fdef9fe55e9b4927a1d3c9647",
+      "message": "自查：标准优先不损合法转义，失败保留原文，旧 extract/YAML/旅程轴回归通过"
+    },
+    {
+      "id": "evt-2026-12-26T15:34:50.088Z-16",
+      "at": "2026-12-26T15:34:50.088Z",
+      "type": "task.completed",
+      "taskId": "K22",
+      "from": "deepseek",
+      "to": "completed",
+      "commit": "792ab208f7df448fdef9fe55e9b4927a1d3c9647",
+      "message": "合并 dev/deepseek；未重发 APK，保留现有数据/导出/引擎"
     }
   ]
 }
