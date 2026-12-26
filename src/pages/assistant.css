@@ -8,7 +8,9 @@ dialog.lw-ai main>div{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 dialog.lw-ai :is(button,select,a){border:1px solid #82938c50;border-radius:10px;background:var(--card);padding:9px;font-size:13px;cursor:pointer}
 dialog.lw-ai button.go,.studio .ai-open,.lw-market .ai-open{background:#126957;color:white;font-weight:600}
 dialog.lw-ai p{margin:8px 0;font-size:13px;opacity:.85}
-dialog.lw-ai [role=alert]{color:#cf5151}
+dialog.lw-ai [role=alert] p{color:#cf5151}
+dialog.lw-ai [role=alert] details{margin:8px 0;color:var(--foreground)}
+dialog.lw-ai [role=alert] code{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 dialog.lw-ai summary{cursor:pointer;margin:10px 0}
 dialog.lw-ai button:disabled{opacity:.45}
 .studio .ai-open{margin-bottom:14px}

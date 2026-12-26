@@ -127,3 +127,9 @@
 - 用户确认暂缓多变体，先做完整版并尽量低耦合、高内聚。新增 `src/modules/registry.json`（13 个页面模块的路由/标题/副标题/图标名/导航文案/桌面与手机顺序/主入口/计数类型）与 `src/modules/registry.ts`（唯一页面组件组合根，类型约束注册表）。
 - `src/App.tsx` 由注册表生成全部页面路由，仅保留两个旧路径重定向；`src/components/AppShell.tsx` 删除固定标题表、桌面链接数组、手机底部主入口数组与手机菜单二维数组，改为从同一注册表派生；桌面顺序/文案、手机底部四项、手机菜单顺序（含“全局搜索”）、事件详情标题全部保持原样。完整版仍静态加载所有模块、单一 bundle；无运行时隐藏、无多变体构建、未拆 store/DB。
 - 验证：新增 `scripts/module-registry-regression.cjs`（唯一 id/路由、13 模块完整元数据、桌面与手机顺序/文案、四主入口、注册表消费者检查），纳入 `npm test`；`npm run typecheck` 通过；`npm run build` 通过（1839 模块，单 JS 1,164.83 kB/gzip 365.91 kB，CSS 108.46 kB）；临时 Vite + 真实 Edge `studio-smoke.cjs baseline` 通过。另修复 `transition` 无 `--commit` 时参数过滤 bug，管理回归对真实活跃 claim 隔离，避免合法进行中任务导致测试误报。最终 check/audit 见 CURRENT_STATE。D16 记录取舍。
+
+## 2026-12-26 · AI 创作助手容错导入（K22）
+
+- 新增纯解析器 `src/lib/aiImport.ts`：优先标准 `JSON.parse`（包括 Markdown JSON 代码块/回复中提取的成对对象），标准失败后仅最小修复 Markdown 多余反斜杠、注释、字符串内原始换行/控制字符、尾逗号，合法转义及正文保留；BOM/首尾空白、多代码块选择数据块、前后说明文字兼容；旧 YAML 继续作为显式/后置兼容。失败返回中文说明、原文行列/字符位置、详情、可修复项，不修改/丢弃原文。
+- `assistant.ts` 抽出 `draftFromData`，新增显式 `validateCardGraph`（cards 为对象数组、唯一 ID、parent 必须存在、自环/循环给出链路），继续经 `readBoard` 校验完整蓝图/日期/主题/连线，原 `extract`/`draft` 入口与旅程轴数据不变。`Assistant.tsx` 点击解析先标准语义，失败显示中文错误/位置，有“一键修复并预览”；修复失败保留 textarea 原文，修复成功后保留原文并显示处理项与预览，可创建画布/安装；小 CSS 调整错误区域可读性。
+- 测试：新增 `scripts/assistant-import-regression.cjs` 并纳入 npm test，覆盖标准/围栏/多代码块/正文、ChatGPT/DeepSeek/豆包/Gemini 代表格式、BOM/CRLF、合法转义不破坏、尾逗号/注释/字符串换行、截断错误位置/原文保留、cards 结构/重复 ID/parent/自环/多节点循环、原作品更新保留父级和旧入口 extract；输出 `AI assistant import formats, safe JSON repair, Chinese diagnostics/positions, card graph validation and legacy extraction passed`。真实临时 Edge `assistant-browser-smoke.cjs` 验证失败保留、修复预览及落库正文，输出 `AI_IMPORT_BROWSER_CHECK_PASSED`。`npm test`、`typecheck`、`build`（1840 模块、JS1,174.00kB/gzip368.99kB、CSS108.63kB）通过。无 DB/备份/同步/发布变更，未重发 APK。D17/FEATURES/TESTING/CURRENT_STATE/HANDOFF/项目状态同步。

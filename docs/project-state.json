@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T15:25:15.949Z",
+  "updatedAt": "2026-12-26T15:33:35.427Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,8 +14,10 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [],
-    "summary": "K21: waiting_merge → completed",
+    "activeTaskIds": [
+      "K22"
+    ],
+    "summary": "deepseek 正在执行 K22：优化 AI 创作助手导入：兼容多平台 JSON/Markdown 输出解析、校验、预览与一键修复",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -188,18 +190,21 @@
       "id": "F-ASSISTANT",
       "name": "本地解析的手动 AI 助手",
       "status": "implemented",
-      "summary": "外部生成文本的提示词、复制、解析、预览和另存/套用流程有实现与逻辑测试；不包含自动付费模型调用。",
+      "summary": "外部生成文本的提示词、复制、解析、预览和另存/套用流程已实现；导入兼容标准 JSON、Markdown JSON 代码块、回复夹带文字、BOM/空白、Markdown 多余反斜杠、尾逗号/注释/字符串内换行；标准 JSON 优先，失败后可一键最小修复并给出中文错误位置，保留原始输入；校验 cards/唯一 ID/parent/循环。不包含自动付费模型调用。",
       "entrypoints": [
         "src/pages/Assistant.tsx",
         "src/lib/assistant.ts",
-        "src/lib/blueprint.ts"
+        "src/lib/blueprint.ts",
+        "src/lib/aiImport.ts"
       ],
       "modules": [
         "M-AI"
       ],
       "issues": [],
       "tests": [
-        "scripts/regression.cjs"
+        "scripts/regression.cjs",
+        "scripts/assistant-import-regression.cjs",
+        "scripts/assistant-browser-smoke.cjs"
       ]
     },
     {
@@ -923,6 +928,34 @@
       "branch": "dev/deepseek",
       "submittedBy": "deepseek",
       "reviewNotes": "自查通过：路由/导航/标题顺序文案有契约回归，无数据/依赖/配置变更，纳入完整版"
+    },
+    {
+      "id": "K22",
+      "title": "优化 AI 创作助手导入：兼容多平台 JSON/Markdown 输出解析、校验、预览与一键修复",
+      "description": "优化 AI 创作助手导入：兼容多平台 JSON/Markdown 输出解析、校验、预览与一键修复",
+      "status": "in_progress",
+      "model": "deepseek",
+      "risk": "medium",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "验证标准/Markdown JSON、多代码块/回复文字、BOM、合法转义保留、Markdown 反斜杠、尾逗号、注释、字符串内换行、截断失败位置与原文保留；校验 cards 数组/对象、唯一 ID、缺失 parent、自环/多节点循环；UI 错误/一键修复预览并真实创建画布保持旅程轴旧回归。",
+      "commits": [],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-26T15:33:25.196Z",
+          "by": "deepseek",
+          "note": "容错解析器、卡片图校验、中文错误位置/一键修复 UII 已实现；npm test（含新多平台格式回归）和 typecheck 通过；真实 Edge 验证错误保留、修复预览并成功创建画布写入 IndexedDB。",
+          "gitHead": "7a7cfee2225f193bb645d29ef8f9dca675cdb6f0"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-26T15:29:26.254Z",
+      "previousStatus": "pending_claim",
+      "assignee": "deepseek",
+      "claimedAt": "2026-12-26T15:29:29.766Z",
+      "leaseExpiresAt": "2026-12-26T19:29:29.766Z",
+      "branch": "dev/deepseek"
     }
   ],
   "decisions": [
@@ -1005,6 +1038,11 @@
       "id": "D16",
       "status": "accepted",
       "title": "先完整版：集中模块注册元数据，暂不做多变体"
+    },
+    {
+      "id": "D17",
+      "status": "accepted",
+      "title": "AI 回复导入先标准解析、再最小安全修复"
     }
   ],
   "events": [
@@ -1086,6 +1124,39 @@
       "to": "completed",
       "commit": "448867ce44599f0045aa7184d66b65db88646557",
       "message": "已合并到 dev/deepseek；完整版保持全部模块，暂不多变体"
+    },
+    {
+      "id": "evt-2026-12-26T15:29:26.254Z-10",
+      "at": "2026-12-26T15:29:26.254Z",
+      "type": "task.intake",
+      "from": "deepseek",
+      "message": "录入需求：优化 AI 创作助手导入：兼容多平台 JSON/Markdown 输出解析、校验、预览与一键修复",
+      "taskId": "K22"
+    },
+    {
+      "id": "evt-2026-12-26T15:29:28.019Z-11",
+      "at": "2026-12-26T15:29:28.019Z",
+      "type": "task.pending_claim",
+      "taskId": "K22",
+      "from": "deepseek",
+      "to": "pending_claim",
+      "message": "需求明确：提高多平台 AI 输出兼容性并保持旅程轴数据兼容"
+    },
+    {
+      "id": "evt-2026-12-26T15:29:29.766Z-12",
+      "at": "2026-12-26T15:29:29.766Z",
+      "type": "task.claimed",
+      "taskId": "K22",
+      "from": "deepseek",
+      "message": "deepseek 认领 K22 @ dev/deepseek"
+    },
+    {
+      "id": "evt-2026-12-26T15:33:25.196Z-13",
+      "at": "2026-12-26T15:33:25.196Z",
+      "type": "task.progress",
+      "taskId": "K22",
+      "from": "deepseek",
+      "message": "容错解析器、卡片图校验、中文错误位置/一键修复 UII 已实现；npm test（含新多平台格式回归）和 typecheck 通过；真实 Edge 验证错误保留、修复预览并成功创建画布写入 IndexedDB。"
     }
   ]
 }

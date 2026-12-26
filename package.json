@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node scripts/regression.cjs && node scripts/restore-regression.cjs && node scripts/project-state-regression.cjs && node scripts/module-registry-regression.cjs",
+    "test": "node scripts/regression.cjs && node scripts/restore-regression.cjs && node scripts/project-state-regression.cjs && node scripts/module-registry-regression.cjs && node scripts/assistant-import-regression.cjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

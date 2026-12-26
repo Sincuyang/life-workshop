@@ -391,7 +391,8 @@ console.log("Catalog category binding, draft exclusion and published versions pa
 }
 {
  const yaml=require("yaml"),studio=load("lib/studio",{yaml});
- const {draft,extract,outline}=load("lib/assistant",{yaml,"./studio":studio});
+ const aiImport=load("lib/aiImport",{yaml});
+ const {draft,extract,outline}=load("lib/assistant",{yaml,"./studio":studio,"./aiImport":aiImport});
  const run=(v,base)=>draft(typeof v==="string"?v:JSON.stringify(v),"人生树",3,true,new Map([["学习","📖"]]),base).board;
  const before=run("生成完成\n```yaml\nname: 大学\ncards:\n  - id: a\n    title: 学习\n```\n说明");
  assert.equal(before.cards[0].icon,"📖");

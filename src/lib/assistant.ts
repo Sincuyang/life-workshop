@@ -1,25 +1,42 @@
-import {parseDocument} from "yaml";
 import {skin,skins,layout,readBoard,blueprint,type Board,type Card} from "./studio";
+import {parseAiReply} from "./aiImport";
 
 export function extract(raw:string){
- if(raw.length>2000000)throw Error("内容过长，请分批导入");
- const blocks=Array.from(raw.matchAll(/```(?:json|ya?ml)?[ \t]*\r?\n([\s\S]*?)```/gi));
- if(blocks.length>1)throw Error("检测到多个代码块，请只保留一个");
- let text=(blocks[0]?.[1]??raw).trim().replace(/^\uFEFF/,"");
- const start=text.indexOf("{"),end=text.lastIndexOf("}");
- if(!blocks.length&&start>=0&&end>start&&!/^[\w-]+\s*:/m.test(text.slice(0,start)))text=text.slice(start,end+1);
- const doc=parseDocument(text,{uniqueKeys:true});
- if(doc.errors.length||doc.warnings.length)throw Error((doc.errors[0]??doc.warnings[0]).message);
- const data=doc.toJS({maxAliasCount:0});
- if(!data||typeof data!=="object"||Array.isArray(data))throw Error("未找到有效的蓝图对象，请粘贴 JSON 或 YAML");
+ const result=parseAiReply(raw,{repair:true});
+ if(!result.ok)throw Error(result.error.message);
+ const data=result.data;
  if(data.schemaVersion!==undefined&&data.schemaVersion!==1||data.schema!==undefined&&data.schema!=="life-workshop")throw Error("仅支持 life-workshop 版本 1");
  return data;
 }
 export function outline(board:Board,notes:boolean){
  return JSON.stringify({name:board.name,mode:board.mode,theme:board.style.name,cards:board.cards.map(({id,title,parent,icon,note,date})=>({id,title,parent,icon,...(notes?{note,date}:{})}))});
 }
-export function draft(raw:string,mode:string,theme:number,auto:boolean,icons:Map<string,string>,original?:Board){
- const data=extract(raw);
+export interface CardGraphNode {id:string;title?:string;parent?:string}
+export function validateCardGraph(cards:CardGraphNode[]){
+ const byId=new Map<string,CardGraphNode>();
+ for(const card of cards){
+  if(!card.id)throw Error("卡片 ID 不能为空");
+  if(byId.has(card.id))throw Error("卡片 ID 重复："+card.id);
+  byId.set(card.id,card);
+ }
+ for(const card of cards){
+  if(card.parent&&!byId.has(card.parent))throw Error("卡片「"+(card.title||card.id)+"」的 parent 指向不存在的编号 "+card.parent);
+ }
+ const visiting=new Set<string>(),done=new Set<string>();
+ function walk(id:string,path:string[]){
+  if(done.has(id))return;
+  if(visiting.has(id)){
+   const start=path.indexOf(id);
+   throw Error("卡片 parent 存在循环依赖："+[...path.slice(start),id].join(" → "));
+  }
+  visiting.add(id);path.push(id);
+  const parent=byId.get(id)?.parent;
+  if(parent)walk(parent,path);
+  path.pop();visiting.delete(id);done.add(id);
+ }
+ for(const card of cards)walk(card.id,[]);
+}
+export function draftFromData(data:any,mode:string,theme:number,auto:boolean,icons:Map<string,string>,original?:Board){
  if(data.type&&data.type!=="canvas")throw Error("请使用画布蓝图，素材包请在工坊市场导入");
  const rows=data.cards??data.nodes;
  if(data.name!==undefined&&(typeof data.name!=="string"||!data.name.trim()))throw Error("请提供有效作品名");
@@ -34,12 +51,13 @@ export function draft(raw:string,mode:string,theme:number,auto:boolean,icons:Map
  }
  const repairs:string[]=[];
  for(const [i,v] of rows.entries()){
- if(!v||typeof v!=="object")throw Error("第 "+(i+1)+" 张卡片格式错误");
+ if(!v||typeof v!=="object"||Array.isArray(v))throw Error("第 "+(i+1)+" 张卡片格式错误，应为包含 id、title、parent 等字段的对象");
  const id=String(v.id??"auto-"+(i+1));
- if(!id||edits.has(id)||removed.has(id)||(!v.id&&old.has(id)))throw Error("编号冲突 "+id);
+ if(!id||edits.has(id)||removed.has(id))throw Error("卡片 ID 重复："+id);
+ if(!v.id&&old.has(id))throw Error("自动编号冲突 "+id);
  if(v.id==null)repairs.push("已补齐编号 "+id);
  const base=old.get(id);
- if(typeof v.id==="object"||typeof v.parent==="object"&&v.parent!==null)throw Error("节点编号应为文字或数字");
+ if(v.id!=null&&!["string","number"].includes(typeof v.id)||v.parent!=null&&v.parent!==""&&!["string","number"].includes(typeof v.parent))throw Error("节点编号应为文字或数字");
  const title=v.title??v.name??base?.title;
  if(typeof title!=="string"||!title.trim())throw Error("节点 "+id+" 缺少标题");
  const date=v.date??base?.date??"";
@@ -51,6 +69,7 @@ export function draft(raw:string,mode:string,theme:number,auto:boolean,icons:Map
  }
  const cards=[...Array.from(old.values()).filter(c=>!removed.has(c.id)).map(c=>edits.get(c.id)??c),...Array.from(edits.values()).filter(c=>!old.has(c.id))];
  if(!cards.length||cards.length>500)throw Error("请保留 1 至 500 张卡片");
+ validateCardGraph(cards);
  if(mode==="人生树"&&cards.filter(c=>!c.parent).length!==1)throw Error("人生树需要一个根节点，其他节点请指定 parent");
  const style=original?.style.name===skins[theme][0]?original.style:skin(theme);
  const wires=original?.wires?.filter(w=>!removed.has(w.from)&&!removed.has(w.to));
@@ -72,4 +91,7 @@ export function draft(raw:string,mode:string,theme:number,auto:boolean,icons:Map
  const reflow=!original||original.mode!==mode||board.cards.some(c=>!old.has(c.id)||old.get(c.id)?.parent!==c.parent||mode==="时间轴"&&old.get(c.id)?.date!==c.date);
  if(reflow){board.cards=layout(board.cards,mode);if(original)changes.push("按"+mode+"重新排列卡片")}
  return {board,changes,repairs};
+}
+export function draft(raw:string,mode:string,theme:number,auto:boolean,icons:Map<string,string>,original?:Board){
+ return draftFromData(extract(raw),mode,theme,auto,icons,original);
 }

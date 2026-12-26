@@ -55,6 +55,12 @@
 
 真实共享状态冒烟（不属于重复 npm test，验证后已恢复无锁基线）：两并发 `context claim` 分别认领不重叠的 K09/K01 均成功；`progress K01 deepseek` 写入说明与 gitHead，`heartbeat K09` 延长租约，`events K01` 可读 claimed/progress；释放两者回到待认领。另执行 `context worktree K01 deepseek` 实际创建 `.worktrees/K01` 与 `task/K01` branch，`git worktree list` 两条工作树，release 后清理测试 worktree/branch/prune。没有改动业务源码；测试事件和激活锁已从 docs 镜像与 `.git/lifeworkshop` 清理，最终状态无进行中任务。
 
+### AI 创作助手格式导入回归
+
+`npm test` 最后运行 `node scripts/assistant-import-regression.cjs`。它通过现有 TypeScript 转译加载纯解析器与 `assistant.ts`，覆盖 ChatGPT 式 Markdown JSON 代码块/前后说明、DeepSeek 式前后文字、多代码块只选数据块、豆包式 Markdown `\[`/`\]` 反斜杠、Gemini 常见注释/字符串内换行/尾逗号、BOM/CRLF/空白；验证合法 JSON 转义保持不变、修复预览不改变原文、失败仍带位置和原文、cards/ID/parent/循环校验、更新保留 parent 等。成功输出 `AI assistant import formats, safe JSON repair, Chinese diagnostics/positions, card graph validation and legacy extraction passed`。
+
+真实 UI 冒烟需 Vite 127.0.0.1:5173：`node --experimental-websocket scripts/assistant-browser-smoke.cjs`。它使用临时 Edge profile 打开创作空间 AI 助手，先粘贴截断 JSON 断言中文错误/位置/一键修复失败仍保留 textarea，再粘贴含 Markdown 转义与尾逗号的代码块，点击修复得到 2 张卡片预览，创建画布并核对 IndexedDB 中 parent 与正文 `回忆 [青春]` 正确，通过输出 `AI_IMPORT_BROWSER_CHECK_PASSED`。未对真实用户库操作，未覆盖所有模型真实回复变体；自动测试覆盖的是合成代表格式。
+
 `node --experimental-websocket scripts/studio-links-smoke.cjs` 同样需要本地 5173 与临时 Edge。它经真实 store/Dexie 建画布摘要并复制，检查原/副本关联、第二入口拒绝、解除后重新关联与最终单入口；通过输出 `STUDIO_LINKS_BROWSER_CHECK_PASSED`。随后同一脚本验证 K13：被 `studio.v1.*` 画布卡片/附件或 `axis.art.v1.*` 背景/节点引用的素材不能 `deleteAsset`，库/Blob 仍存在；无引用素材可删；`deleteEvent` 不清理 settings 仍引用的孤立素材；访问图库页断言显示具体引用来源且删除按钮禁用。通过输出 `ASSET_USAGE_BROWSER_CHECK_PASSED`。最后验证 K07：新建工作空间/栏目及事件、四类栏目 settings 后删除栏目/工作空间，断言四个键与事件/容器消失且其它栏目 settings 保留，输出 `COLLECTION_DELETE_BROWSER_CHECK_PASSED`。这是针对数据/状态的隔离浏览器检查，未覆盖所有视觉或旧重复摘要数据迁移。
 
 同一脚本的 K05 快照片段创建带合成 PNG 图库封面的真实事件，在 Studio UI 素材箱切换“事件”并进入独立副本模式，等待带“封面加载中”的项就绪后点击加入画布；断言落库卡片无 `source`、`photo` 为 `data:image/webp;base64,...`、正文和结构化字段完整且画布显示标题/正文，输出 `EVENT_SNAPSHOT_BROWSER_CHECK_PASSED`。纯逻辑断言在 `scripts/regression.cjs`，不依赖浏览器；不覆盖不可解码/超大图片的所有边界。
