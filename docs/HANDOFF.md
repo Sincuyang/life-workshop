@@ -2,7 +2,7 @@
 
 本文件面向下一次接手，记录项目事实、证据与待办，不依赖任何模型的聊天历史。当前可操作摘要见 [CURRENT_STATE](CURRENT_STATE.md)，问题编号见 [KNOWN_ISSUES](KNOWN_ISSUES.md)，长期取舍见 [DECISIONS](DECISIONS.md)。
 
-> **2026-12-26 后续进展：** K11 已实现客户端防护、自动化回归和文档回写，见第 13 节。K11 仍待真实 Worker/设备端到端复验，其余问题状态见最新测试与问题表。
+> **2026-12-26 后续进展：** K11 与 K02 已实现客户端修复、自动化回归和文档回写，分别见第 13、14 节。两者仍待真实 Worker/浏览器等端到端复验，其余问题状态见最新测试与问题表。
 
 ## 1. 角色与 Git 基线
 
@@ -34,7 +34,7 @@
 ## 4. 未完成、未验证与边界
 
 - GPT 的最后一批改动没有独立可追溯的小提交，DeepSeek 只能保存为一个模型交接快照，无法在历史中还原 GPT 每一步意图。后续修复不要假设快照内每个新功能都已由用户验收。
-- K01–K08 均未由 DeepSeek 关闭；接管时新增 K09（浏览器回归间歇失败，根因未知）、K10（直接运行 `creative-checks.cjs` 会空跑返回 0），以及静态审查记录的 K11–K19。后续 K11 已实现客户端防护和回归、等待端到端复验（第 13 节）；其余照旧。详见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。
+- K01–K08 均未由 DeepSeek 关闭；接管时新增 K09（浏览器回归间歇失败，根因未知）、K10（直接运行 `creative-checks.cjs` 会空跑返回 0），以及静态审查记录的 K11–K19。后续 K11、K02 已实现客户端修复与回归、等待端到端复验（第 13、14 节）；其余照旧。详见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。
 - 未执行 Android Gradle/APK 构建、安装/升级/离线启动、真机触控、软件键盘与安全区验证，未操作真实用户库、真实媒体或生产同步端点，未部署 Worker/PWA/APK，也未做亮暗截图的自动像素差分。
 - 已存在的 `dist/` 是工件而非源码，且时间早于最后一批源码修改；DeepSeek 的验证构建写到忽略目录 `artifacts/context/deepseek-baseline`，没有刷新 `dist/`。不能把当前 `dist/` 当作已验证发布。
 - 接管检查时已有开发服务监听 `127.0.0.1:5173`（Node PID 24284，创建于 19:57:56，命令为项目 `node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort`），早于本次 DeepSeek 接管会话，具体启动者未知。最初复用且未终止；K11 验证出现多次浏览器抖动后，DeepSeek 在核对命令行与端口归属后停止旧 PID，并启动新的隔离测试用 Vite 进程（检查时 PID 28012）。这是测试基础设施进程，不是用户数据；后续接手仍需重新核对实际 PID/归属并自行清理。浏览器检查各自使用独立临时 Edge 配置并自行关闭；原 GPT 截图证据已复制到忽略目录中的 `*-gpt-handoff` 副本后再写新运行结果。
@@ -88,12 +88,12 @@
 
 - **高风险：**
   - K11：接管时静态确认一个栏目的全部作品是一条 `studio.v1.*` settings 行，可超过 Worker 5,000,000 字符硬限并阻断整库同步。DeepSeek 已实现客户端写入防护、同步前拒绝与自动回归（第 13 节）；仍待真实 Worker/设备端到端复验，**状态为已缓解未关闭**。
-  - K02：merge 恢复只写三个活动设置，主题作品（含新增 `axis.art.v1.*`）不迁移；复制事件的 `studioId` 又原样保留，指向丢失/旧栏目画板，形成悬空摘要入口。replace 原文不被同样影响，但也要用合成库验证。
+  - K02：接管时 merge 只写三个活动设置，主题作品（含 `axis.art.v1.*`）、人物/档案/市场设置不迁移，复制事件的 `studioId` 保留且悬空。DeepSeek 已实现 merge 设置复制、引用/市场安装重映射和回归（第 14 节）；仍待真实浏览器 IndexedDB/Blob 复验，**状态为已缓解未关闭**。
 - **中/中低，静态代码确认：** K05（StudioBox 副本仅取部分字段，有 `coverAssetId` 的图可能副本不带媒体）；K07（删除栏目/工作空间未清理相关 `studio.v1.*`、新增 `axis.art.v1.*`、`people:*`、`profile:*` 等设置）；K12（复制带 `studioId` 的摘要可产生两个入口，PinBoard 只认第一条）；K13（新画布图库照片/艺术视图照片不进 `assetRefs`，图库可删除仍被引用的素材）；K15（1990 等轴起点让 PinBoard 默认日期超出输入 min/max）；K16（树“连接到”含非节点，选后枝节点从树隔离）；K17（动态色彩下全局节点填充控件无效）；K18（自由塑形节点复制后保留原 `branch.manual`，重排会弹回重叠）；K19（自动树拖动贴纸/文本/手绘会误切自由塑形）。
 - **既有测试漂移/测试可靠性，代码或运行确认：** K01（旧 UI 脚本依赖旧选择器/线宽）、K03（Service Worker activate 清理所有其它 cache 名）、K09（一次 `spaces` CDP 截图超时，第二次通过，根因未知）、K10（独立测试模块直接运行空跑返回 0）。
 - **待双端/实测或需求确认：** K14（Studio 只 mount 读一次 settings，自动同步拉取后不刷新内存；B 端旧数组可能整库覆盖 A 端新内容；机制来自静态审查，未双端实测，至少可追溯到 `4d259b8`）；K04（窄屏与触控判定差异）、K06（发布/真机/同步环境未验）。
 
-上述问题均未关闭；K11 只是完成了有证据的客户端缓解，快照保存不等于修复或发布。
+上述问题均未关闭；K11、K02 只是完成了有证据的客户端缓解/回归，快照保存不等于发布级验收。
 
 ## 8. 技术债务
 
@@ -106,17 +106,17 @@
 
 ## 9. 尚未确定的设计决策
 
-- K02：merge 恢复时，主题作品、时间轴艺术方案、人物关系、档案与本地市场安装记录是应复制为新 ID 的副本、只合并部分、还是明确不迁移？复制事件保留/清空 `studioId`、艺术方案/画板内部引用如何重映射？先确认预期，再写合成库验收；不能直接对用户库试。
+- K02：已由 D07 选定并实现“栏目内画布/方案 ID 保留、跨记录 ID/引用重映射、市场安装追加副本、生日当前优先、设备偏好不导入”；真实浏览器/Blob 端到端复验仍待完成。
 - K12/K13：一幅作品是否只允许一个摘要入口；被画布/艺术视图引用的图库素材，其删除应从引用注册或统一扫描阻止/提示，还是允许断链？当前界面分别隐含“一入口”和“仅事件引用才阻止删除”，需以数据合同决定。
 - K05/K07：事件/栏目复制的完整性与删除后的保留策略未确定；需先决定隐私、媒体体积及引用语义，再修。
 - K08：画布视频嵌入上限、蓝图 24 MB 上限与旧客户端缺字段时的降级策略是否接受，尚无完整跨版本结论；不擅自改数据协议。
-- D06 已决定 K11 采用“客户端前置校验 + 旧超限数据仅允许缩小 + 同步前拒绝”，不迁移媒体存储架构；代价和替代见 [DECISIONS](DECISIONS.md)。K02/K05/K07/K08 等待决问题仍在。D01–D06 之外，复杂 UI 重构、时间轴交互重设计、移动端体验体系与架构大改由用户留给 GPT，DeepSeek 本阶段不自行扩展范围。
+- D06 已决定 K11 采用“客户端前置校验 + 旧超限数据仅允许缩小 + 同步前拒绝”，不迁移媒体存储架构；D07 已决定 K02 的追加恢复副本/引用/安装语义，代价与边界见 [DECISIONS](DECISIONS.md)。K05/K07/K08 等待决问题仍在。D01–D07 之外，复杂 UI 重构、时间轴交互重设计、移动端体验体系与架构大改由用户留给 GPT，DeepSeek 本阶段不自行扩展范围。
 
 ## 10. 建议下一位接手者的顺序
 
 1. 读 [AGENTS](../AGENTS.md)、本文件和 [CURRENT_STATE](CURRENT_STATE.md)，确认 `git rev-parse --show-toplevel`、`git status --short --branch`、`git log -1`；不要清理用户数据或无视已有工作树改动。
-2. K11 的复现、最小修复、回归与 D06 已在本次后续任务完成（第 13 节）；后续只需在真实部署/设备阶段复验，勿把客户端防护扩成未经授权的媒体架构迁移。余下最高优先数据正确性任务是 **K02**：用两个隔离合成库验证 replace/merge、栏目/作品/艺术方案/引用/`studioId`，先明确合同后最小修复并独立提交。
-3. 其次修可在纯逻辑/组件层安全覆盖的问题：K12 的摘要唯一性/管理语义、K13 的素材删除保护、K16–K19 的人生树/艺术控件状态，逐项先写失败用例；K14 用两个隔离 profile 尝试复现，未复现时保持未知，不以猜测改核心同步。
+2. K11（第 13 节，D06）与 K02（第 14 节，D07）的最小修复、自动化回归和文档已完成并独立提交；后续在真实部署/设备阶段复验，勿把修复扩成未经授权的媒体架构或备份协议迁移。下一高优先是 **K12/K13** 的数据关系和删除保护。
+3. 其次修可在纯逻辑/组件层安全覆盖的问题：K12 摘要唯一性/管理语义、K13 素材删除保护、K16–K19 人生树/艺术控件状态，逐项先写失败用例；K14 用两个隔离 profile 尝试复现，未复现时保持未知，不以猜测改核心同步。
 4. 处理或隔离 K09/K10 测试可靠性，再相信浏览器通过结果；K01 的旧脚本先复现选择器漂移再单独修正脚本，不能删断言换绿。K08 的兼容/大媒体容量和 K04 跨端触控需要更重环境，按风险排序。
 5. 保留 `main` 的交接快照；不 force push，不重置公共历史，不提交密钥、环境变量、私人照片或真实备份。
 
@@ -157,4 +157,17 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
   - `docs/{KNOWN_ISSUES,TESTING,DATA_MODEL,INTERACTION,FEATURES,DECISIONS,CURRENT_STATE,CHANGELOG,HANDOFF}.md`：记录状态、合同、交互、取舍、交接与本轮实测。
 - **验证结果：** 修复前 `npm test` 如预期失败于 `invalid_changes`；修复后 `npm test` 退出 0（包含 36890 日期往返等原断言与新增上限断言），`npm run typecheck` 退出 0；`npm run build -- --outDir artifacts/context/k11-build` 退出 0，1832 模块，主 JS 1,155.00 kB（gzip 362.25 kB），CSS 108.44 kB（gzip 22.91 kB），仍有 >500 kB 警告。最终结构检查 `21 files, local links, 7 skills, 14 named routes and schema markers OK`；`audit` 为 `files:197, lines:22439, src:121, staticReach:121, review:[]`、仅 `possibleStaleHooks:['data-tick']`。
 - **浏览器实测（隔离合成数据）：** 标准 `studio-smoke` 第一次在新代码后失败于合成 WebM `readyState>=1` 超时，第二次退出 0，输出包括 `Studio payload limit guard passed` 与 `Studio smoke passed`。`spaces` 复验过程中先后出现截图超时、人生树拖动断言失败，另一次诊断重跑完整通过 `Creative checks passed`。这些失败属 K09 的新证据，已保留日志/截图，未修改产品逻辑迁就失败；旧 Vite 进程在核对归属后停止，新启动的测试 Vite 进程为检查时 PID 28012，后续需清理或重新确认。
-- **未验证/遗留：** 未连接真实 Worker、未部署新前端、未在真机/多字节大媒体近上限压测；旧超限数据在真实浏览器逐次缩小的 UI 路径只有纯逻辑边界覆盖，尚未专门跑浏览器端到端。其他 settings 写入者尚未逐个加相同保存前防护，但其超限会在同步预检被明确拒绝，不会盲传 400。K11 保持高优先级但状态为已缓解、待端到端复验；原始 K02 是下一业务正确性优先项。
+- **未验证/遗留：** 未连接真实 Worker、未部署新前端、未在真机/多字节大媒体近上限压测；旧超限数据在真实浏览器逐次缩小的 UI 路径只有纯逻辑边界覆盖，尚未专门跑浏览器端到端。其他 settings 写入者尚未逐个加相同保存前防护，但其超限会在同步预检被明确拒绝，不会盲传 400。K11 保持高优先级但状态为已缓解、待端到端复验；随后开展的 K02 修复与验证见第 14 节。
+
+## 14. 后续开发任务：K02 追加恢复保留关联数据 · 2026-12-26
+
+- **负责模型/角色：** DeepSeek，临时接管；任务来自用户阶段目标的数据正确性与备份恢复，依据 [KNOWN_ISSUES](KNOWN_ISSUES.md) K02 与 [DECISIONS](DECISIONS.md) D07。只做 merge 关联数据保留与引用重映射，不改备份格式、Dexie schema、导出/校验、Worker 或发布。
+- **失败先复现：** 新增 `scripts/restore-regression.cjs`，在内存表替身上调用真实 `restoreBackup`，并纳入 `npm test`。把修复前 `backup.ts` 放进忽略目录 `artifacts/context/pre-k02-baseline` 后运行同一回归退出 1：`AssertionError: merge 必须把人物设置复制到新栏目键`。旧 merge 只把三个活动设置写入，新栏目没有画布/艺术/人物/档案/安装历史，事件/卡片还留有旧引用。
+- **实现（独立提交，文件与原因）：**
+  - `src/lib/mergeSettings.ts`（新增纯逻辑）：构造 merge 的设置副本。先为恢复人物生成新 ID；按新栏目键复制 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*`。卡片 `source`（事件/人物/素材）与 `fileIds` 映射到恢复出的新 ID，跨作品 `board` 引用保留（画布 ID 只在该栏目内使用）；无目标引用移除而不误连当前库同 ID 数据。艺术方案 `photo`、`node.asset` 映射新素材，`overrides` 键由旧事件/重要事件映射到新 ID、override 内素材同步映射，无法匹配的 override 丢弃。`life.market.v1` 保留既有收藏/安装，追加备份收藏去重、安装副本使用新安装与图标 ID，分类/模板/图标引用指向恢复副本，stamp 对齐恢复时间。`lifeBirthday` 仅目标缺失时采用；主题/相机等设备偏好不导入；仅处理有对应新栏目的键，孤儿设置忽略。
+  - `src/backup.ts`：为重要事件先建立新旧 ID 映射；merge 事务内读取当前市场和生日、调用 `buildMergedSettings`，把副本设置随三个活动设置一起 `bulkPut`；在写事件前按合并人物映射更新 `personId`，`studioId` 仅保留在恢复作品 ID 集合内；其他已有 merge ID 映射保持原实现。replace 原分支和返回统计不改。
+  - `scripts/restore-regression.cjs`（新）：内存表提供 restoreBackup 所需的表/get/bulkPut/clear/transaction，注入确定性 createId。覆盖 merge 与 replace、现有工作空间/栏目/画布/人物/档案/配置保留，新设置键与旧键不残留，画布卡片跨记录映射、事件字段、艺术方案、市场安装/收藏、生日两种优先级、孤儿设置不落库。
+  - `package.json`：`npm test` 顺序运行 `scripts/regression.cjs` 与 `scripts/restore-regression.cjs`；不改依赖或锁文件。
+  - 文档：`KNOWN_ISSUES` K02 修复记录/状态、`DECISIONS` D07、`DATA_MODEL` 的 merge 合同、`INTERACTION` 的追加恢复行为、`FEATURES`、`TESTING`、`CURRENT_STATE`、`CHANGELOG` 与本文件。
+- **验证结果：** `npm test` 退出 0（原 16 条逻辑通过信息 + `Backup merge settings, reference remapping and replace regression passed`），`npm run typecheck` 退出 0；`npm run build -- --outDir artifacts/context/k02-build` 退出 0，1833 模块，主 JS 1,158.62 kB（gzip 363.53 kB），CSS 108.44 kB（gzip 22.91 kB），仅 >500 kB 警告。最终 `context check` 为 `21 files, local links, 7 skills, 14 named routes and schema markers OK`；`audit` 为 `files:199, lines:22901, src:122, staticReach:122, review:[]`、仅 `possibleStaleHooks:['data-tick']`。
+- **未验证/遗留：** 回归使用 Node 内存表替身，不是浏览器真实 IndexedDB；尚未从备份页用真实合成媒体文件完成导出→merge→重新打开画布/艺术方案、连续两次 merge、巨大备份或 Dexie 事务回滚/配额失败。没有操作真实用户库。K02 仍待真实浏览器复验，不关闭；修复方案/代价按 D07，不把画布 ID 改成全局新 ID 再增加不必要的内部引用重写。下一优先 K12/K13。

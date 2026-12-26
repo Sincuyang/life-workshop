@@ -40,3 +40,10 @@
 - `src/pages/Studio.tsx` 保存前校验完整 settings 行：阻止正常数据增长到上限外并明确提示“未保存”，保留上次已保存状态；旧超限数据加载时提示，只允许严格变小以删除/压缩媒体逐步恢复。同步修正插入、粘贴、拖动/更新、附件、撤销等入口对失败结果的后续副作用。
 - 回归：`scripts/regression.cjs` 增加 5,000,000 恰好允许、+1 拒绝、旧超限仅严格变小允许及 mock Worker 预检测试；`scripts/studio-smoke.cjs` 在隔离合成 IndexedDB 验证超长标题被拒、提示出现、输入恢复、数据库长度不变。实测 `npm test`、`npm run typecheck`、隔离 `npm run build -- --outDir artifacts/context/k11-build` 退出 0。标准浏览器脚本有一次合成 WebM 等待超时，重跑通过；`spaces` 继续出现 K09 间歇失败，诊断重跑通过，不能当稳定。
 - 同步更新 [已知问题](KNOWN_ISSUES.md) K09/K11、[数据合同](DATA_MODEL.md)、[交互](INTERACTION.md)、[能力](FEATURES.md)、[测试](TESTING.md)、[决策 D06](DECISIONS.md)、[当前状态](CURRENT_STATE.md) 与 [交接](HANDOFF.md)。K11 状态为**客户端防护已实现，待真实 Worker/设备端到端复验，未关闭**；未改 Worker/D1 协议、Dexie schema、备份版本或媒体存储架构，未部署或发布新构建。
+
+## 2026-12-26 · K02 追加恢复保留画布、人物、档案与安装历史 · dev/deepseek
+
+- 先失败回归：新增 `scripts/restore-regression.cjs` 并纳入 `npm test`；在修复前 `backup.ts` 上失败于“merge 必须把人物设置复制到新栏目键”。根因是 merge 只写入活动设置，且复制事件保留旧 `studioId`/`personId`，新栏目缺少对应画布、艺术方案、人物、档案和市场安装/收藏。
+- 新增 `src/lib/mergeSettings.ts`；`src/backup.ts` 的 merge 把恢复栏目的 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*` 复制到新栏目键，重映射事件、素材、人物、重要事件引用及附件/照片/override 关联；市场安装生成新 ID并映射分类、模板、图标，收藏去重追加，现有设置保留；生日仅目标缺失时带入，设备偏好不导入。保留栏目内画布/方案 ID，失效的跨记录引用不沿用旧 ID。详见 D07。
+- 回归：`npm test`（原 `regression.cjs` + 新 `restore-regression.cjs`）退出 0，`npm run typecheck` 退出 0，隔离 `npm run build -- --outDir artifacts/context/k02-build` 退出 0（1833 模块，主 JS 1,158.62 kB / gzip 363.53 kB，CSS 108.44 kB，仅 >500 kB 警告）。新回归覆盖 merge/replace、现有数据保留、完整引用映射、安装历史、生日优先级与孤儿设置不落库；尚未跑真实浏览器 IndexedDB/Blob 导入或两次连续 merge。
+- 同步更新 [已知问题](KNOWN_ISSUES.md) K02、[数据合同](DATA_MODEL.md)、[交互](INTERACTION.md)、[能力](FEATURES.md)、[测试](TESTING.md)、[决策 D07](DECISIONS.md)、[当前状态](CURRENT_STATE.md) 与 [交接](HANDOFF.md)。K02 状态为**客户端修复已实现，待真实浏览器端到端复验，未关闭**；未改备份 v5、Dexie schema、导出逻辑或 Worker，未部署/发布。

@@ -15,7 +15,7 @@
 | `/content-library` | 内容分组、选项与字段 | ContentLibraryPage、ContentFieldEditor |
 | `/events/:eventId` | 事件内容树、选项与保存结构 | EventContentWorkspace |
 | `/studio` | 12 类主题、空白或预设、8 种布局、9 套样式、素材、蓝图与手动 AI 助手 | Studio、TopicCreator、StudioTools、StudioBox、Assistant、lib/studio |
-| `/backup` | 完整备份校验、追加和覆盖恢复 | BackupPage、backup |
+| `/backup` | 完整备份校验、追加和覆盖恢复；追加会复制主题画布/艺术方案/人物/档案到新栏目，并重映射事件、素材、人物引用与市场安装副本（K02、D07） | BackupPage、backup、lib/mergeSettings |
 | `/sync` | 配置、测试连接、增量同步及冲突处理 | CloudSyncPage、sync、cloudflare-sync |
 | `/download` | PWA 安装指引与 APK 外链 | DownloadPage、pwa，外链内容未核 |
 

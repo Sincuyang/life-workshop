@@ -5,7 +5,7 @@
 | 编号 / 状态 | 证据和可能影响 | 下一步与验收 |
 |---|---|---|
 | K01 高 · 测试合同漂移，代码确认 | scripts/smoke.ps1 查 data-tick；当前 Overlay 用 data-screen-tick。zoom-visibility-smoke.ps1 依赖旧的今天 title、六条线和 ≤1.8 的线宽，当前 TodayControl 提供 data-today-button，CardLinks 用屏幕像素。旧报告不能直接判定当前产品回归。 | 隔离数据复现后只改脚本；按可见 singles、屏幕线宽、定位跨度和真实触点检查，不能删掉断言换通过。 |
-| K02 高 · 恢复完整性风险 | backup.restoreBackup 的 merge 分支只 bulkPut 少数活动设置。studio.v1.*、people:*、profile:*、life.market.v1 均存 settings。不能承诺追加恢复含作品和安装历史。 | 用两个空临时用户目录测试导出、merge、replace，比对栏目 ID 映射、作品、素材、媒体和原库；明确预期再修，不在用户库覆盖。 |
+| K02 高 · 追加恢复不完整（**客户端修复已实现**，待真实浏览器复验） | 接管时 `backup.restoreBackup` 的 merge 分支只 bulkPut 少数活动设置，`studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*`、`life.market.v1` 均不随副本迁移；复制事件的 `studioId` 仍指旧栏目作品，`personId` 也保留旧人物 ID。DeepSeek 修复：按新栏目键复制画布、艺术方案、人物与档案；重映射卡片的事件/人物/素材引用、附件、艺术方案的照片与事件 override；市场安装生成新 ID 并把分类/模板/图标引用映射到副本；保留原库、优先保留现有生日设置。详见 D07 与修复记录。 | 已通过：`node scripts/restore-regression.cjs` 的内存表/Dexie 接口替身覆盖 merge/replace、旧库保留、引用重映射、安装历史、生日优先级和孤儿设置不落库；修复前版本对同一用例失败。仍待：真实浏览器 IndexedDB、含实际媒体 Blob 的备份文件导出→merge→重新打开/渲染、连续两次 merge 与大数据；不得用真实用户库做实验。 |
 | K03 中 · 缓存清理范围，代码确认 | public/service-worker.js 的 activate 删除所有非当前名缓存；若同源有其他应用可能误删。原生 main.tsx 的缓存清理有前缀限制，两者不同。 | 隔离同源放无关测试缓存与旧壳，升级后核保留范围。变更需发布范围授权。 |
 | K04 中 · 跨端风险 | AppShell 与 TimelineCanvas 对窄屏判断不同。窄窗口非触控、宽屏触控及旋转后工具条遮挡未实机验证。 | 按测试手册覆盖 767/768 两侧、粗指针和横屏，记录工具可达性与焦点。 |
 | K05 中 · 草稿与副本边界 | StudioBox.convert 提取模板字段名；已有事件仅复制部分属性，coverAssetId 指向的本地图库照片没有经该路径自动复制。 | 产品若要求完整复制，先明确快照与绑定、隐私与体积，再用图库封面、内嵌图两类验收。 |
@@ -33,9 +33,16 @@
 | K18 中 · 自由塑形树枝复制后仍用原手动坐标（代码确认） | `lib/studio.ts:60-67` 的 `duplicateSelection` 只平移 `x/y`，原样继承 `branch.manual`。`Studio.tsx:258-265` 的粘贴用该函数；`lib/lifeTree.ts:52-56` 在自由塑形时优先 `branch.manual`。拖过或生成的带手动坐标节点复制到新位置后，下一次自动生长/自由塑形切换/生成分叉等重排会把副本拉回原位置，与原节点重叠。 | 复制时同步平移或清空副本的手动坐标（保留父引用重映射），用“自由塑形拖动→复制粘贴→切自动再切自由/刷新→位置不重叠”的场景验证。 |
 | K19 低 · 拖动树中装饰物会误切自由塑形（代码确认） | `Studio.tsx:362-366` 在人生树拖动任意选中项时写 `branch.manual`，`396-397` 结束拖动无条件设 `treeMode:"自由塑形"`，未判断被拖项是否 `isNode`。在自动生长树里只拖动贴纸/文本/手绘，布局结构不变却切到自由塑形，后续新枝不再自动排布。 | 仅在拖动集合含树节点时改手动坐标/模式；补“自动树拖动装饰元素后模式仍为自动”的用例。 |
 
-DeepSeek 接管基线未关闭 K01–K19；后续 **K11 已实现客户端防护并补自动回归，但尚待端到端复验，不关闭**。K12–K19 仍是对中断前新增代码/既有同步机制的只读审查结果，以代码证据为准并保留未知标记。`creative-checks.cjs:79` 以固定 3600 ms 等待 3200 ms 轮播，只余 400 ms，可能是潜在抖动放大因素，尚未证实，先记技术债务。
+DeepSeek 接管基线未关闭 K01–K19；后续 **K11、K02 已实现客户端修复并补自动回归，但尚待真实浏览器/Worker 等端到端复验，不关闭**。K12–K19 仍以代码证据为准并保留未知标记。`creative-checks.cjs:79` 以固定 3600 ms 等待 3200 ms 轮播，只余 400 ms，可能是潜在抖动放大因素，尚未证实，先记技术债务。
 
 ### K11 修复记录 · 2026-12-26
 
 - 先加失败回归：mock Worker 按真实上限拒绝时，旧实现抛出 `Error: invalid_changes`。修复后 `npm test` 通过，预检错误包含“本机记录…超过…5,000,000…上限”，未访问远端且基线不变。
 - 变更范围：新增 `src/sync/payload.ts`；修改 `src/sync/cloudflare.ts`、`src/pages/Studio.tsx`、`scripts/regression.cjs`、`scripts/studio-smoke.cjs`。没有改 Worker 协议、Dexie schema、备份版本或媒体存储架构；D06 记录本次采取的客户端限额约束与代价。
+
+### K02 修复记录 · 2026-12-26
+
+- 新增 `scripts/restore-regression.cjs` 作为失败回归，并纳入 `npm test`。在修复前的 `backup.ts` 上运行同一用例退出 1：`merge 必须把人物设置复制到新栏目键`；接上修复后退出 0：`Backup merge settings, reference remapping and replace regression passed`。
+- 新增纯逻辑 `src/lib/mergeSettings.ts`，`src/backup.ts` 的 merge 在写入前调用它，并在事务内读取当前 `life.market.v1`/`lifeBirthday` 以合并而非覆盖。变更范围：`src/backup.ts`、`src/lib/mergeSettings.ts`、`scripts/restore-regression.cjs`、`package.json`（test 依次运行两个脚本）及文档。未改备份格式 v5、Dexie schema、导出逻辑、Worker 或 `replace` 的数据形状。
+- 回归覆盖：当前工作空间/栏目/画布/人物/档案/市场设置保留；merge 后新栏目的 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*` 存在，旧栏目键不写入；卡片事件/人物/素材/附件引用重映射到副本，失效引用被移除但保留卡片副本，作品间引用保持；人物 ID 与事件 `personId` 一致；`studioId` 指向恢复作品；艺术方案 `photo`、`node.asset`、override 键与 override 内素材重映射，未知 override 丢弃；市场收藏去重合并、既有安装原样保留、新增安装使用新 ID/图标 ID、分类与模板指向恢复副本且时间戳匹配；现有生日不被覆盖、缺失时复制；设备 UI 偏好不导入；孤儿栏目设置不落库；replace 仍按原备份完整恢复。
+- 实际测试：`npm test` 退出 0（原回归 + 新 restore 回归），`npm run typecheck` 退出 0；`npm run build -- --outDir artifacts/context/k02-build` 退出 0，1833 模块，主 JS 1,158.62 kB（gzip 363.53 kB），CSS 108.44 kB（gzip 22.91 kB），只有既有 >500 kB 警告。此为 Node 内存表替身 + 实际 `restoreBackup` 逻辑；尚未跑真实浏览器 IndexedDB/Blob 导出导入或两次 merge。

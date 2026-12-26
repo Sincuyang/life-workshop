@@ -12,7 +12,7 @@
 
 ## 导出与传输
 
-- 完整备份格式 life-workshop.full-backup。inspectBackupText 检查版本 1–5、必要数组、附件和校验和；缺少的部分旧表补空。replace 会清表并恢复，merge 创建副本并重映射引用。两者对 settings 的处理不同，见 [K02](KNOWN_ISSUES.md)。校验不等于加密，备份可能含照片和私人资料。
+- 完整备份格式 life-workshop.full-backup。inspectBackupText 检查版本 1–5、必要数组、附件和校验和；缺少的部分旧表补空。replace 会清表并恢复原 ID 与 settings；merge 为工作空间/栏目/事件/素材/人物/重要事件等创建新 ID（画布 ID 仅栏目内使用故保留）并重映射引用。merge 将每个恢复栏目的 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*` 复制到新栏目键：卡片 `source`、`fileIds`、事件 `personId`/`studioId`、艺术方案 `photo`/节点 `asset`/`overrides` 指向恢复副本；失效的个人引用不保留旧 ID。`life.market.v1` 追加为安装副本并重映射分类/模板/图标引用，收藏按名称去重；`lifeBirthday` 仅在当前库没有时采用备份值；主题、相机等设备偏好不导入。详见 [D07](DECISIONS.md) 与 [K02](KNOWN_ISSUES.md)。校验不等于加密，备份可能含照片和私人资料。
 - 素材与画布蓝图 schema 为 life-workshop、schemaVersion 为 1。lib/blueprint.decode 支持 pack/category/icon/material/eventTemplate 等输入并规范化；lib/studio.readBoard 验证 canvas、样式、卡片、父节点与循环。lib/assistant.draft 处理简化的助手回复。三者不互换。分享前检查内嵌图片、标题与文字。
 - localStorage 的 life.box.*、life.timeline.todaySpan、lw.axis.style 与同步配置/基线不在 Dexie 全库导出的表里。不要把浏览器配置、同步令牌或完整本机存储复制进交接记录。
 - 云同步对单条记录（settings 行也按一条记录计）有 5,000,000 UTF-16 字符的负载上限；`src/sync/payload.ts` 与 Worker 的校验保持一致。主题画布一个栏目的全部作品同在 `studio.v1.<collectionId>` 一条设置里，超限会阻断该行及所在批次，因此 Studio 在保存前拒绝使正常数据增长为超限的改动，并允许旧超限数据逐步精简；`runSync` 也先于联网拒绝超限本机变更（K11、D06）。这是同步负载限制，不是蓝图导出限制，也不是加密或隐私边界。

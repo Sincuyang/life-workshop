@@ -1,4 +1,5 @@
 import { createId, db } from "./db";
+import { buildMergedSettings } from "./lib/mergeSettings";
 import type { ActivityIntervalRecord, AssetRecord, AssetReference, BlobRecord, CollectionRecord, ContentBlock, ContentLibraryItemRecord, ContentRelation, EventCategoryRecord, EventContentNode, EventTemplateRecord, ImportantEventRecord, PresentationRecord, SettingRecord, TemplateNodeRecord, TemplateVersionRecord, TimelineEvent, TimelineViewRecord, WorkspaceRecord } from "./types";
 
 export const BACKUP_FORMAT = "life-workshop.full-backup";
@@ -306,9 +307,10 @@ export async function restoreBackup(backup: BackupPackage, mode: "merge" | "repl
     if (ref.targetType === "libraryItem" && ref.targetId) return { ...ref, targetId: libraryMap.get(ref.targetId) ?? ref.targetId };
     return ref;
   });
+  const importantMap = new Map(payload.importantEvents.map((item) => [item.id, createId("important")]));
   const importantEvents: ImportantEventRecord[] = payload.importantEvents.map((item) => ({
     ...item,
-    id: createId("important"),
+    id: importantMap.get(item.id)!,
     title: item.title,
     builtIn: false,
     createdAt: now,
@@ -330,6 +332,15 @@ export async function restoreBackup(backup: BackupPackage, mode: "merge" | "repl
   const firstCollection = collections[0];
   const activePresentationId = presentationMap.values().next().value ?? "preset_rainbow";
   await db.transaction("rw", [db.workspaces, db.collections, db.events, db.assets, db.assetRefs, db.presentations, db.contentRelations, db.eventCategories, db.contentBlocks, db.eventTemplates, db.templateVersions, db.templateNodes, db.contentLibraryItems, db.eventContentNodes, db.importantEvents, db.timelineViews, db.activityIntervals, db.blobs, db.settings], async () => {
+    const existingMarket = (await db.settings.get("life.market.v1"))?.value;
+    const existingBirthday = (await db.settings.get("lifeBirthday"))?.value;
+    const merged = buildMergedSettings(payload.settings, {
+      collections: collectionMap, events: eventMap, assets: assetMap, important: importantMap, categories: categoryMap, templates: templateMap,
+    }, { market: existingMarket, lifeBirthday: existingBirthday }, now, createId);
+    for (const event of events) {
+      event.personId = event.personId ? merged.personIds.get(event.personId) : undefined;
+      event.studioId = event.studioId && merged.boardIds.has(event.studioId) ? event.studioId : undefined;
+    }
     await db.workspaces.bulkPut(workspaces);
     await db.collections.bulkPut(collections);
     await db.events.bulkPut(events);
@@ -352,6 +363,7 @@ export async function restoreBackup(backup: BackupPackage, mode: "merge" | "repl
       { key: "activeWorkspaceId", value: firstCollection.workspaceId },
       { key: "activeCollectionId", value: firstCollection.id },
       { key: "activePresentationId", value: activePresentationId },
+      ...merged.settings,
     ]);
   });
   return {
