@@ -1,5 +1,7 @@
 # 模型交接摘要 · 2026-12-26
 
+> **最新发行（2026-12-26）：v0.4.0 Android APK** — 发行页 <https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0>，release id `498517248`；tag 指向 `0879454c9da859143cbc81e54cda688d44cf3124`。APK 资产 `life-workshop-android-v0.4.0-debug.apk`，5,580,375 字节，SHA-256 `56fb948f050da93fbbff0ac2565ade4b4931165c53c0526ec94b65d23c44ba66`，versionCode 3/versionName 0.4.0，minSdk 23/target 35，Android Debug 签名 v1/v2 已通过 apksigner。APK 由最新 `dev/deepseek` 源码实际 Gradle 构建并刷新 `dist/`；未做真机安装或旧版覆盖升级验证。下文第 1–22 节中“未发布/未构建 Android/dist 未刷新”等描述是当时历史状态，以本条最新发行记录为准。
+
 本文件面向下一次接手，记录项目事实、证据与待办，不依赖任何模型的聊天历史。当前可操作摘要见 [CURRENT_STATE](CURRENT_STATE.md)，问题编号见 [KNOWN_ISSUES](KNOWN_ISSUES.md)，长期取舍见 [DECISIONS](DECISIONS.md)。
 
 > **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K05、K07、K12、K13、K14 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。K10 测试入口防护已修复、K09 已增强等待与诊断但未关闭（第 21 节）；K03 缓存清理范围已修复并加 VM 回归（第 22 节）。分别见第 13–22 节，其余状态见最新测试与问题表。
@@ -232,3 +234,11 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 - **实现：** `public/service-worker.js` 新增 `CACHE_PREFIX="life-workshop-"`，activate 的 `keys.filter` 同时要求 `key.startsWith(CACHE_PREFIX)` 且 `key!==CACHE_NAME`，避免误删同源其它应用缓存；与 `src/main.tsx` 原生清理范围对齐。缓存名、预缓存列表、导航/静态 fetch 策略、同步协议和依赖均未改。
 - **验证：** `scripts/regression.cjs` 末尾新增 `testServiceWorkerCacheScope`，用 Node `vm` 在可观察的 fake `self/caches` 中执行真实 service-worker 源码触发 activate；模拟当前本应用缓存、旧本应用缓存和无关同源缓存，断言只删旧本应用缓存，输出 `Service worker only removes obsolete life-workshop caches and preserves same-origin other apps`。完整 `npm test` 退出 0；未修改 TS/构建依赖，不重复 typecheck/build/浏览器（缓存同源多应用升级和发布包仍属 K06 环境验证）。文档更新 K03/KNOWN_ISSUES、CHANGELOG、CURRENT_STATE、本文件；K03 关闭。
 - **剩余：** K04 跨端触控/尺寸需真实设备或专用界面矩阵；K06 需发布/真机/离线升级环境；K11 需真实 Worker/设备；K09 根因未知；K01 旧 PowerShell UI 脚本的定位器/线宽漂移仍待按目标场景复现后单独修脚本。这些不应被声称为已验证或已修复。
+
+## 23. Android APK 正式发行记录：v0.4.0 · 2026-12-26
+
+- **用户指令：** 将项目最新版本制作成 APK 并发行到用户 GitHub。用户明确授权此次发布；仍不将开发变更直接推 `main`。在 `dev/deepseek` 提升 `android/app/build.gradle` 到 versionCode 3/versionName 0.4.0，更新 `src/pages/DownloadPage.tsx` Android 入口为非草稿正式 release v0.4.0 资产；代码提交 `0879454c9da859143cbc81e54cda688d44cf3124`，附注标签 `v0.4.0` 推送。
+- **实际构建：** `npm run android:debug`（内含 Vite build → `cap sync android` → Gradle `assembleDebug`）退出 0，耗时约 1m53s。Vite 1837 模块，输出主 JS `1,164.42 kB`/gzip `365.52 kB`，CSS 108.46 kB；警告仅 >500kB/上游 Gradle 弃用提示。默认 debug 构建已用 Android Debug 证书签名（无 release keystore 于仓库），实际发行文件名包含 `debug.apk`，Release notes 明示个人信息用途/不用于商店，不伪称生产签名版。
+- **产物：** `android/app/build/outputs/apk/debug/app-debug.apk` → 复制为忽略目录 `dist/android/life-workshop-android-v0.4.0-debug.apk`，5,580,375 字节（约 5.32 MiB）。`aapt2 dump badging`：package `com.sincuyang.lifeworkshop`, versionCode `3`, versionName `0.4.0`, minSdk `23`, targetSdk `35`, compileSdk `35`, label 人生工坊。`apksigner verify`：v1/v2 true，Debug signer cert SHA-256 `38685473…6ad2ba`。解包确认 `assets/public/assets/index-C95nzUvM.js` 与 `index-LtcdMFjh.css` 并检索到 v0.4.0 APK 下载 URL。SHA-256 `56fb948f050da93fbbff0ac2565ade4b4931165c53c0526ec94b65d23c44ba66`。
+- **GitHub 发布：** 经已存凭据调用 API，创建并最终核对 release id `498517248`、tag `v0.4.0`、name `Life Workshop v0.4.0 - 稳定性与数据安全更新`、draft=false、prerelease=false；notes 987 字符，路径 `artifacts/release-notes-v0.4.0.md`。上传资产 `life-workshop-android-v0.4.0-debug.apk`（state uploaded，size 5,580,375，API digest sha256 与本地一致）与 `life-workshop-android-v0.4.0-debug.apk.sha256`（105 字节，state uploaded）。`/releases/latest` 已核对为 v0.4.0；GitHub 地址 <https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0>。
+- **验证范围/未验：** `npm test` 在版本/下载入口修改后退出 0；构建、签名、包名/版本、内嵌 Web 资源与远端资产摘要已核。ADB 无连接设备，未做真机安装、v0.3.0 覆盖升级或离线启动；尝试下载旧 v0.3.0 资产对比签名因网络失败，未证实证书与旧包相同。Release notes 已提醒签名不一致先备份后卸载重装。未创建新的 Web 离线 zip 或更新 `main` 源码 ZIP；这些非本次用户要求的 APK 交付项，主分支仍交接快照。K06 真机/旧版升级/发布后缓存复验仍开放。

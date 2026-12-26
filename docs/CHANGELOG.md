@@ -92,3 +92,11 @@
 
 - `public/service-worker.js` 的 activate 清理改为仅删除 `life-workshop-` 前缀下过时缓存，保留其它同源应用缓存；与原生清理前缀一致，不改缓存名称、安装清单或 fetch 策略。
 - 验证：`npm test` 新增 Node VM 以真实 service-worker 代码执行 activate，模拟当前本应用缓存、旧本应用缓存、无关同源缓存，输出 `Service worker only removes obsolete life-workshop caches and preserves same-origin other apps`，全部测试通过。未部署/真机/全套缓存升级验证（发布环境 K06 仍开放）；按标准模式不重跑构建/浏览器等无关检查。K03 关闭。
+
+## 2026-12-26 · v0.4.0 Android APK 正式发行 · dev/deepseek
+
+- 将 Android `versionCode` 提升至 3、`versionName` 至 `0.4.0`；下载中心的 Android 入口更新为 v0.4.0 发行包并标明调试签名版。提交 `0879454c9da859143cbc81e54cda688d44cf3124` 已推送并打附注标签 `v0.4.0`。
+- 用 `npm run android:debug` 从最新源码实际构建：Vite 1837 模块、Capacitor 同步、Gradle `assembleDebug` 成功。APK 5,580,375 字节（约 5.32 MiB），`aapt2` 确认包名 `com.sincuyang.lifeworkshop`、versionCode 3 / versionName 0.4.0、minSdk 23、target/compile SDK 35；`apksigner` 验证 v1/v2 签名通过，签名证书为 Android Debug（SHA-256 `38685473…6ad2ba`），不用于应用商店。
+- 校验值：APK SHA-256 `56fb948f050da93fbbff0ac2565ade4b4931165c53c0526ec94b65d23c44ba66`。APK 内嵌 Web 资源为最新 `assets/public/assets/index-C95nzUvM.js` 与 `index-LtcdMFjh.css`，并确认包含 v0.4.0 下载 URL；`npm test` 在 version bump/下载入口修改后退出 0。
+- GitHub 发行：<https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0>，release id `498517248`，非草稿/非预发布；GitHub API `/releases/latest` 已核对为 v0.4.0。上传资产 `life-workshop-android-v0.4.0-debug.apk`（5,580,375 字节，API digest 与本地 SHA-256 一致）及 `.sha256`（105 字节）。本地副本在忽略目录 `dist/android/`。
+- 未连接 ADB 设备，未执行真机安装、旧版覆盖升级或离线启动；也无法下载 v0.3.0 旧资产核对签名证书是否相同（网络失败），因此旧版升级兼容性未证实。Release notes 已提示签名不一致时先完整备份再卸载重装。K06 真机/升级/离线验收仍未关闭。

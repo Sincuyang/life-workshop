@@ -1,5 +1,7 @@
 # 当前交接 · 2026-12-26 · DeepSeek 开发中
 
+> **最新 Android 发行：v0.4.0** — [GitHub Release](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0)。APK `life-workshop-android-v0.4.0-debug.apk`，5,580,375 字节，SHA-256 `56fb948f050da93fbbff0ac2565ade4b4931165c53c0526ec94b65d23c44ba66`；versionCode 3，调试签名 v1/v2 已验证，minSdk 23。GitHub `/releases/latest` 已核对；未做真机安装/升级测试。
+
 入口 [AGENTS](../AGENTS.md)。完整模型交接与逐任务记录见 [HANDOFF](HANDOFF.md)，问题见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。本页保留当前接手所需摘要；历史沉入 [CHANGELOG](CHANGELOG.md)。
 
 ## 基线与责任
@@ -9,7 +11,7 @@
 - **分支：** `dev/deepseek`，跟踪 `origin/dev/deepseek`。GPT 交接快照 `1d4c440b4284a1a6eef627881b9d5adf9bff633a`（父 `4d259b8`）同时已快进推至 `origin/main`；DeepSeek 文档 `a43be4d`、编号小修 `11b7e9e`、K11 修复 `23822a7`、K02 修复在其后。精确 HEAD 用 `git log -1 --format='%H %s' dev/deepseek` 核对；`main` 仍停在交接快照，不要 force push。
 - **远程权限：** 已有公开仓库 `Sincuyang/life-workshop`，账号 `Sincuyang` 具备 admin/push；未新建私有仓库或改变可见性。所有交接/修复提交已实推。
 - **接管现场：** GPT 留下 34 个修改 + 37 个未跟踪文件；DeepSeek 补 `.gitignore` 后保存 72 文件快照并保留 GPT 原工作，无回滚/删除。发现 0 字节旧 `.git/index.lock`（20:36:12），确认无 Git 进程后移到 `.git/index.lock.interrupted-20261226-203612.bak`，提交推送正常。旧文档落后于最后代码到 21:05，已纠正。
-- **开发进展：** K11 已实现客户端修复与自动回归，仍待真实 Worker/设备端到端复验，未关闭、未部署。K02、K05、K07、K12、K13、K14、K15–K19 已修复并有相应回归/隔离浏览器验证。K05 事件独立副本快照标题/图标/完整正文/日期/结构化字段与图库压缩封面内嵌，加载期禁用入口；不保留 source/标签等绑定。K10 已修复：`creative-checks.cjs` 直接运行现在明确报错并退出 2，不再假通过。K09 仍根因未知，已增强条件等待/拖动短让帧/截图错误诊断，修改后 `spaces` 首次通过，但需继续观察。K03 已修复：Service Worker activate 仅清理 `life-workshop-` 前缀旧缓存，保留同源其它应用缓存，并有 VM 回归。其余决策见 D06–D12。
+- **开发进展：** K11 客户端修复与自动回归已包含在 v0.4.0 APK，仍待真实 Worker/设备端到端复验、Worker 未部署、K11 未关闭。K02、K03、K05、K07、K10、K12、K13、K14、K15–K19 已修复并有相应回归/隔离浏览器/VM 验证。K05 事件独立副本快照标题/图标/完整正文/日期/结构化字段与图库压缩封面内嵌，加载期禁用入口；不保留 source/标签等绑定。K09 仍根因未知，已增强条件等待/拖动短让帧/截图错误诊断，修改后 `spaces` 首次通过，但需继续观察。其余决策见 D06–D12。
 
 ## 最近验证（DeepSeek，Node v20.19.0 / npm 10.8.2）
 
@@ -22,7 +24,7 @@
 | `npm run build -- --outDir artifacts/context/k12-build` | 退出 0，1834 模块；主 JS 1,158.88 kB（gzip 363.67 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k14-build` | 退出 0，1835 模块；主 JS 1,163.37 kB（gzip 365.16 kB）、CSS 108.46 kB（gzip 22.92 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `node scripts/context.cjs check` | 退出 0：`21 files, local links, 7 skills, 14 named routes and schema markers OK`。 |
-| `node scripts/context.cjs audit` | 退出 0：`files: 206, lines: 23868, src: 126, staticReach: 126, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `node scripts/context.cjs audit` | 退出 0：`files: 206, lines: 23888, src: 126, staticReach: 126, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
 | 标准 `node --experimental-websocket scripts/studio-smoke.cjs` | K11 后首次失败于合成 WebM `readyState>=1` 超时，第二次退出 0，包含新增 `Studio payload limit guard passed` 与 `Studio smoke passed`（测试标题 500 万字符被拒、提示、输入回退旧值、IndexedDB 行长度未变）。 |
 | 严格模式标准 `node --experimental-websocket scripts/studio-smoke.cjs`（K14 后） | 退出 0，原日期/自定义/画布/媒体/触屏宽度/蓝图/保存上限断言全部通过。 |
 | `node --experimental-websocket scripts/studio-sync-smoke.cjs` | 退出 0，`STUDIO_SYNC_REFRESH_CHECK_PASSED`：外部写入改名并新增卡片后编辑器自动刷新并提示；随后本地改名保存，最终名称为“本机继续编辑”且卡片为 `local-card`、`remote-card`，未覆盖远端新增。 |
@@ -34,7 +36,7 @@
 - **K11 证据范围：** `scripts/regression.cjs` 的 mock Worker 按真实上限拒绝；旧实现抛 `invalid_changes`，新实现预检报明确错误且不上传、不推进基线。标准浏览器脚本验证正常数据增长到超限被拒且本机行未变。旧超限逐步精简只测 helper 边界，其他 settings 写入者未逐个加保存前防护，但同步预检可拦截。真实 Worker/设备端到端待验。
 - **K02 证据范围：** `scripts/restore-regression.cjs` 用内存表替身调用真实 `restoreBackup`：merge 后现有工作空间/栏目/画布/人物/档案/市场设置保持；新栏目 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*` 复制；卡片事件/人物/素材/文件引用、事件 `personId`/`studioId`、艺术方案照片/节点/override 键和素材重映射；失效引用不保留旧 ID；市场安装用新 ID 且分类/模板/图标指向副本、收藏去重；现有生日不覆盖、缺失时复制、设备偏好不导入、孤儿设置不落库、replace 原行为保持。`scripts/restore-browser-smoke.cjs` 进一步在独立 Edge profile 的真实 IndexedDB 上执行 merge 并实际打开恢复画布，6 张卡与引用标题正确、无运行时异常。K02 已修复；剩余补充覆盖（非已证缺陷）：含真实 Blob 的导出文件通过备份页导入、连续两次 merge、大数据/中断，不使用真实用户库。
 - **K09 最新观察：** 标准模式首次失败于合成 WebM 元数据等待；扩展模式有 75 秒 `Page.captureScreenshot` 超时与树拖动 `Math.abs(pos.x-moved.x)>60` 失败，重跑可过。失败/重跑日志在忽略目录 `artifacts/context/*smoke*.log`，工件 `artifacts/visual/*-failed-run1` 等；根因未知，不能靠重试/删断言关闭。旧 Vite PID 24284 核对后停止；DeepSeek 启动了新测试用 Vite（检查时 PID 28012，仍在运行的后台任务），最终交付前应停止或交接。
-- **未运行：** Android/Gradle/APK、真机触控/安全区、PWA 离线升级、生产 Cloudflare Worker/同步部署、真实备份文件浏览器导入、真实用户库或旧 PowerShell UI 全量回归、自动像素差分。现有 `dist/` 早于最后源码，不能当已验证发布。
+- **未运行：** 真机安装/触控/安全区、旧版覆盖升级、PWA 离线升级、生产 Cloudflare Worker/同步部署、真实备份文件浏览器导入、真实用户库或旧 PowerShell UI 全量回归、自动像素差分。**v0.4.0 已实际完成 Android Gradle 构建、签名/元数据/内嵌资源校验并刷新 `dist/`**；此前 K02/K12/K14 隔离验证构建的“未刷新 dist”描述是历史状态。
 
 ## 有效实现范围（代表路径，不等于全矩阵）
 
