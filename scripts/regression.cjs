@@ -498,3 +498,31 @@ for(const days of [365,91,30,7]){
  assert.ok(Math.abs(axis.axisXToTime((w-cam.panX)/cam.zoom)-axis.axisXToTime(-cam.panX/cam.zoom)-days*86400000)<1);
 }
 console.log("All four today spans are centered");
+
+async function testServiceWorkerCacheScope() {
+ const vm = require("node:vm");
+ const source = fs.readFileSync("public/service-worker.js", "utf8");
+ const cacheName = source.match(/const CACHE_NAME = "([^"]+)"/)[1];
+ const existing = new Map([[cacheName, {}], ["life-workshop-shell-v2", {}], ["other-app-cache-v1", {}]]);
+ let activate;
+ const deleted = [];
+ const self = {
+  location: { origin: "https://life-workshop.example" },
+  addEventListener: (type, listener) => { if (type === "activate") activate = listener; },
+  skipWaiting: () => undefined,
+  clients: { claim: () => undefined },
+ };
+ const caches = {
+  keys: async () => [...existing.keys()],
+  delete: async key => { deleted.push(key); return existing.delete(key); },
+ };
+ vm.runInNewContext(source, { self, caches, URL, Response }, { filename: "public/service-worker.js" });
+ assert.equal(typeof activate, "function");
+ let pending;
+ activate({ waitUntil: promise => { pending = promise; } });
+ await pending;
+ assert.deepEqual(deleted, ["life-workshop-shell-v2"]);
+ assert.deepEqual([...existing.keys()].sort(), [cacheName, "other-app-cache-v1"].sort());
+ console.log("Service worker only removes obsolete life-workshop caches and preserves same-origin other apps");
+}
+testServiceWorkerCacheScope().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,4 +1,5 @@
 const CACHE_NAME = "life-workshop-shell-winter-v3";
+const CACHE_PREFIX = "life-workshop-";
 const SHELL = ["/", "/index.html", "/pwa/icon-64.png", "/manifest.webmanifest", "/pwa/icon-192.png", "/pwa/icon-512.png", "/pwa/maskable.png"];
 
 self.addEventListener("install", (event) => {
@@ -7,7 +8,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))));
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key)))));
   self.clients.claim();
 });
 

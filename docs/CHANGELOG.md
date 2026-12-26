@@ -87,3 +87,8 @@
 - K10：`scripts/creative-checks.cjs` 加直接运行防护，输出正确入口提示并退出 2，不再空跑返回 0；`spaces` require 路径不变。
 - K09 增强（不关闭）：播放回忆固定 3600ms 等待改为条件等待 `.art-controls` 出现 `2 /`；`studio-smoke.cjs` 拖动 press 增加短让帧；截图失败信息带名称/耗时，便于定位。仅测试脚本变更。
 - 验证：直接运行 `creative-checks.cjs` 退出 2；修改后 `spaces` 首次退出 0、`Creative checks passed`。K10 关闭；K09 仍开放观察，未通过无条件重试/删断言宣称修复。更新 KNOWN_ISSUES、TESTING、CURRENT_STATE、HANDOFF、CHANGELOG。
+
+## 2026-12-26 · K03 Service Worker 缓存清理范围 · dev/deepseek
+
+- `public/service-worker.js` 的 activate 清理改为仅删除 `life-workshop-` 前缀下过时缓存，保留其它同源应用缓存；与原生清理前缀一致，不改缓存名称、安装清单或 fetch 策略。
+- 验证：`npm test` 新增 Node VM 以真实 service-worker 代码执行 activate，模拟当前本应用缓存、旧本应用缓存、无关同源缓存，输出 `Service worker only removes obsolete life-workshop caches and preserves same-origin other apps`，全部测试通过。未部署/真机/全套缓存升级验证（发布环境 K06 仍开放）；按标准模式不重跑构建/浏览器等无关检查。K03 关闭。

@@ -2,7 +2,7 @@
 
 本文件面向下一次接手，记录项目事实、证据与待办，不依赖任何模型的聊天历史。当前可操作摘要见 [CURRENT_STATE](CURRENT_STATE.md)，问题编号见 [KNOWN_ISSUES](KNOWN_ISSUES.md)，长期取舍见 [DECISIONS](DECISIONS.md)。
 
-> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K05、K07、K12、K13、K14 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。K10 测试入口防护已修复、K09 已增强等待与诊断但未关闭（第 21 节）。分别见第 13–21 节，其余状态见最新测试与问题表。
+> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K05、K07、K12、K13、K14 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。K10 测试入口防护已修复、K09 已增强等待与诊断但未关闭（第 21 节）；K03 缓存清理范围已修复并加 VM 回归（第 22 节）。分别见第 13–22 节，其余状态见最新测试与问题表。
 
 **用户阶段约束（2026-12-26）：** 当前优先功能完整、业务逻辑正确、数据与系统稳定。界面只需整洁可操作，不投入视觉美化；遵循现有架构/文档，业务逻辑、数据模型、状态和 UI 解耦，尽可能复用现有实现，不硬编码、不新增框架/依赖/复杂架构、不擅改核心交互或删除既有功能。核心架构或复杂交互的取舍要记录备选并等待确认；高级 UI、复杂交互与架构审查留给后续更强模型。每个任务完成都需回写实际完成内容、文件、数据结构变化、测试、未决问题、技术债与需高级模型优化项。
 
@@ -226,3 +226,9 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 - **K10（关闭）：** `creative-checks.cjs` 末尾添加 `require.main === module` 守卫，直接运行 `node scripts/creative-checks.cjs` 打印“应通过 studio-smoke spaces 运行”的提示并 `process.exitCode=2`。已验证 direct exit=2；作为模块被 `studio-smoke.cjs spaces` require 时执行不受影响。
 - **K09（增强不关闭）：** 将播放回忆 `sleep(3600)` 换为现有 `until` 轮询 `.art-controls` 文本到 `2 /` 再暂停；`studio-smoke.cjs` 的拖动 `press` 仅在带 delta 时增加按下 25ms、移动间 20ms 让帧；截图 `shot` 捕获失败并附带截图名与耗时。只改等待/诊断，不改变断言条件或产品行为。
 - **验证与风险：** 直接运行退出 2；`node --experimental-websocket scripts/studio-smoke.cjs spaces` 修改后首次运行退出 0，输出完整 `Creative checks passed`。K09 历史多阶段间歇失败根因仍未证，一次通过不代表关闭，不能加无条件重试/删断言；继续保留失败取证，后续如复发读取新截图错误名称/耗时并结合 `studio-smoke` 阶段日志。K10 关闭、K09 开放；K04/K06/K11 端到端仍待。
+
+## 22. 后续开发任务：K03 Service Worker 缓存清理范围 · 2026-12-26
+
+- **实现：** `public/service-worker.js` 新增 `CACHE_PREFIX="life-workshop-"`，activate 的 `keys.filter` 同时要求 `key.startsWith(CACHE_PREFIX)` 且 `key!==CACHE_NAME`，避免误删同源其它应用缓存；与 `src/main.tsx` 原生清理范围对齐。缓存名、预缓存列表、导航/静态 fetch 策略、同步协议和依赖均未改。
+- **验证：** `scripts/regression.cjs` 末尾新增 `testServiceWorkerCacheScope`，用 Node `vm` 在可观察的 fake `self/caches` 中执行真实 service-worker 源码触发 activate；模拟当前本应用缓存、旧本应用缓存和无关同源缓存，断言只删旧本应用缓存，输出 `Service worker only removes obsolete life-workshop caches and preserves same-origin other apps`。完整 `npm test` 退出 0；未修改 TS/构建依赖，不重复 typecheck/build/浏览器（缓存同源多应用升级和发布包仍属 K06 环境验证）。文档更新 K03/KNOWN_ISSUES、CHANGELOG、CURRENT_STATE、本文件；K03 关闭。
+- **剩余：** K04 跨端触控/尺寸需真实设备或专用界面矩阵；K06 需发布/真机/离线升级环境；K11 需真实 Worker/设备；K09 根因未知；K01 旧 PowerShell UI 脚本的定位器/线宽漂移仍待按目标场景复现后单独修脚本。这些不应被声称为已验证或已修复。

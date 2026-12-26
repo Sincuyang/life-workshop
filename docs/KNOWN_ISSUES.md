@@ -6,7 +6,7 @@
 |---|---|---|
 | K01 高 · 测试合同漂移，代码确认 | scripts/smoke.ps1 查 data-tick；当前 Overlay 用 data-screen-tick。zoom-visibility-smoke.ps1 依赖旧的今天 title、六条线和 ≤1.8 的线宽，当前 TodayControl 提供 data-today-button，CardLinks 用屏幕像素。旧报告不能直接判定当前产品回归。 | 隔离数据复现后只改脚本；按可见 singles、屏幕线宽、定位跨度和真实触点检查，不能删掉断言换通过。 |
 | K02 高 · 追加恢复不完整（**已修复 · 2026-12-26**） | 接管时 `backup.restoreBackup` 的 merge 分支只 bulkPut 少数活动设置，`studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*`、`life.market.v1` 均不随副本迁移；复制事件的 `studioId` 仍指旧栏目作品，`personId` 也保留旧人物 ID。DeepSeek 修复：按新栏目键复制画布、艺术方案、人物与档案；重映射卡片的事件/人物/素材引用、附件、艺术方案的照片与事件 override；市场安装生成新 ID 并把分类/模板/图标引用映射到副本；保留原库、优先保留现有生日设置。详见 D07 与修复记录。 | 已通过：`restore-regression.cjs` 的内存表/Dexie 接口替身覆盖 merge/replace、旧库保留、全部引用、安装历史、生日优先级、孤儿设置，修复前失败；`restore-browser-smoke.cjs` 在独立临时 Edge profile 用真实 IndexedDB 执行 merge 后新栏目/作品/事件/人物关系齐全，并实际打开恢复画布渲染 6 张卡、引用标题正确、无运行时异常。剩余补充覆盖（非已证缺陷）：含真实 Blob 的导出文件从备份页导入、连续两次 merge、大数据/中断；不得用真实用户库实验。 |
-| K03 中 · 缓存清理范围，代码确认 | public/service-worker.js 的 activate 删除所有非当前名缓存；若同源有其他应用可能误删。原生 main.tsx 的缓存清理有前缀限制，两者不同。 | 隔离同源放无关测试缓存与旧壳，升级后核保留范围。变更需发布范围授权。 |
+| K03 中 · 缓存清理范围（**已修复 · 2026-12-26**） | public/service-worker.js 的 activate 删除所有非当前名缓存；若同源有其他应用可能误删。原生 main.tsx 的缓存清理有前缀限制，两者不同。 | 隔离同源放无关测试缓存与旧壳，升级后核保留范围。变更需发布范围授权。 |
 | K04 中 · 跨端风险 | AppShell 与 TimelineCanvas 对窄屏判断不同。窄窗口非触控、宽屏触控及旋转后工具条遮挡未实机验证。 | 按测试手册覆盖 767/768 两侧、粗指针和横屏，记录工具可达性与焦点。 |
 | K05 中 · 草稿与副本边界（**已修复 · 2026-12-26**） | StudioBox.convert 提取模板字段名；已有事件仅复制部分属性，coverAssetId 指向的本地图库照片没有经该路径自动复制。 | 产品若要求完整复制，先明确快照与绑定、隐私与体积，再用图库封面、内嵌图两类验收。 |
 | K06 未验 · 发布环境 | 本地 Web 构建不能证明 APK 资源、Worker 部署和缓存更新有效。 | 需要时分别验证旧版升级、冷启动、离线再入、模拟双端冲突。禁止默认连接生产。 |
@@ -33,7 +33,7 @@
 | K18 中 · 自由塑形树枝复制后仍用原手动坐标（**已修复 · 2026-12-26**） | `lib/studio.ts:60-67` 的 `duplicateSelection` 只平移 `x/y`，原样继承 `branch.manual`。`Studio.tsx:258-265` 的粘贴用该函数；`lib/lifeTree.ts:52-56` 在自由塑形时优先 `branch.manual`。拖过或生成的带手动坐标节点复制到新位置后，下一次自动生长/自由塑形切换/生成分叉等重排会把副本拉回原位置，与原节点重叠。 | 复制时同步平移或清空副本的手动坐标（保留父引用重映射），用“自由塑形拖动→复制粘贴→切自动再切自由/刷新→位置不重叠”的场景验证。 |
 | K19 低 · 拖动树中装饰物会误切自由塑形（**已修复 · 2026-12-26**） | `Studio.tsx:362-366` 在人生树拖动任意选中项时写 `branch.manual`，`396-397` 结束拖动无条件设 `treeMode:"自由塑形"`，未判断被拖项是否 `isNode`。在自动生长树里只拖动贴纸/文本/手绘，布局结构不变却切到自由塑形，后续新枝不再自动排布。 | 仅在拖动集合含树节点时改手动坐标/模式；补“自动树拖动装饰元素后模式仍为自动”的用例。 |
 
-DeepSeek 接管基线未关闭 K01–K19；后续 **K02、K05、K07、K10、K12、K13、K14、K15–K19 已修复并有相应回归/隔离浏览器验证；K11 已实现客户端修复与回归但尚待真实 Worker/设备端到端复验，未关闭；K09 已增强等待与诊断但根因未知，继续观察**。K04/K06 等仍以代码证据或待实测为准并保留未知标记。
+DeepSeek 接管基线未关闭 K01–K19；后续 **K02、K03、K05、K07、K10、K12、K13、K14、K15–K19 已修复并有相应回归/隔离浏览器验证；K11 已实现客户端修复与回归但尚待真实 Worker/设备端到端复验，未关闭；K09 已增强等待与诊断但根因未知，继续观察**。K04/K06 等仍以代码证据或待实测为准并保留未知标记。
 
 ### K11 修复记录 · 2026-12-26
 
@@ -92,3 +92,8 @@ DeepSeek 接管基线未关闭 K01–K19；后续 **K02、K05、K07、K10、K12�
 - **K10 关闭：** `scripts/creative-checks.cjs` 末尾加 `require.main === module` 防护：直接 `node scripts/creative-checks.cjs` 打印正确入口提示并将退出码置 2，不再“无断言退出 0”。通过 `studio-smoke.cjs spaces` require 时行为不变。测试验证 direct exit=2。
 - **K09 增强但不关闭：** `creative-checks.cjs` 将播放回忆的固定 `sleep(3600)` 改为现有 `until` 条件等待 `.art-controls` 出现 `2 /`（最长约 9.6 秒）后再暂停；`studio-smoke.cjs` 的拖动 `press` 在按下与分步移动间增加短让帧（25ms/20ms），减少 React 提交/事件节拍偶然落后；截图 `shot` 失败时带截图名与耗时重抛，保留根因定位信息。仅调整测试等待/诊断，不改产品代码。
 - **验证：** 修改后首次运行 `node --experimental-websocket scripts/studio-smoke.cjs spaces` 退出 0，输出完整 `Creative checks passed`（含树枝拖动、引用、时间空间、艺术方案/播放/刷新/移动宽度）。这是一次通过，不足以证明间歇问题根除，K09 保持开放；后续按阶段日志继续观察，不通过无条件重试掩盖。
+
+### K03 修复记录 · 2026-12-26
+
+- `public/service-worker.js` 新增 `CACHE_PREFIX="life-workshop-"`；activate 只清除此前缀下非当前版本的壳缓存，保留其它同源应用缓存，与 `src/main.tsx` 原生清理前缀一致。保留现有安装预缓存、导航网络优先/离线回退与 fetch 策略不变。
+- 验证：`npm test` 内新增 `testServiceWorkerCacheScope`，用 Node VM 按真实 service-worker 代码注册 activate，模拟现有 `life-workshop-shell-winter-v3`、旧 `life-workshop-shell-v2` 与无关 `other-app-cache-v1`；断言仅旧本应用缓存被删除、当前与其它应用缓存保留，输出 `Service worker only removes obsolete life-workshop caches and preserves same-origin other apps`。未改缓存名/安装清单/同步协议，未部署或刷新发布包；真实浏览器同源多应用缓存升级留待发布环境验证（不重新打开全部缓存测试）。K03 关闭。
