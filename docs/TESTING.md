@@ -33,11 +33,13 @@
 | T4 | data-event-connector；选择、拖动、纯图换封面、同日、多卡聚合 | 按实际未聚合事件核数量；用 getScreenCTM 和 path 端点换算到屏幕，与同一 viewport 的日期和卡片边缘比对，容差 1 px。选中线可见且无重影 |
 | T5 | mobile-first、typography；390×844、844×390、767/768、1024×768、1440×900，鼠标和触屏交叉 | 检查工具条、弹窗、素材箱、底部安全区和键盘；无截断、不可达、误触；真机结果单列 |
 | T6 | content-engine、special-events、important-events、important-layer-modes、download | 核模板发布后实例独立、重要层显示和筛选、下载入口。下载链接可见不代表 APK 已验证 |
-| T7 | 主题画布 · scripts/studio-smoke.cjs | 12 个入口、三种组织方式、主题轴顺序、总时间线横竖轴回跳、图层、手绘、多选、复制、媒体和刷新。单项断言以脚本为准。 |
+| T7 | 主题画布/创作空间 · scripts/studio-smoke.cjs | 标准模式：12 个入口、三种组织方式、主题轴顺序、总时间线横竖轴回跳、图层、手绘、多选、复制、媒体和刷新。`spaces` 模式：人生树、引用、其它创作空间入口、时间轴设计与刷新。单项断言以脚本为准。 |
 
 ### 创作空间回归
 
-本地开发服务运行于 127.0.0.1 端口 5173 时，使用 Node 20 的 `node --experimental-websocket scripts/studio-smoke.cjs`。脚本新建独立 Edge 临时目录、使用随机调试端口，只操作本次实例的合成数据。可通过 EDGE_PATH 指定浏览器。输出在 `artifacts/visual/studio-after/`，失败时保留 failure.png，核对文件时间区分旧失败。baseline 参数只在开始 UI 变更前使用，采集 1440×900 和 390×844 大厅。
+本地开发服务运行于 127.0.0.1 端口 5173 时，使用 Node 20 的标准入口 `node --experimental-websocket scripts/studio-smoke.cjs`，输出在 `artifacts/visual/studio-after/`；扩展入口 `node --experimental-websocket scripts/studio-smoke.cjs spaces` 调用 `creative-checks.cjs` 覆盖人生树、引用、其它创作空间与时间轴设计，输出在 `artifacts/visual/studio-spaces/`。脚本新建独立 Edge 临时目录、使用随机调试端口，只操作本次实例的合成数据。可通过 EDGE_PATH 指定浏览器。失败时保留 failure.png，核对文件时间区分旧失败。K09 记录一次 `spaces` 的 CDP 截图超时，重跑通过也不能自动关闭；不得用删断言或无条件重试换绿。baseline 参数只在开始 UI 变更前使用，采集 1440×900 和 390×844 大厅。
+
+`scripts/creative-checks.cjs` 只是被 `spaces` 入口 require 的检查模块，直接 `node scripts/creative-checks.cjs` 不执行断言却会退出 0（K10）。部分等待仍是固定时延（如播放断言），抖动可能干扰结果；见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。
 
 脚本控制 DPR 1、Asia/Shanghai，日期用固定输入，触屏用 CDP 模拟。视口检查覆盖宽 390、767、768、844、1024、1440，未覆盖所有尺寸与输入设备组合。媒体测试采用合成 Canvas 图片和短 WebM，只能证明测试浏览器能读取该样例。真实拍摄视频、软件键盘、安全区、Android 返回键和生产同步需要另外验证。
 
@@ -46,4 +48,3 @@
 先修 K01，再复用支持 CaptureArtifacts 的脚本或 CDP 截图。将测试数据、时钟与主题固定；等待字体、图片解码、动画和布局稳定。每个场景保留亮暗、普通与选中截图，覆盖时间轴交界、横竖切换、长图、树节点和市场预览。使用 `artifacts/visual/<基线或候选>/<用例>-<尺寸>-<主题>.png`，旁存 Git 标识、未提交改动、浏览器、DPR 与复现步骤。该目录被忽略，跨机交接必须另给可用的脱敏附件。
 
 首次由集成人确认基线。相同环境并排看全图和关键区域，核对 DOM 尺寸、截断、端点、遮挡。出现差异保存前后图与原因。不可用候选直接覆盖基线，禁止隐藏核心区域来消除差异。当前无自动像素比较门禁。后续若启用截图差分，先重复采集同版测噪声，再定阈值；可读性与误触仍要人工判断。
-
