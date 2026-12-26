@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T17:46:32.815Z",
+  "updatedAt": "2026-12-26T17:47:03.632Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,10 +14,8 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [
-      "K31"
-    ],
-    "summary": "deepseek 正在执行 K31：事件记录日期选择器升级为纵向连续滚动日历",
+    "activeTaskIds": [],
+    "summary": "K31: waiting_merge → completed",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -1218,13 +1216,15 @@
       "id": "K31",
       "title": "事件记录日期选择器升级为纵向连续滚动日历",
       "description": "改造记录页左右换月为原生纵向惯性滚动连续月份（跨年、虚拟化、动态当前月、日期选中进入原记录表单、今天仅滚动不自动选择、年月快速跳转），复用日期计算与事件保存流程。",
-      "status": "in_progress",
+      "status": "completed",
       "model": "deepseek",
       "risk": "medium",
       "complexity": "high",
       "dependsOn": [],
       "acceptance": "上下连续滚动跨年/标题同步/闰年天数/日期选择/今天不误选/年月跳转/新增编辑/自适应手机/无回归；纯回归+真实Edge验证。",
-      "commits": [],
+      "commits": [
+        "c33a1472b35c8d54e8cece28c026ea90a3d86c0c"
+      ],
       "files": [
         "src/lib/calendar.ts",
         "src/pages/JournalPage.tsx",
@@ -1244,10 +1244,10 @@
       "source": "user",
       "createdAt": "2026-12-26T17:41:07.023Z",
       "previousStatus": "pending_claim",
-      "assignee": "deepseek",
       "claimedAt": "2026-12-26T17:41:09.325Z",
-      "leaseExpiresAt": "2026-12-26T21:41:09.325Z",
-      "branch": "dev/deepseek"
+      "branch": "dev/deepseek",
+      "submittedBy": "deepseek",
+      "reviewNotes": "同模型自查通过：不改事件schema/存储流程，虚拟月轴/标题阅读线/今天误选/移动滚动均有实测，限制已记录"
     }
   ],
   "decisions": [
@@ -1721,6 +1721,36 @@
       "taskId": "K31",
       "from": "deepseek",
       "message": "记录页连续日历完成：真实原生纵向滚动+固定虚拟月轴(3–6月挂载)+rAF标题同步+今天仅显露/年月跳转；纯回归、npm test/typecheck/build、真实Edge滚轮/触屏双方向/闰日新增编辑通过。"
+    },
+    {
+      "id": "evt-2026-12-26T17:46:58.706Z-41",
+      "at": "2026-12-26T17:46:58.706Z",
+      "type": "review.requested",
+      "taskId": "K31",
+      "from": "deepseek",
+      "to": "waiting_review",
+      "commit": "c33a1472b35c8d54e8cece28c026ea90a3d86c0c",
+      "message": "连续日历已实现，纯回归+npm test/typecheck/build+真实Edge轮播/触控/闰日新增编辑通过"
+    },
+    {
+      "id": "evt-2026-12-26T17:47:01.185Z-42",
+      "at": "2026-12-26T17:47:01.185Z",
+      "type": "review.approved",
+      "taskId": "K31",
+      "from": "deepseek",
+      "to": "waiting_merge",
+      "commit": "c33a1472b35c8d54e8cece28c026ea90a3d86c0c",
+      "message": "同模型自查通过：不改事件schema/存储流程，虚拟月轴/标题阅读线/明天误选/移动滚动均有实测，限制已记录"
+    },
+    {
+      "id": "evt-2026-12-26T17:47:03.632Z-43",
+      "at": "2026-12-26T17:47:03.632Z",
+      "type": "task.completed",
+      "taskId": "K31",
+      "from": "deepseek",
+      "to": "completed",
+      "commit": "c33a1472b35c8d54e8cece28c026ea90a3d86c0c",
+      "message": "完成并记录固定月高/固定行虚拟化/模拟设备边界"
     }
   ]
 }

@@ -169,4 +169,5 @@
 
 - 记录页主日历移除左右箭头/横向滑动手势，新增 `src/features/journal/JournalCalendar.tsx` 与 `calendar.ts` 固定虚拟月轴纯函数：真实 overflow-y 原生滚动（鼠标滚轮/触控惯性/滚动条），2000-01至2100-12连续排列，仅挂载视窗附近少量月份；顶部正在浏览月份随阅读线 rAF 同步；尾部空间可定位最后月份。今天/年月跳转不改变已选日期；点击日期仍走原 Journal `show(date)` 记录表单流程。日期计算沿用 `monthCells` 本地年月逻辑，2028闰日等准确。
 - `JournalPage` 的旧左右月按钮/type=month/单月横滑删除，studio照片查询覆盖全部可视月份；外页 overflow hidden、内滚动 overscroll contain/touch-action pan-y；更新样式与提示。未改事件存储/编辑通用对话框/数据表。
-- 验证：新增 `scripts/calendar-regression.cjs` 并入 `npm test`；真实Edge `journal-calendar-browser-smoke.cjs` 验证跨年标题、鼠标滚轮双方向、年月跳转、2028-02-29新建及同日再编辑、今天快捷不误选、显式今天点击打开表单、390×844真实touch上下滑与外层不滚。`npm test/typecheck/build`通过（1846模块，JS1,238.13kB/gzip387.58kB，CSS117.04kB）。临时Vite已停，未重发APK。
+- 验证：新增 `scripts/calendar-regression.cjs` 并入 `npm test`；真实Edge `journal-calendar-browser-smoke.cjs` 验证跨年标题、鼠标滚轮双方向、年月跳转、2028-02-29新建及同日再编辑、今天快捷不误选、显式今天点击打开表单、390×844真实touch上下滑与外层不滚。`npm test/typecheck/build`通过（1846模块，JS1,238.13kB/gzip387.58kB，CSS117.04kB）。临时Vite已停，未重发APK
+- 提交：`c33a1472b35c8d54e8cece28c026ea90a3d86c0c`（K31 completed；同模型自查，无独立第二模型审查）。未重发 APK。。
