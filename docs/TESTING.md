@@ -16,9 +16,9 @@
 ## 分层检查
 
 1. 工程资料改动跑 `node scripts/context.cjs check` 和 `node scripts/context.cjs audit`。前者检查索引、相对链接、Skill 元数据与段落、具名路由、数据库和备份版本标记。后者做静态扫描，输出需人工判断，不能验证事实语义或自动更新文档。
-2. 业务改动跑 `npm test`。scripts/regression.cjs 用 TS 转译和注入依赖验证日期、缩放、聚合、日历、模板、蓝图等；同步部分是模拟，不访问生产。单独跑 `npm run typecheck`。涉及打包时 `npm run build`，保留现有 dist 可改用 `npm run build -- --outDir artifacts/context/build-check`。
+2. 业务改动跑 `npm test`。scripts/regression.cjs 用 TS 转译和注入依赖验证日期、缩放、聚合、日历、模板、蓝图等；同步部分是模拟，不访问生产。K11 的回归检查单条记录恰好 5,000,000 字符允许、+1 字符拒绝、旧超限行只允许变小，并让 mock Worker 按真实上限拒绝，验证客户端在联网前报出明确错误且不推进基线。单独跑 `npm run typecheck`。涉及打包时 `npm run build`，保留现有 dist 可改用 `npm run build -- --outDir artifacts/context/build-check`。
 3. 时间轴再跑 `node scripts/timeline-contracts.cjs`。转译真实 CardLinks 并用 React 静态渲染，检查屏幕投影、日期、线宽与边缘接触。覆盖 6 宽度 × 4 跨度 × 2 尺寸模式 × 2 选中状态 × 3 位置。输入为构造坐标，不能替代真实拖动。路径格式更换时核对断言。
-4. DOM 交互。先检查脚本是否清数据、写文件、用到固定端口、依赖初始样例或旧定位器。开 `npm run dev`，确认终端端口后在第二个 PowerShell 中执行，例如 `.\scripts\fixed-cards-smoke.ps1 -Url http://127.0.0.1:5173/timeline -CaptureArtifacts`。这是候选命令，不保证现有脚本全部可用。部分脚本直接导入 /src 模块，不能用生产 preview 替代。只运行自己启动的隔离浏览器，顺序执行，避免端口冲突。失败先检查脚本假设和控制台。
+4. DOM 交互。先检查脚本是否清数据、写文件、用到固定端口、依赖初始样例或旧定位器。开 `npm run dev`，确认终端端口和进程归属后在第二个 PowerShell 中执行，例如 `.\scripts\fixed-cards-smoke.ps1 -Url http://127.0.0.1:5173/timeline -CaptureArtifacts`。这是候选命令，不保证现有脚本全部可用。部分脚本直接导入 /src 模块，不能用生产 preview 替代。只运行自己启动的隔离浏览器，顺序执行，避免端口冲突。如复用先前开发服务，发现连续失败可先保留证据再用自己启动的新 Vite 进程复验。失败先检查脚本假设、HMR 和控制台。
 5. 真机与发布按需。改 Android 或缓存时分别测新装、升级、断网刷新与版本标识；不在个人真机卸载应用。改备份或同步时使用合成数据、模拟端点和两个全新配置目录。
 
 ## 浏览器自动化矩阵与验收计划
@@ -33,11 +33,11 @@
 | T4 | data-event-connector；选择、拖动、纯图换封面、同日、多卡聚合 | 按实际未聚合事件核数量；用 getScreenCTM 和 path 端点换算到屏幕，与同一 viewport 的日期和卡片边缘比对，容差 1 px。选中线可见且无重影 |
 | T5 | mobile-first、typography；390×844、844×390、767/768、1024×768、1440×900，鼠标和触屏交叉 | 检查工具条、弹窗、素材箱、底部安全区和键盘；无截断、不可达、误触；真机结果单列 |
 | T6 | content-engine、special-events、important-events、important-layer-modes、download | 核模板发布后实例独立、重要层显示和筛选、下载入口。下载链接可见不代表 APK 已验证 |
-| T7 | 主题画布/创作空间 · scripts/studio-smoke.cjs | 标准模式：12 个入口、三种组织方式、主题轴顺序、总时间线横竖轴回跳、图层、手绘、多选、复制、媒体和刷新。`spaces` 模式：人生树、引用、其它创作空间入口、时间轴设计与刷新。单项断言以脚本为准。 |
+| T7 | 主题画布/创作空间 · scripts/studio-smoke.cjs | 标准模式：12 个入口、三种组织方式、主题轴顺序、总时间线横竖轴回跳、图层、手绘、多选、复制、媒体、刷新及超长标题保存被拒且本机数据未改变。`spaces` 模式：人生树、引用、其它创作空间入口、时间轴设计与刷新。单项断言以脚本为准。 |
 
 ### 创作空间回归
 
-本地开发服务运行于 127.0.0.1 端口 5173 时，使用 Node 20 的标准入口 `node --experimental-websocket scripts/studio-smoke.cjs`，输出在 `artifacts/visual/studio-after/`；扩展入口 `node --experimental-websocket scripts/studio-smoke.cjs spaces` 调用 `creative-checks.cjs` 覆盖人生树、引用、其它创作空间与时间轴设计，输出在 `artifacts/visual/studio-spaces/`。脚本新建独立 Edge 临时目录、使用随机调试端口，只操作本次实例的合成数据。可通过 EDGE_PATH 指定浏览器。失败时保留 failure.png，核对文件时间区分旧失败。K09 记录一次 `spaces` 的 CDP 截图超时，重跑通过也不能自动关闭；不得用删断言或无条件重试换绿。baseline 参数只在开始 UI 变更前使用，采集 1440×900 和 390×844 大厅。
+本地开发服务运行于 127.0.0.1 端口 5173 时，使用 Node 20 的标准入口 `node --experimental-websocket scripts/studio-smoke.cjs`，输出在 `artifacts/visual/studio-after/`；扩展入口 `node --experimental-websocket scripts/studio-smoke.cjs spaces` 调用 `creative-checks.cjs` 覆盖人生树、引用、其它创作空间与时间轴设计，输出在 `artifacts/visual/studio-spaces/`。脚本新建独立 Edge 临时目录、使用随机调试端口，只操作本次实例的合成数据。可通过 EDGE_PATH 指定浏览器。失败时保留 failure.png，核对文件时间区分旧失败。标准模式末尾会新建空白画布、加入文本并把标题事件设为 500 万字符，断言出现“未保存”、受控输入恢复旧标题且 IndexedDB 行长度不变（K11）。K09 记录标准/扩展模式都曾间歇失败于截图、合成 WebM readyState 或树拖动；重跑通过也不能自动关闭，不得用删断言或无条件重试换绿。baseline 参数只在开始 UI 变更前使用，采集 1440×900 和 390×844 大厅。
 
 `scripts/creative-checks.cjs` 只是被 `spaces` 入口 require 的检查模块，直接 `node scripts/creative-checks.cjs` 不执行断言却会退出 0（K10）。部分等待仍是固定时延（如播放断言），抖动可能干扰结果；见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。
 

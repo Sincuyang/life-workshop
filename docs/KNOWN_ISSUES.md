@@ -17,13 +17,13 @@
 
 ## DeepSeek 接管基线补充 · 2026-12-26
 
-以下为在 `1d4c440` 上做的只读静态审查及接管运行记录；除 K09 的运行现象外未做运行时复现。保留原编号与原文，不把静态确认说成已实测修复。
+以下为接管时在 `1d4c440` 上做的只读静态审查及运行记录；后续修复单独标注状态，保留原编号与原文，不把静态确认说成已实测修复。
 
 | 编号 / 状态 | 证据和可能影响 | 下一步与验收 |
 |---|---|---|
-| K09 中 · 浏览器回归偶发超时（现象确认，根因未知） | 接管首次运行 `node --experimental-websocket scripts/studio-smoke.cjs spaces` 退出 1：艺术视图保存方案后 `Page.captureScreenshot` 75 秒超时；同一 DOM 仍显示 13 主题、两套方案与“方案已保存”，未收集到 JS 运行时异常。紧接重跑退出 0 并输出 `Creative checks passed`。GPT 留下的 `studio-spaces` 旧目录也已有 `failure.png`。首个失败工件另存 `artifacts/visual/studio-spaces-deepseek-failed-run1`，重跑日志 `artifacts/context/creative-smoke-run2.log`（忽略目录）。根因未知，不能证明业务代码无问题或已修复。 | 再跑复现并给各阶段耗时；判断是 CDP/Edge 截图阻塞、动画/渲染过重还是其它。保留失败原件；只有连续稳定通过才关闭。不要以无条件重试或删掉截图断言冒充修复。 |
+| K09 中 · 浏览器回归间歇失败于多个阶段（现象确认，根因未知） | 接管首次 `spaces`：艺术视图保存后 `Page.captureScreenshot` 75 秒超时，DOM 仍显示 13 主题/两套方案/已保存且无 JS 运行时异常；重跑通过。K11 修复后再次验证：标准 `studio-smoke` 首次退出 1，等待合成 WebM 的 `aside video.readyState>=1` 超时，第二次通过（新增保存上限断言在内）；`spaces` 先后出现截图超时与树拖动断言 `Math.abs(pos.x-moved.x)>60` 失败，重启 Vite 后仍失败一次，随后诊断输出后完整通过。失败/重跑日志和截图保存在忽略目录的 `studio-spaces-deepseek-failed-run1`、`studio-spaces-deepseek-k11-failed-run1`、`studio-after-deepseek-k11-failed-run1` 与 `artifacts/context/*smoke*.log`；不能仅凭一次通过关闭。 | 给 CDP 调用/阶段计时，区分截图、MediaRecorder/媒体解码、拖动时序与 React 提交延迟；优先把固定等待改成条件等待并保留失败证据。任何重试策略必须显式报告首次失败，不能删断言或无条件重试冒充修复。 |
 | K10 低 · 测试入口可能假通过（代码确认） | `scripts/creative-checks.cjs` 只导出异步函数，直接 `node scripts/creative-checks.cjs` 没有执行断言却退出 0。实际执行入口是 `node --experimental-websocket scripts/studio-smoke.cjs spaces`；旧 TESTING 只写了标准入口。 | 在脚本加“仅可被 require 或必须显式 --run”的 CLI 防护并在 TESTING 写正确命令；不得把空跑的退出码当覆盖证明。 |
-| K11 高 · 大画布可阻断整库云同步（代码确认，未对真实 Worker 实测） | `Studio.tsx:35,98-101` 把一个栏目全部作品存为单条 settings `studio.v1.<id>`；`StudioTools.tsx:56-70` 允许 8 MiB 内嵌视频和 data URL 图片。`cloudflare.ts:203-215` 把整行稳定序列化后分批上传，`cloudflare-sync/src/index.js:69,114` 拒绝 `payload.length > 5_000_000` 的变更并令整批 400 `invalid_changes`；`cloudflare.ts:379-403,465-487` 抛错时基线不前进，`CloudSyncRuntime.tsx:15` 每 60 秒重试。约 3.75 MiB 视频的 base64 或十余张较大图片即可让该栏目甚至整库同步持续失败，手动 local/cloud 解决不了“仅本地超限且无冲突”的记录。 | 用隔离 IndexedDB + mock Worker 造一个 >5,000,000 字符的合法画布，记录请求/响应与后续重试。先明确是保存前校验并提示、将媒体移到 assets/blob 通道，还是 Worker 支持分块；属于 K08 的同步子风险，改协议前记录 DECISIONS。 |
+| K11 高 · 大画布可阻断整库云同步（**客户端防护已实现**，真实 Worker/设备待端到端复验） | 接管静态证据：一个栏目的全部作品存为单条 settings `studio.v1.<id>`；8 MiB 内嵌视频或大图 data URL 可让稳定序列化超过 `cloudflare-sync/src/index.js:69,114` 的 `payload.length > 5_000_000` 硬限，整批返回 400 `invalid_changes`。原代码在 `runSync` 上传失败后不推进基线，自动同步每 60 秒重试。DeepSeek 修复：`src/sync/payload.ts` 提供与 Worker 同样的稳定序列化和上限检查；`runSync` 在联网前拒绝本机超限变更并列出记录、提示压缩媒体，未上传任何改动；`Studio` 在写入前阻止正常大小数据增长到超限，加载旧超限数据时提示，且只允许严格小于上次已保存长度的精简以便恢复。 | 已通过：边界 5,000,000 字符允许、+1 拒绝；旧超限行仅在变小时允许；mock Worker 场景修复前报 `invalid_changes`，修复后预检报明确错误且远端记录/基线未变；标准浏览器检查新增“超长标题被拒绝、输入恢复旧值、IndexedDB 长度未变”并通过。仍待：真实 Worker 部署验证、接近上限的多字节/压缩字段实测、旧超限数据在真实浏览器逐次精简的交互回归。 |
 | K12 中 · 同一作品可有两个摘要入口（代码确认） | `store.ts:892-901` 的 `duplicateEvent` 用 `...source` 保留 `studioId`；`linkStudioEvent` 只拒绝“已指向其它作品”，不拒绝同一画板已有另一事件。`StudioTools.tsx:12-13,28` 用 `find` 取第一条已关联事件并把它从 available 排除。复制 PinBoard 摘要后两张卡都指向同一作品，PinBoard 只认其中一条，另一条无法从该面板解除。 | 明确“一幅作品一个时间线入口”还是允许多入口；前者复制时清除 `studioId` 并保留正文，后者为每条关联提供一致的管理/解除，并写回归用例。 |
 | K13 中 · 删除图库素材可令新引用静默断裂（代码确认） | `store.ts:806-814` 与 `AssetLibraryPage.tsx:53,109` 只按 `assetRefs` 阻止删除/显示引用；但 `CreativeSpaces.tsx:62-65` 的画布照片引用（`source.type="asset"`）和 `ArtDesk.tsx:151,189` 指定的背景/节点照片只保存素材 ID 到 settings，不写 `assetRefs`。删除后卡片/艺术背景才变“原内容已移除”/失效。 | 为两类引用补引用登记或删除前扫描 settings 中引用并阻止，提示具体位置；用合成图库图执行“引用→删除→刷新”。与 K07/K11 一起检查同步/备份影响。 |
 | K14 中高 · 双端同步时 Studio 旧快照可能覆盖新内容（机制确认，待双端复现） | `Studio.tsx:54-58` 只在挂载（或 key 改变）读一次 `studio.v1.*` 到 state，`save`（98-101）整体回写该数组；`CloudSyncRuntime.tsx:14-18` 自动同步，`cloudflare.ts:507-508` 拉到变化只调用 store `initialize()`，不更新 Studio 的内存。若 B 停在 Studio，A 修改并同步，B 自动拉到后不刷新旧 state，再在 B 任意编辑会整库写回旧数组；基线已指向 A 的版本，下一次同步可能把旧版当新变更推上去。此加载方式至少可追溯到 `4d259b8`，本轮新增媒体/字段扩大后果，尚未双端实测。 | 用两个隔离浏览器 profile + mock/临时后端记录顺序和最终值；修法方向为 Studio 订阅 settings 变更/与同步协调或保存前版本校验。属核心同步/画布状态，须任务明确覆盖并回归冲突流程。 |
@@ -33,4 +33,9 @@
 | K18 中 · 自由塑形树枝复制后仍用原手动坐标（代码确认） | `lib/studio.ts:60-67` 的 `duplicateSelection` 只平移 `x/y`，原样继承 `branch.manual`。`Studio.tsx:258-265` 的粘贴用该函数；`lib/lifeTree.ts:52-56` 在自由塑形时优先 `branch.manual`。拖过或生成的带手动坐标节点复制到新位置后，下一次自动生长/自由塑形切换/生成分叉等重排会把副本拉回原位置，与原节点重叠。 | 复制时同步平移或清空副本的手动坐标（保留父引用重映射），用“自由塑形拖动→复制粘贴→切自动再切自由/刷新→位置不重叠”的场景验证。 |
 | K19 低 · 拖动树中装饰物会误切自由塑形（代码确认） | `Studio.tsx:362-366` 在人生树拖动任意选中项时写 `branch.manual`，`396-397` 结束拖动无条件设 `treeMode:"自由塑形"`，未判断被拖项是否 `isNode`。在自动生长树里只拖动贴纸/文本/手绘，布局结构不变却切到自由塑形，后续新枝不再自动排布。 | 仅在拖动集合含树节点时改手动坐标/模式；补“自动树拖动装饰元素后模式仍为自动”的用例。 |
 
-DeepSeek 接管基线未关闭 K01–K19 中任何既有问题。K11–K19 是对中断前新增代码/既有同步机制的只读审查结果，不是本轮修复；在实现修复前仍以代码证据为准并保留未知标记。`creative-checks.cjs:79` 以固定 3600 ms 等待 3200 ms 轮播，只余 400 ms，可能是潜在抖动放大因素，尚未证实，先记技术债务。
+DeepSeek 接管基线未关闭 K01–K19；后续 **K11 已实现客户端防护并补自动回归，但尚待端到端复验，不关闭**。K12–K19 仍是对中断前新增代码/既有同步机制的只读审查结果，以代码证据为准并保留未知标记。`creative-checks.cjs:79` 以固定 3600 ms 等待 3200 ms 轮播，只余 400 ms，可能是潜在抖动放大因素，尚未证实，先记技术债务。
+
+### K11 修复记录 · 2026-12-26
+
+- 先加失败回归：mock Worker 按真实上限拒绝时，旧实现抛出 `Error: invalid_changes`。修复后 `npm test` 通过，预检错误包含“本机记录…超过…5,000,000…上限”，未访问远端且基线不变。
+- 变更范围：新增 `src/sync/payload.ts`；修改 `src/sync/cloudflare.ts`、`src/pages/Studio.tsx`、`scripts/regression.cjs`、`scripts/studio-smoke.cjs`。没有改 Worker 协议、Dexie schema、备份版本或媒体存储架构；D06 记录本次采取的客户端限额约束与代价。

@@ -5,6 +5,7 @@ import {Copy,ClipboardPaste,Group,Link2,MousePointer2,PenLine,LockKeyhole,Unlink
 import {stringify} from "yaml";
 import {db,createId} from "../db";
 import {useAppStore} from "../store";
+import {checkSyncRecordSave,syncRecordLength,SYNC_RECORD_CHAR_LIMIT} from "../sync/payload";
 import {StudioLine,axisOffset} from "../components/StudioLine";
 import {modes,skins,skin,layout,blueprint,readBoard,isAxis,isNode,axisLayout,afterRemoval,duplicateSelection,wireAnchor,type Board,type Card,type Style,type Point} from "../lib/studio";
 import {TopicCreator,fresh,topicIcon} from "./TopicCreator";
@@ -21,6 +22,10 @@ const labels=["按日期回看生活","从一个起点长出分支","沿途串�
 const glyphs=["◷","♧","⌁","▦","✧","▤","↗","⊷"];
 const seed=[0,3,2,6,4,1,7,2];
 type Project=Board&{id:string};
+const syncLimit=SYNC_RECORD_CHAR_LIMIT.toLocaleString("en-US");
+const syncSaveBlocked=`当前创作空间超过云同步单条 ${syncLimit} 字符上限，本次改动未保存。请删除或压缩照片或视频以减小体积后再试。`;
+const syncStillLarge=`已保存这次精简；当前创作空间仍超过云同步单条 ${syncLimit} 字符上限，请继续删除或压缩照片或视频后再同步。`;
+const syncLoadedTooLarge=`当前创作空间已超过云同步单条 ${syncLimit} 字符上限，请删除或压缩照片或视频后再同步。`;
 const boundZoom=(z:number)=>Math.min(6,Math.max(.005,z));
 const middle=(a:Point,b:Point)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -50,10 +55,16 @@ function Editor({storage}:{storage:string}){
 
  const drag=useRef<{pointer:number;start:Point;id:string;origin:Point;before:Project;add?:Card;moved:boolean;moving:string[];path?:Point[]}|null>(null);
  const current=useRef(projects);current.current=projects;
+ const savedProjects=useRef<Project[]>([]),savedChars=useRef(0);
  const [ghost,hover]=useState<Point|null>(null);
  useEffect(()=>{
   let live=true;
-  db.settings.get(storage).then(v=>{if(live){setProjects((v?.value as Project[])??[]);setReady(true)}}).catch(e=>msg(String(e)));
+  db.settings.get(storage).then(v=>{
+   if(!live)return;
+   const loaded=(v?.value as Project[])??[];
+   setProjects(loaded);savedProjects.current=loaded;savedChars.current=syncRecordLength({key:storage,value:loaded});setReady(true);
+   if(savedChars.current>SYNC_RECORD_CHAR_LIMIT)msg(syncLoadedTooLarge);
+  }).catch(e=>msg(String(e)));
   return ()=>{live=false};
  },[storage]);
  const p=projects.find(a=>a.id===active);
@@ -96,9 +107,14 @@ function Editor({storage}:{storage:string}){
   else if(!b){setActive("");if(target)msg("当前栏目中没有这幅画布")}
  },[ready,target]);
  function save(list:Project[]){
- current.current=list;setProjects(list);
- pending.current=db.settings.put({key:storage,value:list});
- void pending.current.catch(e=>msg("保存失败，请导出备份 "+String(e)));
+  const check=checkSyncRecordSave(storage,list,savedChars.current);
+  if(!check.allowed){msg(syncSaveBlocked);return false}
+  current.current=list;setProjects(list);
+  savedProjects.current=list;savedChars.current=check.chars;
+  pending.current=db.settings.put({key:storage,value:list});
+  void pending.current.catch(e=>msg("保存失败，请导出备份 "+String(e)));
+  if(check.overLimit)msg(syncStillLarge);
+  return true;
  }
  function fit(cards:Card[],reading=false,map=false){
  const w=stage.current?.clientWidth||Math.min(window.innerWidth,960),h=stage.current?.clientHeight||400;
@@ -124,11 +140,13 @@ function Editor({storage}:{storage:string}){
  setActive(b.id);select("");show("");remember([]);msg("");requestAnimationFrame(()=>fit(b.cards,isAxis(b.mode),b.space==="足迹地图"));
  }
  function create(b:Board){
- const n={...b,id:createId("board")};save([n,...projects]);enter(n)
+  const n={...b,id:createId("board")};if(!save([n,...projects]))return;enter(n)
  }
  function update(patch:Partial<Board>,before=p){
- if(!p||!before)return;
- remember(h=>[before,...h].slice(0,30));save(projects.map(a=>a===p?{...a,...patch}:a));
+  if(!p||!before)return false;
+  const next=projects.map(a=>a===p?{...a,...patch}:a);
+  if(!save(next)){current.current=savedProjects.current;setProjects(savedProjects.current);return false}
+  remember(h=>[before,...h].slice(0,30));return true;
  }
  async function attach(file:File,key:"photo"|"video"|"background",id?:string){
   try{
@@ -137,8 +155,9 @@ function Editor({storage}:{storage:string}){
    if(!latest||latest.id!==new URLSearchParams(location.search).get("board"))return;
    const next=key==="background"?{...latest,background:value}:{...latest,cards:latest.cards.map(c=>c.id===id&&!c.locked?{...c,[key]:value,...(key==="photo"?{crop:undefined}:{})}:c)};
    if(new Blob([JSON.stringify(blueprint(next),null,2)]).size>24000000)return msg("媒体超出 24 MB 蓝图限制，请换用较小文件");
-   remember(h=>[latest,...h].slice(0,30));save(current.current.map(v=>v===latest?next:v));
-  }catch(e){msg("读取失败 "+String(e))}
+   if(!save(current.current.map(v=>v===latest?next:v)))return;
+   remember(h=>[latest,...h].slice(0,30));
+   }catch(e){msg("读取失败 "+String(e))}
  }
  function zoom(k:number){
  const x=(stage.current?.clientWidth??0)/2,y=(stage.current?.clientHeight??0)/2,z=boundZoom(cam.z*k);
@@ -184,7 +203,8 @@ function Editor({storage}:{storage:string}){
  }
  function shape(manual:boolean,list=cards){
   const next=treeList(list,manual);
-  update({cards:next,treeMode:manual?"自由塑形":"自动生长"});fit(next);show("");
+  if(!update({cards:next,treeMode:manual?"自由塑形":"自动生长"}))return false;
+  fit(next);show("");return true;
  }
  function branch(parent:Card|undefined,item:Card,at=1){
   if(cards.length>=500){msg("每幅画布最多 500 个元素");return false}
@@ -197,7 +217,8 @@ function Editor({storage}:{storage:string}){
    branch:{...item.branch,at,part,manual:free?pos:undefined}};
   const list=[...cards,n],next=free?list:treeList(list,false);
   const twin=p?.treeTemplate==="双生情感树"&&item.source?.type==="event"&&cards.find(c=>c.branch?.part==="树干"&&c.id!==parent?.id);
-  update({cards:next,wires:twin&&wires.length<2000?[...wires,{from:twin.id,to:n.id}]:wires});select(n.id);show("");setMulti(false);if(!free)fit(next);return true;
+  if(!update({cards:next,wires:twin&&wires.length<2000?[...wires,{from:twin.id,to:n.id}]:wires}))return false;
+  select(n.id);show("");setMulti(false);if(!free)fit(next);return true;
  }
  const chosen=cards.filter(c=>ids.includes(c.id)),locked=chosen.some(c=>c.locked);
  const display=cards.map(sources.resolve);
@@ -207,11 +228,12 @@ function Editor({storage}:{storage:string}){
  const batch=(patch:Partial<Card>)=>update({cards:cards.map(c=>ids.includes(c.id)?{...c,...patch}:c)});
  function style(v:Partial<Style>){update({style:{...s,...v}})}
  function arrange(nextMode:string,list=cards){
-  if(list.some(c=>c.locked))return msg("重新排列前请先解锁元素");
-  if(nextMode==="人生树"&&p?.treeMode){const next=treeList(list,free);update({mode:nextMode,cards:next});fit(next);show("");return}
+  if(list.some(c=>c.locked)){msg("重新排列前请先解锁元素");return false}
+  if(nextMode==="人生树"&&p?.treeMode){const next=treeList(list,free);if(!update({mode:nextMode,cards:next}))return false;fit(next);show("");return true}
   const dated=nextMode==="时间轴"?list.map(c=>c.source?{...c,date:sources.resolve(c).date}:c):list;
   const next=isAxis(nextMode)?axisLayout(dated,nextMode):layout(list,nextMode);
-  update({mode:nextMode,cards:next});fit(next,isAxis(nextMode));show("");
+  if(!update({mode:nextMode,cards:next}))return false;
+  fit(next,isAxis(nextMode));show("");return true;
  }
  function reorder(by:number){
   if(!card)return;
@@ -237,13 +259,13 @@ function Editor({storage}:{storage:string}){
   const anchor=card??cards[cards.length-1];
   const parent=mode==="星系图"?cards[0]:mode==="人生树"?card??cards[0]:anchor;
   const n={...c,parent:parent?.id,...point};
-  if(point)update({cards:[...cards,n]});
+  if(point){if(!update({cards:[...cards,n]}))return false}
   else if(mode==="自由画布"||!isNode(c)||cards.some(c=>c.locked)){
    Object.assign(n,center());
    while(cards.some(a=>Math.abs(a.x-n.x)<60&&Math.abs(a.y-n.y)<60)){n.x+=46;n.y+=46}
-   update({cards:[...cards,n]});
+   if(!update({cards:[...cards,n]}))return false;
   }else {
-   arrange(mode,[...cards,n]);
+   if(!arrange(mode,[...cards,n]))return false;
    if(axis&&stage.current&&stage.current.clientWidth<700){
     const next=axisLayout([...cards,n],mode).find(v=>v.id===n.id)!;
     const z=Math.min(1,Math.max(.65,cam.z));
@@ -262,12 +284,13 @@ function Editor({storage}:{storage:string}){
   const delta={x:target.x-first.x,y:target.y-first.y};
   while(cards.some(c=>Math.abs(c.x-first.x-delta.x)<38&&Math.abs(c.y-first.y-delta.y)<38)){delta.x+=42;delta.y+=42}
   const next=duplicateSelection(source.cards,source.wires??[],()=>createId("leaf"),delta);
-  update({cards:[...cards,...next.cards],wires:[...wires,...next.wires]});
+  if(!update({cards:[...cards,...next.cards],wires:[...wires,...next.wires]}))return;
   setIds(next.cards.map(c=>c.id));setMulti(next.cards.length>1);show("");
  }
  function remove(){
   if(!p||locked)return;
-  update(afterRemoval(p,new Set(ids)));select("");show("");setMulti(false);
+  if(!update(afterRemoval(p,new Set(ids))))return;
+  select("");show("");setMulti(false);
  }
  function layer(top:boolean){
   const ordered=[...cards].sort((a,b)=>(a.layer??0)-(b.layer??0));
@@ -282,7 +305,8 @@ function Editor({storage}:{storage:string}){
  }
  function undo(){
   if(!history.length)return;
-  save(projects.map(b=>b===p?history[0]:b));remember(history.slice(1));show("");select("");fit(history[0].cards);
+  if(!save(projects.map(b=>b===p?history[0]:b)))return;
+  remember(history.slice(1));show("");select("");fit(history[0].cards);
  }
  function keydown(e:React.KeyboardEvent){
   if((e.target as HTMLElement).closest("input,textarea,select,[contenteditable],dialog")||drag.current)return;
@@ -488,8 +512,8 @@ function Editor({storage}:{storage:string}){
    {!multi&&<SpaceActions board={p} events={sources.events} add={()=>show("引用")} open={()=>{show("");setMulti(true)}} replace={(next,name)=>{
     if(locked||cards.some(c=>c.locked))return msg("请先解锁元素");
     if(next.length>500)return msg("每幅画布最多 500 个元素");
-    update({cards:next,name:name||p.name});fit(next);
-   }}/>}
+    if(!update({cards:next,name:name||p.name}))return;fit(next);
+  }}/>}
    <button aria-pressed={multi} onClick={()=>{setMulti(!multi);show("");if(multi)select("")}}><MousePointer2 size={14}/>{multi?"结束多选 "+ids.length:"多选"}</button>
    {multi&&ids.length>1&&<>
     <button disabled={locked} onClick={()=>batch({group:createId("group")})}><Group size={15}/>组合</button>

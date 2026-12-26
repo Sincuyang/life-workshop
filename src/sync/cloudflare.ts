@@ -1,6 +1,7 @@
 import { createId, db } from "../db";
 import { useAppStore } from "../store";
 import type { BlobRecord } from "../types";
+import { SYNC_RECORD_CHAR_LIMIT, stableStringify } from "./payload";
 
 export const CLOUDFLARE_SYNC_CONFIG_KEY = "lifeWorkshop.cloudflareSync.config.v1";
 export const CLOUDFLARE_SYNC_BASELINE_KEY = "lifeWorkshop.cloudflareSync.baseline.v1";
@@ -176,14 +177,6 @@ function saveBaseline(baseline: CloudflareSyncBaseline) {
 function saveLastResult(result: CloudflareSyncResult) {
   localStorage.setItem(CLOUDFLARE_SYNC_LAST_KEY, JSON.stringify(result));
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("life-workshop:sync-status", { detail: result }));
-}
-
-function stableStringify(value: unknown): string {
-  if (value === undefined) return "null";
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  const object = value as Record<string, unknown>;
-  return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(object[key])}`).join(",")}}`;
 }
 
 async function sha256Hex(input: string | ArrayBuffer) {
@@ -416,6 +409,12 @@ async function runSync(config: CloudflareSyncConfig, resolution?: "local" | "clo
   const localRecords = await readLocalRecords();
   const localBlobs = await prepareLocalBlobs(localRecords, baseline);
   const localChanges = createLocalChanges(localRecords, localBlobs.hashes, baseline);
+  const oversized = localChanges.filter(change => !change.deleted && change.payload !== null && change.payload.length > SYNC_RECORD_CHAR_LIMIT);
+  if (oversized.length) {
+   const names = oversized.slice(0, 3).map(change => `${change.collection}:${change.id}`).join("、");
+   const more = oversized.length > 3 ? ` 等 ${oversized.length} 条` : "";
+   throw new Error(`无法同步：本机记录 ${names}${more} 超过 ${SYNC_RECORD_CHAR_LIMIT.toLocaleString("en-US")} 字符上限。请先删除或压缩其中的照片或视频，再重试；本次未上传任何改动。`);
+  }
   const remote = await fetchRemoteChanges(config, baseline.cursor);
   const remoteLatest = latestRemoteChanges(remote.changes);
   // Ignore echoes of acknowledged uploads, even if the user has edited again.

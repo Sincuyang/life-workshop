@@ -32,3 +32,11 @@
 - 在原 `main` 上创建并推送交接快照 `1d4c440b4284a1a6eef627881b9d5adf9bff633a`（快进 `4d259b8..1d4c440`，未强推）；从该快照创建并推送 `dev/deepseek`。GitHub 远程为既有公开仓库 `Sincuyang/life-workshop`，登录账号有 admin/push 权限。快照提交说明标记 GPT 额度耗尽、开发中断、可能含未完成功能。
 - 在新分支完成接管文档：新增 `docs/HANDOFF.md`，重写 `docs/CURRENT_STATE.md`，扩充 `docs/KNOWN_ISSUES.md` 与 `docs/TESTING.md`，并把 HANDOFF 纳入 `AGENTS.md` 入口与 `scripts/context.cjs` 检查。没有业务代码修复或行为改动；没有改全局 UI、数据协议或发布。
 - 基线验证：`npm test`、`node scripts/timeline-contracts.cjs`、`npm run typecheck`、隔离 `npm run build -- --outDir artifacts/context/deepseek-baseline`、`node scripts/context.cjs check`、`node scripts/context.cjs audit`、标准 `studio-smoke` 均退出 0。扩展 `studio-smoke spaces` 第一次因 CDP 截图超时退出 1，第二次通过，记为 K09；记录 K01–K19（其中 K11–K19 为对快照的只读静态复核，未复现修复）。没有 Android/真机、生产同步/部署或真实库恢复验证。未刷新 `dist/` 或发布任何产物。详见 [交接摘要](HANDOFF.md) 与 [当前状态](CURRENT_STATE.md)。
+
+## 2026-12-26 · K11 大画布同步上限防护 · dev/deepseek
+
+- 先复现：mock Worker 按真实硬限拒绝超过 5,000,000 字符的单条变更时，旧 `runSync` 抛 `invalid_changes`，基线不前进。根因是主题画布整个栏目存成一条 `studio.v1.*` settings，内嵌媒体后容易超过 Worker 的单条负载上限并阻断后续同步。
+- 新增 `src/sync/payload.ts` 共享稳定序列化和单条上限；`src/sync/cloudflare.ts` 复用并在联网前拒绝超限本机变更，不拉取/上传任何改动、不推进基线，报出具体记录及压缩媒体提示。
+- `src/pages/Studio.tsx` 保存前校验完整 settings 行：阻止正常数据增长到上限外并明确提示“未保存”，保留上次已保存状态；旧超限数据加载时提示，只允许严格变小以删除/压缩媒体逐步恢复。同步修正插入、粘贴、拖动/更新、附件、撤销等入口对失败结果的后续副作用。
+- 回归：`scripts/regression.cjs` 增加 5,000,000 恰好允许、+1 拒绝、旧超限仅严格变小允许及 mock Worker 预检测试；`scripts/studio-smoke.cjs` 在隔离合成 IndexedDB 验证超长标题被拒、提示出现、输入恢复、数据库长度不变。实测 `npm test`、`npm run typecheck`、隔离 `npm run build -- --outDir artifacts/context/k11-build` 退出 0。标准浏览器脚本有一次合成 WebM 等待超时，重跑通过；`spaces` 继续出现 K09 间歇失败，诊断重跑通过，不能当稳定。
+- 同步更新 [已知问题](KNOWN_ISSUES.md) K09/K11、[数据合同](DATA_MODEL.md)、[交互](INTERACTION.md)、[能力](FEATURES.md)、[测试](TESTING.md)、[决策 D06](DECISIONS.md)、[当前状态](CURRENT_STATE.md) 与 [交接](HANDOFF.md)。K11 状态为**客户端防护已实现，待真实 Worker/设备端到端复验，未关闭**；未改 Worker/D1 协议、Dexie schema、备份版本或媒体存储架构，未部署或发布新构建。

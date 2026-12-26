@@ -14,6 +14,20 @@ function load(file, imports = {}, extra = "") {
 process.env.TZ = "Asia/Shanghai";
 const { localDateValue } = load("lib/localDate");
 assert.equal(localDateValue(new Date("2026-12-25T16:01Z")), "2026-12-26");
+const payloadLimits = load("sync/payload");
+{
+ const empty = payloadLimits.checkSyncRecordSave("studio.v1.probe", "", 0);
+ const exact = payloadLimits.checkSyncRecordSave("studio.v1.probe", "x".repeat(payloadLimits.SYNC_RECORD_CHAR_LIMIT - empty.chars), 0);
+ assert.equal(exact.chars, payloadLimits.SYNC_RECORD_CHAR_LIMIT);
+ assert.equal(exact.overLimit, false);
+ assert.equal(exact.allowed, true);
+ const over = payloadLimits.checkSyncRecordSave("studio.v1.probe", "x".repeat(payloadLimits.SYNC_RECORD_CHAR_LIMIT - empty.chars + 1), 0);
+ assert.equal(over.chars, payloadLimits.SYNC_RECORD_CHAR_LIMIT + 1);
+ assert.equal(over.overLimit, true);
+ assert.equal(over.allowed, false);
+ assert.equal(payloadLimits.checkSyncRecordSave("studio.v1.probe", "x".repeat(payloadLimits.SYNC_RECORD_CHAR_LIMIT - empty.chars + 1), over.chars + 1).allowed, true);
+ assert.equal(payloadLimits.checkSyncRecordSave("studio.v1.probe", "x".repeat(payloadLimits.SYNC_RECORD_CHAR_LIMIT - empty.chars + 1), over.chars).allowed, false);
+}
 const axis = load("features/timeline/coords");
 let count = 0;
 for (let time = Date.UTC(2000,0,1); time < Date.UTC(2101,0,1); time += 86400000) {
@@ -24,13 +38,14 @@ for (let time = Date.UTC(2000,0,1); time < Date.UTC(2101,0,1); time += 86400000)
 console.log("Date round trips passed:", count);
 
 const rows = new Map([["a", {id:"a", title:"first"}]]);
+const settingRows = new Map();
 const storage = new Map();
 global.localStorage = { getItem:k=>storage.get(k), setItem:(k,v)=>storage.set(k,v) };
 const db = {
   blobs: { toArray:async()=>[] },
   transaction:async(_, tables, run)=>run(),
   table:name=>({
-    toArray:async()=>name==="events" ? [...rows.values()] : [],
+    toArray:async()=>name==="events" ? [...rows.values()] : name==="settings" ? [...settingRows.values()] : [],
     get:async id=>rows.get(id),
     put:async row=>rows.set(row.id,row),
     delete:async id=>rows.delete(id)
@@ -38,7 +53,8 @@ const db = {
 };
 const sync = load("sync/cloudflare", {
   "../db": { db },
-  "../store": { useAppStore: { getState:()=>({ initialize:async()=>{} }) } }
+  "../store": { useAppStore: { getState:()=>({ initialize:async()=>{} }) } },
+  "./payload": payloadLimits
 }, "\nexport {runSync};");
 const remote = [];
 function publish(id,title) {
@@ -52,6 +68,9 @@ global.fetch = async (url, options) => {
   assert.equal(request.pathname, "/v1/changes");
   if (options.method === "POST") {
     const {changes} = JSON.parse(options.body);
+    if (changes.some(change => !change.deleted && change.payload.length > 5_000_000)) {
+      return Response.json({error:"invalid_changes"},{status:400});
+    }
     if (!remote.length) {
       publish("b","another device");
       rows.set("a",{id:"a",title:"during upload"});
@@ -84,6 +103,13 @@ async function testSync() {
   publish("b","remote");
   assert.equal((await run("local")).pushed,1);
   assert.equal(JSON.parse(remote.at(-1).payload).title,"local");
+  const baselineBeforeOversize = localStorage.getItem(sync.CLOUDFLARE_SYNC_BASELINE_KEY);
+  const remoteBeforeOversize = remote.length;
+  settingRows.set("studio.v1.c1",{key:"studio.v1.c1",value:[{id:"board",name:"大画布",note:"x".repeat(5_000_000)}]});
+  await assert.rejects(run(), /本机记录.*超过.*5,000,000.*上限/);
+  assert.equal(remote.length,remoteBeforeOversize);
+  assert.equal(localStorage.getItem(sync.CLOUDFLARE_SYNC_BASELINE_KEY),baselineBeforeOversize);
+  settingRows.delete("studio.v1.c1");
   console.log("Concurrent sync and conflict resolution passed");
 }
 testSync().catch(error=>{console.error(error);process.exitCode=1;});

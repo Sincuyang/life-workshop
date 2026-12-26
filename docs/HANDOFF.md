@@ -2,12 +2,14 @@
 
 本文件面向下一次接手，记录项目事实、证据与待办，不依赖任何模型的聊天历史。当前可操作摘要见 [CURRENT_STATE](CURRENT_STATE.md)，问题编号见 [KNOWN_ISSUES](KNOWN_ISSUES.md)，长期取舍见 [DECISIONS](DECISIONS.md)。
 
+> **2026-12-26 后续进展：** K11 已实现客户端防护、自动化回归和文档回写，见第 13 节。K11 仍待真实 Worker/设备端到端复验，其余问题状态见最新测试与问题表。
+
 ## 1. 角色与 Git 基线
 
 - **当前负责开发的模型：DeepSeek（临时接管）。** 上一个开发模型是 GPT；用户说明 GPT 因使用额度耗尽而被强制中断。
 - **当前分支：`dev/deepseek`**，跟踪 `origin/dev/deepseek`。DeepSeek 后续开发只在本分支提交，不直接写 `main`，不强推。
 - **已验证的交接快照：`1d4c440b4284a1a6eef627881b9d5adf9bff633a`**，父提交为 GPT 最后的已提交基线 `4d259b82987a776dfce105d677db8b875baa4010`。快照同时已快进推送到 `origin/main`，并作为 `origin/dev/deepseek` 的起点。
-- 本文件及接手基线文档在 `1d4c440` 之后提交，接管汇报时可核对的最新文档提交是 `a43be4d1abfdd416d14e2b38e0d04f7950f22ef5`（本文件所在提交）；之后若追加仅更新交接记录编号的小提交，精确 HEAD 用 `git log -1 --format='%H %s' dev/deepseek` 核对。交接时 `main` 仍停在快照，没有带上 DeepSeek 后续提交。
+- 本文件及接手基线文档在 `1d4c440` 之后提交，接管汇报时的文档提交是 `a43be4d1abfdd416d14e2b38e0d04f7950f22ef5`，其后的提交包括交接编号更新与 K11 修复。精确 HEAD 用 `git log -1 --format='%H %s' dev/deepseek` 核对。交接时 `main` 仍停在快照，没有带上 DeepSeek 后续提交。
 - 远端是已经存在的 `https://github.com/Sincuyang/life-workshop.git`，不是新建仓库。通过本机已有 Git 凭据调用 GitHub API 核实：登录账号 `Sincuyang`，仓库 `private=false / visibility=public`，权限为 admin / maintain / push / triage / pull。因已有远程且用户未要求改变可见性，DeepSeek 没有把公开仓库改为私有，也没有新建平行仓库；推送前已做敏感信息审计。
 - 本轮 `.gitignore` 以外没有改动 GPT 的代码、资源或需求；没有回滚、删除或重写 GPT 的提交。快照前工作树为 34 个已跟踪修改加 37 个未跟踪文件；DeepSeek 补全 `.gitignore` 后保存为单个交接提交。
 
@@ -32,10 +34,10 @@
 ## 4. 未完成、未验证与边界
 
 - GPT 的最后一批改动没有独立可追溯的小提交，DeepSeek 只能保存为一个模型交接快照，无法在历史中还原 GPT 每一步意图。后续修复不要假设快照内每个新功能都已由用户验收。
-- K01–K08 均未由 DeepSeek 关闭；新增 K09（浏览器检查偶发超时，根因未知）、K10（直接运行 `creative-checks.cjs` 会空跑返回 0），以及静态审查记录的 K11–K19。详见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。
+- K01–K08 均未由 DeepSeek 关闭；接管时新增 K09（浏览器回归间歇失败，根因未知）、K10（直接运行 `creative-checks.cjs` 会空跑返回 0），以及静态审查记录的 K11–K19。后续 K11 已实现客户端防护和回归、等待端到端复验（第 13 节）；其余照旧。详见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。
 - 未执行 Android Gradle/APK 构建、安装/升级/离线启动、真机触控、软件键盘与安全区验证，未操作真实用户库、真实媒体或生产同步端点，未部署 Worker/PWA/APK，也未做亮暗截图的自动像素差分。
 - 已存在的 `dist/` 是工件而非源码，且时间早于最后一批源码修改；DeepSeek 的验证构建写到忽略目录 `artifacts/context/deepseek-baseline`，没有刷新 `dist/`。不能把当前 `dist/` 当作已验证发布。
-- 本轮检查时已有开发服务监听 `127.0.0.1:5173`（Node PID 24284，创建于 19:57:56，命令为项目 `node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort`），早于本次 DeepSeek 接管会话，具体启动者未知；本轮复用、没有终止。浏览器检查各自使用独立临时 Edge 配置并自行关闭；原 GPT 截图证据已复制到忽略目录中的 `*-gpt-handoff` 副本后再写新运行结果。
+- 接管检查时已有开发服务监听 `127.0.0.1:5173`（Node PID 24284，创建于 19:57:56，命令为项目 `node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort`），早于本次 DeepSeek 接管会话，具体启动者未知。最初复用且未终止；K11 验证出现多次浏览器抖动后，DeepSeek 在核对命令行与端口归属后停止旧 PID，并启动新的隔离测试用 Vite 进程（检查时 PID 28012）。这是测试基础设施进程，不是用户数据；后续接手仍需重新核对实际 PID/归属并自行清理。浏览器检查各自使用独立临时 Edge 配置并自行关闭；原 GPT 截图证据已复制到忽略目录中的 `*-gpt-handoff` 副本后再写新运行结果。
 
 ## 5. 修改过的文件及原因
 
@@ -84,14 +86,14 @@
 
 完整复现/验收条件见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。接手时状态：
 
-- **高风险，代码已确认但未在临时服务/真实库做完运行时验证：**
-  - K11：一个栏目的全部作品是一条 `studio.v1.*` settings 行；8 MiB 内嵌视频或若干大图即可让序列化后的单条 payload 超过 Worker 5,000,000 字符硬限。含该行的每个同步批次被 400 拒绝，基线不前进，之后整库同步持续失败。这是 K08 未写出的同步稳定性子问题。
+- **高风险：**
+  - K11：接管时静态确认一个栏目的全部作品是一条 `studio.v1.*` settings 行，可超过 Worker 5,000,000 字符硬限并阻断整库同步。DeepSeek 已实现客户端写入防护、同步前拒绝与自动回归（第 13 节）；仍待真实 Worker/设备端到端复验，**状态为已缓解未关闭**。
   - K02：merge 恢复只写三个活动设置，主题作品（含新增 `axis.art.v1.*`）不迁移；复制事件的 `studioId` 又原样保留，指向丢失/旧栏目画板，形成悬空摘要入口。replace 原文不被同样影响，但也要用合成库验证。
 - **中/中低，静态代码确认：** K05（StudioBox 副本仅取部分字段，有 `coverAssetId` 的图可能副本不带媒体）；K07（删除栏目/工作空间未清理相关 `studio.v1.*`、新增 `axis.art.v1.*`、`people:*`、`profile:*` 等设置）；K12（复制带 `studioId` 的摘要可产生两个入口，PinBoard 只认第一条）；K13（新画布图库照片/艺术视图照片不进 `assetRefs`，图库可删除仍被引用的素材）；K15（1990 等轴起点让 PinBoard 默认日期超出输入 min/max）；K16（树“连接到”含非节点，选后枝节点从树隔离）；K17（动态色彩下全局节点填充控件无效）；K18（自由塑形节点复制后保留原 `branch.manual`，重排会弹回重叠）；K19（自动树拖动贴纸/文本/手绘会误切自由塑形）。
 - **既有测试漂移/测试可靠性，代码或运行确认：** K01（旧 UI 脚本依赖旧选择器/线宽）、K03（Service Worker activate 清理所有其它 cache 名）、K09（一次 `spaces` CDP 截图超时，第二次通过，根因未知）、K10（独立测试模块直接运行空跑返回 0）。
 - **待双端/实测或需求确认：** K14（Studio 只 mount 读一次 settings，自动同步拉取后不刷新内存；B 端旧数组可能整库覆盖 A 端新内容；机制来自静态审查，未双端实测，至少可追溯到 `4d259b8`）；K04（窄屏与触控判定差异）、K06（发布/真机/同步环境未验）。
 
-当前未关闭上述任何 GPT 问题；快照保存不等于修复或发布。
+上述问题均未关闭；K11 只是完成了有证据的客户端缓解，快照保存不等于修复或发布。
 
 ## 8. 技术债务
 
@@ -108,12 +110,12 @@
 - K12/K13：一幅作品是否只允许一个摘要入口；被画布/艺术视图引用的图库素材，其删除应从引用注册或统一扫描阻止/提示，还是允许断链？当前界面分别隐含“一入口”和“仅事件引用才阻止删除”，需以数据合同决定。
 - K05/K07：事件/栏目复制的完整性与删除后的保留策略未确定；需先决定隐私、媒体体积及引用语义，再修。
 - K08：画布视频嵌入上限、蓝图 24 MB 上限与旧客户端缺字段时的降级策略是否接受，尚无完整跨版本结论；不擅自改数据协议。
-- DECISIONS D01–D05 记录的是既有采用项/约束，不表示上述问题已决定。复杂 UI 重构、时间轴交互重设计、移动端体验体系与架构大改由用户留给 GPT，DeepSeek 本阶段不自行扩展范围。
+- D06 已决定 K11 采用“客户端前置校验 + 旧超限数据仅允许缩小 + 同步前拒绝”，不迁移媒体存储架构；代价和替代见 [DECISIONS](DECISIONS.md)。K02/K05/K07/K08 等待决问题仍在。D01–D06 之外，复杂 UI 重构、时间轴交互重设计、移动端体验体系与架构大改由用户留给 GPT，DeepSeek 本阶段不自行扩展范围。
 
 ## 10. 建议下一位接手者的顺序
 
 1. 读 [AGENTS](../AGENTS.md)、本文件和 [CURRENT_STATE](CURRENT_STATE.md)，确认 `git rev-parse --show-toplevel`、`git status --short --branch`、`git log -1`；不要清理用户数据或无视已有工作树改动。
-2. 最先处理两个高优先级数据/同步正确性问题，但各自独立任务、独立提交：用隔离合成库 + mock Worker 复现 K11（合法的大画布是否让后续所有同步失败），确定最小修复（保存前校验提示、媒体走 assets/blobs 还是 Worker 分块，需明确合同）；再用两个隔离空库验证 K02 的 replace/merge、栏目/作品/艺术方案/引用/`studioId`。若改变设计合同，先记录 DECISIONS/KNOWN_ISSUES，不把协议变更混入无关提交。
+2. K11 的复现、最小修复、回归与 D06 已在本次后续任务完成（第 13 节）；后续只需在真实部署/设备阶段复验，勿把客户端防护扩成未经授权的媒体架构迁移。余下最高优先数据正确性任务是 **K02**：用两个隔离合成库验证 replace/merge、栏目/作品/艺术方案/引用/`studioId`，先明确合同后最小修复并独立提交。
 3. 其次修可在纯逻辑/组件层安全覆盖的问题：K12 的摘要唯一性/管理语义、K13 的素材删除保护、K16–K19 的人生树/艺术控件状态，逐项先写失败用例；K14 用两个隔离 profile 尝试复现，未复现时保持未知，不以猜测改核心同步。
 4. 处理或隔离 K09/K10 测试可靠性，再相信浏览器通过结果；K01 的旧脚本先复现选择器漂移再单独修正脚本，不能删断言换绿。K08 的兼容/大媒体容量和 K04 跨端触控需要更重环境，按风险排序。
 5. 保留 `main` 的交接快照；不 force push，不重置公共历史，不提交密钥、环境变量、私人照片或真实备份。
@@ -141,3 +143,18 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 ```
 
 第二个浏览器命令需要已有的 dev server；先确认端口和进程归属，不要盲杀或连接真实用户浏览器配置。
+
+## 13. 后续开发任务：K11 大画布同步上限防护 · 2026-12-26
+
+- **负责模型/角色：** DeepSeek，临时接管；任务来自用户阶段目标中的系统稳定性与数据正确性，依据 [KNOWN_ISSUES](KNOWN_ISSUES.md) K11、[DECISIONS](DECISIONS.md) D06。未改 Worker 协议、Dexie schema、备份版本或内嵌媒体方式，未发布。
+- **失败先复现：** `scripts/regression.cjs` 的 mock Worker 按真实硬限拒绝大于 5,000,000 字符的 payload 后，旧 `runSync` 抛出 `Error: invalid_changes`。这说明合法的大画布不仅本次失败，而且基线不前进、后续自动重试继续卡住。
+- **实现（独立提交，文件与原因）：**
+  - `src/sync/payload.ts`（新增）：唯一客户端稳定序列化与 `SYNC_RECORD_CHAR_LIMIT=5_000_000`，并提供 `syncRecordLength`、`checkSyncRecordSave`。`cloudflare.ts` 复用同一序列化，避免客户端检查与实际上传字符串偏差。
+  - `src/sync/cloudflare.ts`：`runSync` 在拉取/上传之前筛选超限本机变更，列出最多三条 `collection:id` 并抛明确错误，不上传、不推进基线；把原内部 stableStringify 移入共享模块。
+  - `src/pages/Studio.tsx`：保存前用真实 `{key:"studio.v1.<id>",value:projects}` 行校验。正常数据增长到上限外时显示“未保存”并保持上次已保存状态；加载旧超限数据时提示，只允许比上次已保存字符数更小的保存（这样可先删除/压缩部分媒体逐步恢复，且不能撤销回超限态）；相关更新/插入/粘贴/撤销/附件入口检查失败结果，避免选择未保存的节点。
+  - `scripts/regression.cjs`：新增边界 5,000,000 允许、+1 拒绝、旧超限仅严格变小允许，以及 mock Worker 接收 settings studio 行时的失败复现/预检断言；同步测试 db mock 增加 settings 表。
+  - `scripts/studio-smoke.cjs`：标准模式末尾在隔离临时浏览器库中新建空白主题、插入文本，把标题输入为 5,000,000 个 `x`，断言出现“未保存”提示、输入框恢复“上限哨兵”、IndexedDB 该 settings 行长度未改变，输出 `Studio payload limit guard passed`。
+  - `docs/{KNOWN_ISSUES,TESTING,DATA_MODEL,INTERACTION,FEATURES,DECISIONS,CURRENT_STATE,CHANGELOG,HANDOFF}.md`：记录状态、合同、交互、取舍、交接与本轮实测。
+- **验证结果：** 修复前 `npm test` 如预期失败于 `invalid_changes`；修复后 `npm test` 退出 0（包含 36890 日期往返等原断言与新增上限断言），`npm run typecheck` 退出 0；`npm run build -- --outDir artifacts/context/k11-build` 退出 0，1832 模块，主 JS 1,155.00 kB（gzip 362.25 kB），CSS 108.44 kB（gzip 22.91 kB），仍有 >500 kB 警告。最终结构检查 `21 files, local links, 7 skills, 14 named routes and schema markers OK`；`audit` 为 `files:197, lines:22439, src:121, staticReach:121, review:[]`、仅 `possibleStaleHooks:['data-tick']`。
+- **浏览器实测（隔离合成数据）：** 标准 `studio-smoke` 第一次在新代码后失败于合成 WebM `readyState>=1` 超时，第二次退出 0，输出包括 `Studio payload limit guard passed` 与 `Studio smoke passed`。`spaces` 复验过程中先后出现截图超时、人生树拖动断言失败，另一次诊断重跑完整通过 `Creative checks passed`。这些失败属 K09 的新证据，已保留日志/截图，未修改产品逻辑迁就失败；旧 Vite 进程在核对归属后停止，新启动的测试 Vite 进程为检查时 PID 28012，后续需清理或重新确认。
+- **未验证/遗留：** 未连接真实 Worker、未部署新前端、未在真机/多字节大媒体近上限压测；旧超限数据在真实浏览器逐次缩小的 UI 路径只有纯逻辑边界覆盖，尚未专门跑浏览器端到端。其他 settings 写入者尚未逐个加相同保存前防护，但其超限会在同步预检被明确拒绝，不会盲传 400。K11 保持高优先级但状态为已缓解、待端到端复验；原始 K02 是下一业务正确性优先项。

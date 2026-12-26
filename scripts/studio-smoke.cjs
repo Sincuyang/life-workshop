@@ -224,6 +224,19 @@ async function run(){
   await button("‹ 作品");await wait(".work");
   assert.equal(await count(".work"),5);
   console.log("Touch zoom, viewport widths, free preset and blueprint copy passed");
+  await click(".new-topic");await click(".topic-types button:last-child");await click(".topic-create .next");await wait("[data-scene]");
+  await button("插入");await button("文本框","aside");await set('[aria-label="标题"]',"上限哨兵");
+  const rowLength=()=>js(`(async()=>{const {db}=await import('/src/db.ts');const {useAppStore}=await import('/src/store.ts');const row=await db.settings.get('studio.v1.'+useAppStore.getState().activeCollectionId);return JSON.stringify(row).length})()`);
+  await until(()=>js(`(async()=>{const {db}=await import('/src/db.ts');const {useAppStore}=await import('/src/store.ts');const row=await db.settings.get('studio.v1.'+useAppStore.getState().activeCollectionId);return row?.value?.some(p=>p.cards?.some(c=>c.title==="上限哨兵"))})()`));
+  const beforeLimit=await rowLength();
+  assert(beforeLimit<5000000,"Guard fixture must start below the sync limit");
+  await js(`(()=>{const input=document.querySelector('[aria-label="标题"]');Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input),'value').set.call(input,"x".repeat(5000000));input.dispatchEvent(new Event("input",{bubbles:true}))})()`);
+  await sleep(350);
+  const notice=await js(`document.querySelector('[role="status"]')?.innerText??""`);
+  assert(notice.includes("未保存"),"Expected the save-blocked notice, got: "+notice);
+  assert.equal(await js(`document.querySelector('[aria-label="标题"]').value`),"上限哨兵");
+  assert.equal(await rowLength(),beforeLimit);
+  console.log("Studio payload limit guard passed");
   assert.deepEqual(errors,[]);
   console.log("Studio smoke passed");
  }catch(error){

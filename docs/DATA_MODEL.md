@@ -15,6 +15,7 @@
 - 完整备份格式 life-workshop.full-backup。inspectBackupText 检查版本 1–5、必要数组、附件和校验和；缺少的部分旧表补空。replace 会清表并恢复，merge 创建副本并重映射引用。两者对 settings 的处理不同，见 [K02](KNOWN_ISSUES.md)。校验不等于加密，备份可能含照片和私人资料。
 - 素材与画布蓝图 schema 为 life-workshop、schemaVersion 为 1。lib/blueprint.decode 支持 pack/category/icon/material/eventTemplate 等输入并规范化；lib/studio.readBoard 验证 canvas、样式、卡片、父节点与循环。lib/assistant.draft 处理简化的助手回复。三者不互换。分享前检查内嵌图片、标题与文字。
 - localStorage 的 life.box.*、life.timeline.todaySpan、lw.axis.style 与同步配置/基线不在 Dexie 全库导出的表里。不要把浏览器配置、同步令牌或完整本机存储复制进交接记录。
+- 云同步对单条记录（settings 行也按一条记录计）有 5,000,000 UTF-16 字符的负载上限；`src/sync/payload.ts` 与 Worker 的校验保持一致。主题画布一个栏目的全部作品同在 `studio.v1.<collectionId>` 一条设置里，超限会阻断该行及所在批次，因此 Studio 在保存前拒绝使正常数据增长为超限的改动，并允许旧超限数据逐步精简；`runSync` 也先于联网拒绝超限本机变更（K11、D06）。这是同步负载限制，不是蓝图导出限制，也不是加密或隐私边界。
 - 同步按 src/sync/cloudflare.ts 的 SYNC_COLLECTIONS 读取，跳过 DEVICE_LOCAL_SETTINGS，媒体另走 Blob 路径。Worker 端对照 src/index.js 与 schema.sql（均在 cloudflare-sync）。双方变化未指定解决方式时暂停覆盖。配置后可能自动同步，测试只用隔离库和模拟端点。
 
 ## 主题画布可选字段 · 2026-12-26
@@ -27,4 +28,3 @@
 ## 任何持久化变更前
 
 列出读写者、默认值、旧数据形态、唯一键、跨栏目隔离和删除策略。依次核对类型、Dexie 新版本与升级、store 初始化及刷新、备份两种恢复、同步双方集合及冲突、蓝图、搜索与分析。新增设置明确设备本地还是随库迁移。用合成旧库和新库做往返、重复导入、孤立引用和失败回滚测试。不在真实库试迁移。
-
