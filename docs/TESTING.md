@@ -39,7 +39,7 @@
 
 本地开发服务运行于 127.0.0.1 端口 5173 时，使用 Node 20 的标准入口 `node --experimental-websocket scripts/studio-smoke.cjs`，输出在 `artifacts/visual/studio-after/`；扩展入口 `node --experimental-websocket scripts/studio-smoke.cjs spaces` 调用 `creative-checks.cjs` 覆盖人生树、引用、其它创作空间与时间轴设计，输出在 `artifacts/visual/studio-spaces/`。脚本新建独立 Edge 临时目录、使用随机调试端口，只操作本次实例的合成数据。可通过 EDGE_PATH 指定浏览器。失败时保留 failure.png，核对文件时间区分旧失败。标准模式末尾会新建空白画布、加入文本并把标题事件设为 500 万字符，断言出现“未保存”、受控输入恢复旧标题且 IndexedDB 行长度不变（K11）。K09 记录标准/扩展模式都曾间歇失败于截图、合成 WebM readyState 或树拖动；重跑通过也不能自动关闭，不得用删断言或无条件重试换绿。baseline 参数只在开始 UI 变更前使用，采集 1440×900 和 390×844 大厅。
 
-`scripts/creative-checks.cjs` 只是被 `spaces` 入口 require 的检查模块，直接 `node scripts/creative-checks.cjs` 不执行断言却会退出 0（K10）。部分等待仍是固定时延（如播放断言），抖动可能干扰结果；见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。
+`scripts/creative-checks.cjs` 只是被 `spaces` 入口 require 的检查模块；直接 `node scripts/creative-checks.cjs` 会打印正确入口并以退出码 2 拒绝空跑（K10 已修复）。播放回忆等待已改为条件轮询（直到出现 `2 /` 后暂停），拖动 press 增加短让帧，截图失败错误包含名称和耗时（K09 诊断增强，但间歇问题未关闭）；见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。
 
 脚本控制 DPR 1、Asia/Shanghai，日期用固定输入，触屏用 CDP 模拟。视口检查覆盖宽 390、767、768、844、1024、1440，未覆盖所有尺寸与输入设备组合。媒体测试采用合成 Canvas 图片和短 WebM，只能证明测试浏览器能读取该样例。真实拍摄视频、软件键盘、安全区、Android 返回键和生产同步需要另外验证。
 

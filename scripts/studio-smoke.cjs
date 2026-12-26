@@ -45,7 +45,10 @@ async function run(){
  };
  const shot=async name=>{
   await sleep(250);
-  const {data}=await send("Page.captureScreenshot",{format:"png"});
+  const started=Date.now();
+  let result;
+  try{result=await send("Page.captureScreenshot",{format:"png"})}catch(error){throw Error("Screenshot "+name+" failed after "+(Date.now()-started)+"ms: "+(error.message||error))}
+  const {data}=result;
   fs.writeFileSync(path.join(dir,name+".png"),Buffer.from(data,"base64"));
  };
  const wait=selector=>until(()=>js("!!document.querySelector("+JSON.stringify(selector)+")"));
@@ -74,7 +77,7 @@ async function run(){
   const press=async (selector,delta)=>{
    const at=await point(selector);
    await mouse("mousePressed",at);
-   if(delta)for(let i=1;i<=4;i++)await mouse("mouseMoved",{x:at.x+delta.x*i/4,y:at.y+delta.y*i/4});
+   if(delta){await sleep(25);for(let i=1;i<=4;i++){await mouse("mouseMoved",{x:at.x+delta.x*i/4,y:at.y+delta.y*i/4});await sleep(20)}}
    await mouse("mouseReleased",delta?{x:at.x+delta.x,y:at.y+delta.y}:at);
    await sleep(140);
   };

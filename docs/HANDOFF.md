@@ -2,7 +2,7 @@
 
 本文件面向下一次接手，记录项目事实、证据与待办，不依赖任何模型的聊天历史。当前可操作摘要见 [CURRENT_STATE](CURRENT_STATE.md)，问题编号见 [KNOWN_ISSUES](KNOWN_ISSUES.md)，长期取舍见 [DECISIONS](DECISIONS.md)。
 
-> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K05、K07、K12、K13、K14 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。分别见第 13–20 节，其余状态见最新测试与问题表。
+> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K05、K07、K12、K13、K14 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。K10 测试入口防护已修复、K09 已增强等待与诊断但未关闭（第 21 节）。分别见第 13–21 节，其余状态见最新测试与问题表。
 
 **用户阶段约束（2026-12-26）：** 当前优先功能完整、业务逻辑正确、数据与系统稳定。界面只需整洁可操作，不投入视觉美化；遵循现有架构/文档，业务逻辑、数据模型、状态和 UI 解耦，尽可能复用现有实现，不硬编码、不新增框架/依赖/复杂架构、不擅改核心交互或删除既有功能。核心架构或复杂交互的取舍要记录备选并等待确认；高级 UI、复杂交互与架构审查留给后续更强模型。每个任务完成都需回写实际完成内容、文件、数据结构变化、测试、未决问题、技术债与需高级模型优化项。
 
@@ -219,3 +219,10 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 - **实现：** 新增纯 `src/lib/eventSnapshot.ts`（`eventSnapshotCard`）。`src/pages/StudioBox.tsx` 在 snapshot 模式用 effect 读取当前栏目带 image 图库封面事件的 Blob，经已有 `readMedia`（1440px WebP）序列化为 data URL，按 eventId 缓存；封面加载中对应条目禁用并显示“封面加载中”，避免用户快速点拖得到漏图副本；不可解码/非图片仍保留文字快照。使用 store 的 `assets`/`events`，未改 store 数据模型。
 - **测试：** `scripts/regression.cjs` 新增纯逻辑断言（标题、图标、正文、日期、结构化字段、内嵌或 data URL 封面，不产生 source/标签）；`npm test` 与 `npm run typecheck` 通过。真实隔离浏览器 `studio-links-smoke.cjs` 追加 `EVENT_SNAPSHOT_BROWSER_CHECK_PASSED`：用 Canvas 生成 PNG 并创建真实带图库封面事件，在 UI 打开素材箱、切“事件”的独立副本、等封面加载、点击加入画布；输出 `SNAPSHOT_RESULT` 证实落库卡片 `hasSource:false`、`photo:"data:image/webp;base64,..."`、`note:"完整正文"`、`fields` 正确且页面显示。K12/K13/K07 既有断言继续通过。
 - **未测/技术债：** 未测不可解码/极大图/大量事件封面批量加载、真实旧库封面兼容、低端移动端内存/耗时；封面压缩是有损 WebP，原图仍留在图库。未改 schema/备份/同步核心，按标准模式不重复构建/整套 Studio 回归；最终 context check/audit 见 CURRENT_STATE。K05 关闭；K04/K06/K09/K10/K11 端到端仍保留。
+
+## 21. 后续开发任务：K10 测试入口防护与 K09 间歇性诊断增强 · 2026-12-26
+
+- **范围/模式：** 仅测试脚本 `scripts/creative-checks.cjs`、`scripts/studio-smoke.cjs` 与文档；不改产品/数据/构建。按标准偏快速：直接调用验证 + 实际 `spaces` 检查 + docs/diff；无需 typecheck/build/完整 K05 等无关浏览器。
+- **K10（关闭）：** `creative-checks.cjs` 末尾添加 `require.main === module` 守卫，直接运行 `node scripts/creative-checks.cjs` 打印“应通过 studio-smoke spaces 运行”的提示并 `process.exitCode=2`。已验证 direct exit=2；作为模块被 `studio-smoke.cjs spaces` require 时执行不受影响。
+- **K09（增强不关闭）：** 将播放回忆 `sleep(3600)` 换为现有 `until` 轮询 `.art-controls` 文本到 `2 /` 再暂停；`studio-smoke.cjs` 的拖动 `press` 仅在带 delta 时增加按下 25ms、移动间 20ms 让帧；截图 `shot` 捕获失败并附带截图名与耗时。只改等待/诊断，不改变断言条件或产品行为。
+- **验证与风险：** 直接运行退出 2；`node --experimental-websocket scripts/studio-smoke.cjs spaces` 修改后首次运行退出 0，输出完整 `Creative checks passed`。K09 历史多阶段间歇失败根因仍未证，一次通过不代表关闭，不能加无条件重试/删断言；继续保留失败取证，后续如复发读取新截图错误名称/耗时并结合 `studio-smoke` 阶段日志。K10 关闭、K09 开放；K04/K06/K11 端到端仍待。

@@ -76,7 +76,7 @@ module.exports=async({js,click,button,set,point,press,mouse,count,fitPage,reload
  await art("主题");await click(".art-themes button:nth-child(6)");await art("保存方案");
  await until(()=>count('[aria-label="切换美术方案"] option').then(n=>n===3));
  await shot("movie-1440");
- await art("播放回忆");await sleep(3600);await art("暂停");
+ await art("播放回忆");await until(()=>js("document.querySelector('.art-controls').innerText.includes('2 /')"));await art("暂停");
  assert(await js("document.querySelector('.art-controls').innerText.includes('2 /')"));
  await send("Page.reload");await sleep(650);await click("[data-axis-art]");await wait('[data-art-scene="人生电影"]');
  await js(`(()=>{const s=document.querySelector('[aria-label="切换美术方案"]');s.selectedIndex=2;s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
@@ -115,3 +115,8 @@ module.exports=async({js,click,button,set,point,press,mouse,count,fitPage,reload
  console.log("Daily photo projection, calendar return and single new event passed");
  console.log("Space creation, two art schemes, custom control point, movie playback, refresh and mobile layout passed");
 };
+
+if(require.main===module){
+ console.error("creative-checks.cjs 只是 studio-smoke spaces 的检查模块，不会直接执行断言。请运行：node --experimental-websocket scripts/studio-smoke.cjs spaces");
+ process.exitCode=2;
+}

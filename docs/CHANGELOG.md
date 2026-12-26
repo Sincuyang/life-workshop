@@ -81,3 +81,9 @@
 
 - 新增纯 `src/lib/eventSnapshot.ts`；`StudioBox.tsx` 在副本模式预加载当前栏目图库图片封面（经已有 `readMedia` 压缩成 data URL），独立副本快照标题、图标、完整正文、日期、`specialConfig.fields` 与封面；不保留 `source`/事件 ID/标签等绑定或事件专属数据，加载中禁用该副本并标注“封面加载中”（D12）。
 - 验证：`npm test` 新增快照纯逻辑断言并通过，`npm run typecheck` 通过；真实隔离浏览器 `studio-links-smoke.cjs` 追加 `EVENT_SNAPSHOT_BROWSER_CHECK_PASSED`，用合成 PNG 图库封面事件在 UI 切到独立副本并加入画布，确认落库卡片无 `source`、`photo` 为 `data:image/webp;base64,...`、正文与结构化字段正确且 DOM 显示。K12/K13/K07 既有检查继续通过；未重复构建/整套 Studio 回归。K05 关闭；不复制画布无法承载的视频/标签/心情等事件属性，需求引用更新时用原引用模式。
+
+## 2026-12-26 · 测试可靠性 K10/K09 · dev/deepseek
+
+- K10：`scripts/creative-checks.cjs` 加直接运行防护，输出正确入口提示并退出 2，不再空跑返回 0；`spaces` require 路径不变。
+- K09 增强（不关闭）：播放回忆固定 3600ms 等待改为条件等待 `.art-controls` 出现 `2 /`；`studio-smoke.cjs` 拖动 press 增加短让帧；截图失败信息带名称/耗时，便于定位。仅测试脚本变更。
+- 验证：直接运行 `creative-checks.cjs` 退出 2；修改后 `spaces` 首次退出 0、`Creative checks passed`。K10 关闭；K09 仍开放观察，未通过无条件重试/删断言宣称修复。更新 KNOWN_ISSUES、TESTING、CURRENT_STATE、HANDOFF、CHANGELOG。
