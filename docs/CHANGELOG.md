@@ -53,3 +53,9 @@
 
 - 新增纯逻辑 `src/lib/studioLinks.ts` 与浏览器回归 `scripts/studio-links-smoke.cjs`；`src/store.ts` 的 `duplicateEvent` 复制时移除 `studioId` 得到独立事件，`linkStudioEvent` 在事务内同栏目/同画板发现其它入口即拒绝，解除仍允许。保持 PinBoard 原有单入口交互；无新依赖、无界面样式修改、无数据结构/表/备份/同步协议变更。
 - 验证：`npm test` 通过并新增摘要链接纯逻辑断言；`npm run typecheck` 通过；真实隔离 Edge profile 的 `STUDIO_LINKS_BROWSER_CHECK_PASSED` 证明副本/数据库无 `studioId`、原摘要仍关联、第二入口被拒、解除后可重新关联且最终仅一条。更新 K12 状态/修复记录、DATA_MODEL、INTERACTION、FEATURES、TESTING、CURRENT_STATE、HANDOFF；K12 关闭。历史重复入口未自动迁移，仍由 PinBoard 逐条解除；不擅动用户数据。
+
+## 2026-12-26 · K13 统一画布/艺术素材引用保护 · dev/deepseek
+
+- 新增纯逻辑 `src/lib/assetUsage.ts`，统一扫描 `studio.v1.*` 图库卡片 `source`/`fileIds` 与 `axis.art.v1.*` 的 `photo`/`node.asset`/`overrides[].asset`；store 删除素材/删除事件清理孤立素材前在事务内使用同一规则，图库用现有 `liveQuery` 展示引用来源并禁用被引用素材删除，复用既有样式未做视觉改造。D09 记录派生扫描而非写入 `assetRefs` 的取舍。
+- 严格风险验证：`npm test`（原回归、restore 回归与新增引用扫描断言）通过，`npm run typecheck` 通过；定向真实隔离浏览器 `studio-links-smoke.cjs` 通过并输出 `ASSET_USAGE_BROWSER_CHECK_PASSED`：画布/附件/艺术引用阻止删除、资产与 Blob 保留、无引用可删、删事件只清理无 settings 引用的孤立素材、图库页按钮禁用并列出位置。按新增风险分级规则，本任务未改构建产物/其他页面，不重复全套 build/studio/restore 浏览器检查。
+- 回写 K13 状态/记录、DATA_MODEL、INTERACTION、FEATURES、TESTING、DECISIONS D09、CURRENT_STATE、HANDOFF 与 AGENTS 的快速/标准/严格开发模式；无数据库 schema、备份格式、同步协议或依赖变更。K13 关闭。

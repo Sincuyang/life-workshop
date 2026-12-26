@@ -76,7 +76,65 @@ async function run() {
     assert.equal(result.linkedStudioId, result.boardId);
     assert.equal(result.finalSummaryStudioId, undefined);
     assert.equal(result.finalOtherStudioId, result.boardId);
+    const assetResult = await js(`(async()=>{
+      const {db,createId}=await import('/src/db.ts');
+      const {useAppStore}=await import('/src/store.ts');
+      const store=useAppStore;
+      const collectionId=store.getState().activeCollectionId;
+      const now='2026-12-26T00:00:00.000Z';
+      async function addAsset(name){
+        const id=createId('asset');
+        await db.assets.put({id,kind:'image',name,type:'image/png',size:4,category:'未分类',tags:[],createdAt:now,updatedAt:now});
+        await db.blobs.put({id,blob:new Blob([new Uint8Array([1,2,3,4])],{type:'image/png'})});
+        return id;
+      }
+      const canvasAsset=await addAsset('画布引用.png');
+      const fileAsset=await addAsset('附件引用.txt');
+      const artAsset=await addAsset('艺术引用.png');
+      const sharedAsset=await addAsset('共享引用.png');
+      const orphanAsset=await addAsset('仅事件引用.png');
+      const unusedAsset=await addAsset('可删除.png');
+      const row=await db.settings.get('studio.v1.'+collectionId);
+      const projects=row.value;
+      projects.push({id:'board-usage',name:'引用保护画布',mode:'自由画布',style:{name:'测试'},cards:[
+        {id:'card-asset',title:'图库引用',icon:'▧',note:'',date:'',size:1,x:0,y:0,source:{type:'asset',id:canvasAsset}},
+        {id:'card-files',title:'附件引用',icon:'▤',note:'',date:'',size:1,x:20,y:0,fileIds:[fileAsset,sharedAsset]},
+      ]});
+      await db.settings.put({key:'studio.v1.'+collectionId,value:projects});
+      await db.settings.put({key:'axis.art.v1.'+collectionId,value:{chosen:'scheme-usage',list:[{id:'scheme-usage',name:'引用保护方案',art:{photo:artAsset,node:{asset:artAsset},overrides:{sample:{asset:artAsset}}}}]}});
+      await db.assetRefs.put({id:'ref-shared',assetId:sharedAsset,eventId:'${result.otherId}',role:'image',createdAt:now});
+      await db.assetRefs.put({id:'ref-orphan',assetId:orphanAsset,eventId:'${result.otherId}',role:'image',createdAt:now});
+      await store.getState().initialize();
+      const blockedCanvas=await store.getState().deleteAsset(canvasAsset);
+      const blockedFiles=await store.getState().deleteAsset(fileAsset);
+      const blockedArt=await store.getState().deleteAsset(artAsset);
+      const deletedUnused=await store.getState().deleteAsset(unusedAsset);
+      await store.getState().deleteEvent('${result.otherId}');
+      return {canvasAsset,fileAsset,artAsset,sharedAsset,orphanAsset,unusedAsset,blockedCanvas,blockedFiles,blockedArt,deletedUnused,canvasExists:!!(await db.assets.get(canvasAsset)),filesExist:!!(await db.assets.get(fileAsset)),artExists:!!(await db.assets.get(artAsset)),sharedExists:!!(await db.assets.get(sharedAsset)),orphanExists:!!(await db.assets.get(orphanAsset)),unusedExists:!!(await db.assets.get(unusedAsset)),unusedBlobExists:!!(await db.blobs.get(unusedAsset)),eventDeleted:!(await db.events.get('${result.otherId}'))};
+    })()`);
+    console.log("ASSET_USAGE_RESULT", JSON.stringify(assetResult));
+    assert.equal(assetResult.blockedCanvas, false);
+    assert.equal(assetResult.blockedFiles, false);
+    assert.equal(assetResult.blockedArt, false);
+    assert.equal(assetResult.deletedUnused, true);
+    assert.equal(assetResult.canvasExists, true);
+    assert.equal(assetResult.filesExist, true);
+    assert.equal(assetResult.artExists, true);
+    assert.equal(assetResult.sharedExists, true);
+    assert.equal(assetResult.orphanExists, false);
+    assert.equal(assetResult.unusedExists, false);
+    assert.equal(assetResult.unusedBlobExists, false);
+    assert.equal(assetResult.eventDeleted, true);
+    await send("Page.navigate", { url: "http://127.0.0.1:5173/library?asset=" + assetResult.canvasAsset });
+    await until(() => js(`!!document.querySelector('[data-asset-setting-refs]') && !!document.querySelector('[data-delete-asset]')`));
+    const ui = await js(`(()=>{const button=document.querySelector('[data-delete-asset]');return {disabled:button.disabled,text:button.innerText,refs:document.querySelector('[data-asset-setting-refs]').innerText}})()`);
+    console.log("ASSET_USAGE_UI", JSON.stringify(ui));
+    assert.equal(ui.disabled, true);
+    assert.match(ui.text, /仍有引用/);
+    assert.match(ui.refs, /引用保护画布/);
+    assert.match(ui.refs, /图库引用/);
     assert.deepEqual(errors, []);
+    console.log("ASSET_USAGE_BROWSER_CHECK_PASSED");
     console.log("STUDIO_LINKS_BROWSER_CHECK_PASSED");
   } finally {
     await send("Browser.close").catch(() => {});

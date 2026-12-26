@@ -8,7 +8,7 @@
 | `/journal` | 日历、心情、日记、照片与卡片编辑 | JournalPage、lib/calendar |
 | `/timeline` | 横竖轴、视图筛选、定位、拖放、比例缩图、连线、重要事件、年龄、情感与身份素材、时间轴设计 | TimelinePage、features/timeline、ProfilePanel、BondBook、ArtDesk、ArtScene |
 | `/insights` | 传入 store 全部事件和区间，未按当前栏目预筛；热力、专注、心情，范围 30/90/365 天和全部 | InsightsPage、analytics/timeAnalysis |
-| `/library` | 文件导入、筛选、元信息与事件关联 | AssetLibraryPage、store |
+| `/library` | 文件导入、筛选、元信息与事件关联；详情列出画布/附件/时间轴设计引用，被引用的素材不可删除，“仅未使用”同时排除 settings 引用 | AssetLibraryPage、store、lib/assetUsage |
 | `/search` | 事件、素材、栏目、工作空间检索和收藏 | SearchPage，不承诺搜索每个画布字段 |
 | `/materials` | 分类、发布模板、本地市场、导入导出与安装 | MaterialsPage、Market、lib/market |
 | `/categories`、`/templates` | 旧路径重定向至素材管理对应 tab | App |

@@ -39,6 +39,7 @@ import type {
 import { AXIS, FIXED_CARD_SCREEN_SCALE, dateToAxisX } from "./features/timeline/coords";
 import { randomCardTint } from "./features/timeline/cardTints";
 import { buildDuplicateEvent, findStudioSummaryConflict, STUDIO_SUMMARY_CONFLICT_MESSAGE } from "./lib/studioLinks";
+import { findSettingsAssetUsage } from "./lib/assetUsage";
 
 interface EventPatch {
   personId?:string;
@@ -810,10 +811,14 @@ export const useAppStore = create<AppState>((set, get) => {
 
     deleteAsset: async (assetId) => {
       if (get().assetRefs.some((ref) => ref.assetId === assetId)) return false;
-      await db.transaction("rw", db.assets, db.blobs, async () => {
+      let deleted = false;
+      await db.transaction("rw", [db.assets, db.blobs, db.settings], async () => {
+        if (findSettingsAssetUsage(await db.settings.toArray()).has(assetId)) return;
         await db.assets.delete(assetId);
         await db.blobs.delete(assetId);
+        deleted = true;
       });
+      if (!deleted) return false;
       await refreshFromDb();
       return true;
     },
@@ -851,15 +856,17 @@ export const useAppStore = create<AppState>((set, get) => {
       const blockIds = get().contentBlocks.filter((block) => block.eventId === id).map((block) => block.id);
       const contentNodeIds = get().eventContentNodes.filter((node) => node.eventId === id).map((node) => node.id);
       const intervalIds = get().activityIntervals.filter((interval) => interval.eventId === id).map((interval) => interval.id);
-      await db.transaction("rw", [db.events, db.assets, db.assetRefs, db.contentRelations, db.contentBlocks, db.eventContentNodes, db.activityIntervals, db.blobs], async () => {
+      await db.transaction("rw", [db.events, db.assets, db.assetRefs, db.contentRelations, db.contentBlocks, db.eventContentNodes, db.activityIntervals, db.blobs, db.settings], async () => {
+        const referencedBySettings = findSettingsAssetUsage(await db.settings.toArray());
+        const removableOrphans = orphanIds.filter((assetId) => !referencedBySettings.has(assetId));
         await db.events.delete(id);
         await db.assetRefs.bulkDelete(eventRefs.map((ref) => ref.id));
         await db.contentRelations.bulkDelete(relationIds);
         await db.contentBlocks.bulkDelete(blockIds);
         await db.eventContentNodes.bulkDelete(contentNodeIds);
         await db.activityIntervals.bulkDelete(intervalIds);
-        await db.assets.bulkDelete(orphanIds);
-        await db.blobs.bulkDelete(orphanIds);
+        await db.assets.bulkDelete(removableOrphans);
+        await db.blobs.bulkDelete(removableOrphans);
       });
       await refreshFromDb();
       set((state) => ({ selectedEventId: state.selectedEventId === id ? (state.events[0]?.id ?? null) : state.selectedEventId }));

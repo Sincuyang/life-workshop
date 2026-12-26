@@ -412,6 +412,32 @@ console.log("Catalog category binding, draft exclusion and published versions pa
 }
 
 {
+ const {findSettingsAssetUsage}=load("lib/assetUsage");
+ const usage=findSettingsAssetUsage([
+  {key:"studio.v1.col-a",value:[{name:"画布甲",cards:[
+   {title:"图库卡片",source:{type:"asset",id:"asset-1"}},
+   {title:"附件卡片",fileIds:["asset-2","asset-2",""]},
+   {title:"事件引用",source:{type:"event",id:"asset-ignored"}},
+   {title:"嵌入图",photo:"data:image/png;base64,AA=="},
+  ]}]},
+  {key:"axis.art.v1.col-a",value:{chosen:"scheme-a",list:[{id:"scheme-a",name:"方案甲",art:{
+   photo:"asset-1",node:{asset:"asset-3"},overrides:{evt1:{asset:"asset-4"},evt2:{fill:"#fff"},evt3:{asset:"asset-3"}},
+  }}]}},
+  {key:"studio.v1.broken",value:"ignored"},{key:"profile:col-a",value:{school:"ignored"}},
+ ]);
+ assert.equal(usage.get("asset-1").length,2);
+ assert.equal(usage.get("asset-2").length,1);
+ assert.equal(usage.get("asset-3").length,1);
+ assert.equal(usage.get("asset-4").length,1);
+ assert.equal(usage.has("asset-ignored"),false);
+ assert.equal(usage.get("asset-2")[0].kind,"canvas");
+ assert.equal(usage.get("asset-4")[0].kind,"art");
+ assert.match(usage.get("asset-1")[0].label,/主题画布「画布甲」/);
+ assert.match(usage.get("asset-4")[0].label,/时间轴设计「方案甲」/);
+ console.log("Settings asset usage covers canvas references, attachments and timeline art with deduplication");
+}
+
+{
  const {photoSize,resizePhoto}=load("features/timeline/photoSize");
  for(const [w,h] of [[1600,900],[900,1600],[512,512],[400,4200],[6000,680]]){
  const a=photoSize(w,h,320);
