@@ -76,3 +76,8 @@
 
 - 新增纯 `src/lib/collectionSettings.ts`；`src/store.ts` 的 `deleteCollection` 与 `deleteWorkspace` 在既有删除事务中同步移除被删栏目的 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*`，保留其它栏目与全局素材/模板/分类/市场/偏好（D11）。修复孤立设置残留并继续备份/同步的问题；不新增素材自动清理策略。
 - 验证：`npm test` 新增四类键断言并通过，`npm run typecheck` 通过；真实隔离浏览器 `studio-links-smoke.cjs` 追加 `COLLECTION_DELETE_BROWSER_CHECK_PASSED`，证实删栏目/工作空间后四类 settings、对应事件/容器消失，原栏目 `studio.v1.*` 保留，K12/K13 断言仍通过。未重复构建/Studio 全流程/备份浏览器（不影响）。K07 关闭；未使用素材保留策略按 D11，后续可由产品另定清理流程。
+
+## 2026-12-26 · K05 素材箱事件独立副本快照补全 · dev/deepseek
+
+- 新增纯 `src/lib/eventSnapshot.ts`；`StudioBox.tsx` 在副本模式预加载当前栏目图库图片封面（经已有 `readMedia` 压缩成 data URL），独立副本快照标题、图标、完整正文、日期、`specialConfig.fields` 与封面；不保留 `source`/事件 ID/标签等绑定或事件专属数据，加载中禁用该副本并标注“封面加载中”（D12）。
+- 验证：`npm test` 新增快照纯逻辑断言并通过，`npm run typecheck` 通过；真实隔离浏览器 `studio-links-smoke.cjs` 追加 `EVENT_SNAPSHOT_BROWSER_CHECK_PASSED`，用合成 PNG 图库封面事件在 UI 切到独立副本并加入画布，确认落库卡片无 `source`、`photo` 为 `data:image/webp;base64,...`、正文与结构化字段正确且 DOM 显示。K12/K13/K07 既有检查继续通过；未重复构建/整套 Studio 回归。K05 关闭；不复制画布无法承载的视频/标签/心情等事件属性，需求引用更新时用原引用模式。

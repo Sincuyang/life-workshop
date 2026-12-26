@@ -16,6 +16,8 @@
 
 栏目归属设置的删除遵循 D11：删除栏目时移除该 ID 的 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*`；删除工作空间时清理其下所有栏目的这些键。素材库和全局模板/分类/偏好不在此清理范围，素材仍按图库引用规则管理（K07/K13）。
 
+StudioBox 的独立事件副本只写画布可承载的快照字段（标题、字形、正文、日期、结构化字段、图片封面 data URL），不保留 event/source 绑定或事件专属元数据（D12）；源事件仍是普通事件记录，画布卡片中的内嵌图片与图库 Blob 是两份数据。
+
 ## 导出与传输
 
 - 完整备份格式 life-workshop.full-backup。inspectBackupText 检查版本 1–5、必要数组、附件和校验和；缺少的部分旧表补空。replace 会清表并恢复原 ID 与 settings；merge 为工作空间/栏目/事件/素材/人物/重要事件等创建新 ID（画布 ID 仅栏目内使用故保留）并重映射引用。merge 将每个恢复栏目的 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*` 复制到新栏目键：卡片 `source`、`fileIds`、事件 `personId`/`studioId`、艺术方案 `photo`/节点 `asset`/`overrides` 指向恢复副本；失效的个人引用不保留旧 ID。`life.market.v1` 追加为安装副本并重映射分类/模板/图标引用，收藏按名称去重；`lifeBirthday` 仅在当前库没有时采用备份值；主题、相机等设备偏好不导入。详见 [D07](DECISIONS.md) 与 [K02](KNOWN_ISSUES.md)。校验不等于加密，备份可能含照片和私人资料。

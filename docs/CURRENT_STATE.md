@@ -9,7 +9,7 @@
 - **分支：** `dev/deepseek`，跟踪 `origin/dev/deepseek`。GPT 交接快照 `1d4c440b4284a1a6eef627881b9d5adf9bff633a`（父 `4d259b8`）同时已快进推至 `origin/main`；DeepSeek 文档 `a43be4d`、编号小修 `11b7e9e`、K11 修复 `23822a7`、K02 修复在其后。精确 HEAD 用 `git log -1 --format='%H %s' dev/deepseek` 核对；`main` 仍停在交接快照，不要 force push。
 - **远程权限：** 已有公开仓库 `Sincuyang/life-workshop`，账号 `Sincuyang` 具备 admin/push；未新建私有仓库或改变可见性。所有交接/修复提交已实推。
 - **接管现场：** GPT 留下 34 个修改 + 37 个未跟踪文件；DeepSeek 补 `.gitignore` 后保存 72 文件快照并保留 GPT 原工作，无回滚/删除。发现 0 字节旧 `.git/index.lock`（20:36:12），确认无 Git 进程后移到 `.git/index.lock.interrupted-20261226-203612.bak`，提交推送正常。旧文档落后于最后代码到 21:05，已纠正。
-- **开发进展：** K11 已实现客户端修复与自动回归，仍待真实 Worker/设备端到端复验，未关闭、未部署。K02 已修复，经内存替身回归、真实隔离浏览器 IndexedDB merge 与画布渲染验证。K12 已修复：复制摘要独立、store 拒绝同栏目/同画板第二入口。K13 已修复：统一派生扫描素材引用，删除素材/事件清理保留 settings 引用，图库显示来源并禁用删除。K14 已按严格模式修复外部更新刷新与快照冲突保护。K15–K19 已按低风险批量修复。K07 已修复：删除栏目/工作空间时同步清理四类栏目归属 settings，其它栏目与全局素材/模板/偏好保留（D11）。K11 见 D06、K02 见 D07、K12 见 D08、K13 见 D09、K14 见 D10、K07 见 D11。
+- **开发进展：** K11 已实现客户端修复与自动回归，仍待真实 Worker/设备端到端复验，未关闭、未部署。K02 已修复，经内存替身回归、真实隔离浏览器 IndexedDB merge 与画布渲染验证。K12 已修复：复制摘要独立、store 拒绝同栏目/同画板第二入口。K13 已修复：统一派生扫描素材引用，删除素材/事件清理保留 settings 引用，图库显示来源并禁用删除。K14 已按严格模式修复外部更新刷新与快照冲突保护。K15–K19 已按低风险批量修复。K07 已修复：删除栏目/工作空间时同步清理四类栏目归属 settings，其它栏目与全局素材/模板/偏好保留（D11）。K05 已修复：素材箱事件独立副本快照标题/图标/正文/日期/结构化字段，图库图片封面经既有压缩转 data URL 内嵌，加载期禁用入口；不保留 source/标签等绑定数据（D12）。K11 见 D06、K02 见 D07、K12 见 D08、K13 见 D09、K14 见 D10、K07 见 D11、K05 见 D12。
 
 ## 最近验证（DeepSeek，Node v20.19.0 / npm 10.8.2）
 
@@ -22,7 +22,7 @@
 | `npm run build -- --outDir artifacts/context/k12-build` | 退出 0，1834 模块；主 JS 1,158.88 kB（gzip 363.67 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k14-build` | 退出 0，1835 模块；主 JS 1,163.37 kB（gzip 365.16 kB）、CSS 108.46 kB（gzip 22.92 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `node scripts/context.cjs check` | 退出 0：`21 files, local links, 7 skills, 14 named routes and schema markers OK`。 |
-| `node scripts/context.cjs audit` | 退出 0：`files: 205, lines: 23671, src: 125, staticReach: 125, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `node scripts/context.cjs audit` | 退出 0：`files: 206, lines: 23794, src: 126, staticReach: 126, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
 | 标准 `node --experimental-websocket scripts/studio-smoke.cjs` | K11 后首次失败于合成 WebM `readyState>=1` 超时，第二次退出 0，包含新增 `Studio payload limit guard passed` 与 `Studio smoke passed`（测试标题 500 万字符被拒、提示、输入回退旧值、IndexedDB 行长度未变）。 |
 | 严格模式标准 `node --experimental-websocket scripts/studio-smoke.cjs`（K14 后） | 退出 0，原日期/自定义/画布/媒体/触屏宽度/蓝图/保存上限断言全部通过。 |
 | `node --experimental-websocket scripts/studio-sync-smoke.cjs` | 退出 0，`STUDIO_SYNC_REFRESH_CHECK_PASSED`：外部写入改名并新增卡片后编辑器自动刷新并提示；随后本地改名保存，最终名称为“本机继续编辑”且卡片为 `local-card`、`remote-card`，未覆盖远端新增。 |

@@ -2,7 +2,7 @@
 
 本文件面向下一次接手，记录项目事实、证据与待办，不依赖任何模型的聊天历史。当前可操作摘要见 [CURRENT_STATE](CURRENT_STATE.md)，问题编号见 [KNOWN_ISSUES](KNOWN_ISSUES.md)，长期取舍见 [DECISIONS](DECISIONS.md)。
 
-> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K12、K13、K14、K07 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。分别见第 13–19 节，其余状态见最新测试与问题表。
+> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K05、K07、K12、K13、K14 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。分别见第 13–20 节，其余状态见最新测试与问题表。
 
 **用户阶段约束（2026-12-26）：** 当前优先功能完整、业务逻辑正确、数据与系统稳定。界面只需整洁可操作，不投入视觉美化；遵循现有架构/文档，业务逻辑、数据模型、状态和 UI 解耦，尽可能复用现有实现，不硬编码、不新增框架/依赖/复杂架构、不擅改核心交互或删除既有功能。核心架构或复杂交互的取舍要记录备选并等待确认；高级 UI、复杂交互与架构审查留给后续更强模型。每个任务完成都需回写实际完成内容、文件、数据结构变化、测试、未决问题、技术债与需高级模型优化项。
 
@@ -212,3 +212,10 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 - **策略/约束（D11）：** 删除栏目/工作空间是删除其业务内容，应同步清理 `studio.v1.<id>`、`axis.art.v1.<id>`、`people:<id>`、`profile:<id>`，但保留其它栏目、全局模板/分类/市场/偏好与图库素材；不新增自动清理素材策略，避免误删共享素材。遵循用户当前阶段数据可靠、最小改动、无新架构依赖，按标准偏严格：完整 `npm test`、类型检查与受影响的真实浏览器数据脚本；不需重跑构建、Studio 全交互或备份浏览器。
 - **文件：** 新增纯 `src/lib/collectionSettings.ts` 返回四类键；`src/store.ts` 的 `deleteWorkspace` 在事务内批量删除被删工作空间所有栏目键，`deleteCollection` 删除该栏目键；两个事务均包含 `db.settings`。`scripts/regression.cjs` 新增键集合断言；`scripts/studio-links-smoke.cjs` 末尾追加真实 IndexedDB 删除场景，输出 `COLLECTION_DELETE_BROWSER_CHECK_PASSED`：删除后四类设置/事件/容器消失，原栏目 `studio.v1.*` 保留，工作空间删除同样清理剩余栏目键。文档同步 K07、D11、DATA_MODEL、INTERACTION、FEATURES、TESTING、CURRENT_STATE、CHANGELOG、本文件。
 - **测试：** `npm test` 退出 0（新增输出 `Collection deletion removes only its four scoped settings keys`）；`npm run typecheck` 退出 0；`node --experimental-websocket scripts/studio-links-smoke.cjs` 退出 0，K12/K13 既有断言仍全部通过并新增 K07 输出。最终 context check/audit 见 CURRENT_STATE。未修改 schema/备份/同步/依赖；素材库中只被已删除 settings 引用的素材可能成为未使用项，按 D11 保留由用户管理，这是已记录策略而非残留 bug。K07 关闭；下一优先 K05，K04/K06/K09/K10/K11 端到端仍保留。
+
+## 20. 后续开发任务：K05 素材箱事件独立副本快照补全 · 2026-12-26
+
+- **边界（D12）：** “独立副本”是画布可持久承载的内容快照：标题、图标、完整正文、日期、`specialConfig.fields`、图库图片封面（内嵌 data URL）；不复制事件 ID、`source`/`studioId`、标签、分类、心情、模板绑定或视频等不支持的内容；跟随原记录应使用“引用原记录”。这是快照与绑定分离，不改架构/协议/依赖，不新增图片存储方案。
+- **实现：** 新增纯 `src/lib/eventSnapshot.ts`（`eventSnapshotCard`）。`src/pages/StudioBox.tsx` 在 snapshot 模式用 effect 读取当前栏目带 image 图库封面事件的 Blob，经已有 `readMedia`（1440px WebP）序列化为 data URL，按 eventId 缓存；封面加载中对应条目禁用并显示“封面加载中”，避免用户快速点拖得到漏图副本；不可解码/非图片仍保留文字快照。使用 store 的 `assets`/`events`，未改 store 数据模型。
+- **测试：** `scripts/regression.cjs` 新增纯逻辑断言（标题、图标、正文、日期、结构化字段、内嵌或 data URL 封面，不产生 source/标签）；`npm test` 与 `npm run typecheck` 通过。真实隔离浏览器 `studio-links-smoke.cjs` 追加 `EVENT_SNAPSHOT_BROWSER_CHECK_PASSED`：用 Canvas 生成 PNG 并创建真实带图库封面事件，在 UI 打开素材箱、切“事件”的独立副本、等封面加载、点击加入画布；输出 `SNAPSHOT_RESULT` 证实落库卡片 `hasSource:false`、`photo:"data:image/webp;base64,..."`、`note:"完整正文"`、`fields` 正确且页面显示。K12/K13/K07 既有断言继续通过。
+- **未测/技术债：** 未测不可解码/极大图/大量事件封面批量加载、真实旧库封面兼容、低端移动端内存/耗时；封面压缩是有损 WebP，原图仍留在图库。未改 schema/备份/同步核心，按标准模式不重复构建/整套 Studio 回归；最终 context check/audit 见 CURRENT_STATE。K05 关闭；K04/K06/K09/K10/K11 端到端仍保留。

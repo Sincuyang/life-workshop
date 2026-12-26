@@ -427,6 +427,26 @@ console.log("Catalog category binding, draft exclusion and published versions pa
 }
 
 {
+ const {eventSnapshotCard}=load("lib/eventSnapshot");
+ const event={id:"evt-source",title:"图库封面事件",description:"完整正文",date:"2026-12-26",category:"未分类",tags:["不应进入快照"],x:0,y:0,width:320,height:200,createdAt:"",updatedAt:"",coverAssetId:"asset-cover",mockImage:"data:image/png;base64,AA==",specialConfig:{glyph:"📸",fields:{地点:"西湖",人物:"同行者"}}};
+ const withCover=eventSnapshotCard(event,"data:image/webp;base64,BB==");
+ assert.equal(withCover.title,"图库封面事件");
+ assert.equal(withCover.icon,"📸");
+ assert.equal(withCover.note,"完整正文");
+ assert.equal(withCover.date,"2026-12-26");
+ assert.equal(withCover.photo,"data:image/webp;base64,BB==");
+ assert.deepEqual(withCover.fields,[{name:"地点",value:"西湖"},{name:"人物",value:"同行者"}]);
+ assert.equal(Object.hasOwn(withCover,"source"),false);
+ assert.equal(Object.hasOwn(withCover,"tags"),false);
+ assert.equal(eventSnapshotCard({...event,mockImage:"/mock/coast.svg"}).photo,undefined);
+ const bare=eventSnapshotCard({...event,specialConfig:{}});
+ assert.equal(bare.icon,"◷");
+ assert.equal(bare.fields,undefined);
+ assert.equal(eventSnapshotCard({...event}).photo,"data:image/png;base64,AA==");
+ console.log("Event snapshot copies text, glyph, structured fields and embedded/data cover without links");
+}
+
+{
  const {findSettingsAssetUsage}=load("lib/assetUsage");
  const usage=findSettingsAssetUsage([
   {key:"studio.v1.col-a",value:[{name:"画布甲",cards:[
