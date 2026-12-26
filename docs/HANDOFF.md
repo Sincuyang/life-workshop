@@ -7,7 +7,7 @@
 - **当前负责开发的模型：DeepSeek（临时接管）。** 上一个开发模型是 GPT；用户说明 GPT 因使用额度耗尽而被强制中断。
 - **当前分支：`dev/deepseek`**，跟踪 `origin/dev/deepseek`。DeepSeek 后续开发只在本分支提交，不直接写 `main`，不强推。
 - **已验证的交接快照：`1d4c440b4284a1a6eef627881b9d5adf9bff633a`**，父提交为 GPT 最后的已提交基线 `4d259b82987a776dfce105d677db8b875baa4010`。快照同时已快进推送到 `origin/main`，并作为 `origin/dev/deepseek` 的起点。
-- 本文件及接手基线文档在 `1d4c440` 之后提交。精确的最新提交编号用 `git log -1 --format='%H %s' dev/deepseek` 核对；交接时 `main` 仍停在快照，没有带上 DeepSeek 后续提交。
+- 本文件及接手基线文档在 `1d4c440` 之后提交，接管汇报时可核对的最新文档提交是 `a43be4d1abfdd416d14e2b38e0d04f7950f22ef5`（本文件所在提交）；之后若追加仅更新交接记录编号的小提交，精确 HEAD 用 `git log -1 --format='%H %s' dev/deepseek` 核对。交接时 `main` 仍停在快照，没有带上 DeepSeek 后续提交。
 - 远端是已经存在的 `https://github.com/Sincuyang/life-workshop.git`，不是新建仓库。通过本机已有 Git 凭据调用 GitHub API 核实：登录账号 `Sincuyang`，仓库 `private=false / visibility=public`，权限为 admin / maintain / push / triage / pull。因已有远程且用户未要求改变可见性，DeepSeek 没有把公开仓库改为私有，也没有新建平行仓库；推送前已做敏感信息审计。
 - 本轮 `.gitignore` 以外没有改动 GPT 的代码、资源或需求；没有回滚、删除或重写 GPT 的提交。快照前工作树为 34 个已跟踪修改加 37 个未跟踪文件；DeepSeek 补全 `.gitignore` 后保存为单个交接提交。
 

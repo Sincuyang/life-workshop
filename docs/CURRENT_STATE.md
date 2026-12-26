@@ -5,7 +5,7 @@
 ## 基线与责任
 
 - **当前负责模型：** DeepSeek，临时接管；GPT 因使用额度耗尽被强制中断，完整任务卡/最终验收意图未知。
-- **分支与提交：** `dev/deepseek`，跟踪 `origin/dev/deepseek`。已验证的功能快照为 **`1d4c440b4284a1a6eef627881b9d5adf9bff633a`**（父 `4d259b8`，提交说明明确标记 GPT 中断与模型交接）。该快照同时已快进推送至 `origin/main`。本页、[HANDOFF](HANDOFF.md) 等 DOC/工具修正在之后的 `dev/deepseek` 提交；精确 HEAD 用 `git log -1 --format='%H %s' dev/deepseek` 核对。不要 force push，不直接改 `main`。
+- **分支与提交：** `dev/deepseek`，跟踪 `origin/dev/deepseek`。已验证的功能快照为 **`1d4c440b4284a1a6eef627881b9d5adf9bff633a`**（父 `4d259b8`，提交说明明确标记 GPT 中断与模型交接）。该快照同时已快进推送至 `origin/main`。本页、[HANDOFF](HANDOFF.md) 等文档/工具修正的接管汇报提交为 `a43be4d1abfdd416d14e2b38e0d04f7950f22ef5`；之后若仅追加交接记录编号的小提交，精确 HEAD 用 `git log -1 --format='%H %s' dev/deepseek` 核对。不要 force push，不直接改 `main`。
 - **远程权限：** 已有 `Sincuyang/life-workshop`，不是新仓库。GitHub API 以本机已有凭据确认登录 `Sincuyang`，仓库为 **public**，账号具备 admin/push；资源未改可见性。快照推送后 `main` 与 `dev/deepseek` 均指向 `1d4c440`。
 - **现场证据：** GPT 中断时留下 34 个已跟踪文件修改 + 37 个未跟踪文件。DeepSeek 补全 `.gitignore` 后一次提交，共 72 文件（新增 37、修改 35，其中 35 修改包含 `.gitignore`）；没有改动/回滚 GPT 业务代码。快照前发现 0 字节 `.git/index.lock`（20:36:12，无 Git 进程）；已移至 `.git/index.lock.interrupted-20261226-203612.bak` 保留。
 - **文档漂移：** 旧 CURRENT_STATE 停于 20:31，代码修改持续到约 21:05；旧 CHANGELOG/TESTING 未完整覆盖人生树、其它创作空间、时间轴艺术和 `spaces` 检查。本页与 HANDOFF/TESTING 已按实际代码与本轮结果更正。
