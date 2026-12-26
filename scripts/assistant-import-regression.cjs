@@ -116,4 +116,48 @@ assert.equal(updated.cards.find(card => card.id === "b").title, "子 · 更新")
 assert.equal(updated.cards.find(card => card.id === "b").parent, "a");
 assert.throws(() => assistant.draftFromData({ cards: [], remove: ["a"] }, "人生树", 3, true, new Map(), original), /parent 指向不存在的编号 a/);
 assert.equal(assistant.extract('\uFEFF结果：{"name":"兼容旧入口","cards":[{"id":"a","title":"根"},],} 完').name, "兼容旧入口");
+
+const tree = assistant.draftFromData({ name: "局部树", cards: [{ id: "root", title: "根" }, { id: "db", parent: "root", title: "数据库" }, { id: "other", parent: "root", title: "其他" }] }, "人生树", 3, true, new Map()).board;
+const frozen = JSON.stringify(tree);
+const context = assistant.selectedContext(tree, "db", false);
+assert.equal(context.selected.id, "db");
+assert.equal(context.selected.parent, "root");
+assert.equal(context.ancestors[0].id, "root");
+assert.equal(context.children.length, 0);
+assert.equal(Object.hasOwn(context.selected, "note"), false);
+assert.equal(assistant.selectedContext(tree, "db", true).selected.note, "");
+assert.equal(assistant.selectedContext(tree, "missing", true), undefined);
+
+const grown = assistant.draftFromData({ cards: [{ id: "mysql", parent: "db", title: "MySQL" }, { id: "practice", parent: "mysql", title: "数据库实践" }] }, "人生树", 3, true, new Map(), tree, "db");
+assert.deepEqual({ added: grown.stats.added, modified: grown.stats.modified, removed: grown.stats.removed }, { added: 2, modified: 0, removed: 0 });
+assert.equal(grown.board.cards.find(card => card.id === "mysql").parent, "db");
+assert.equal(grown.board.cards.find(card => card.id === "practice").parent, "mysql");
+for (const id of ["root", "db", "other"]) {
+  const old = tree.cards.find(card => card.id === id), next = grown.board.cards.find(card => card.id === id);
+  assert.equal(next.x, old.x); assert.equal(next.y, old.y);
+}
+for (const id of ["mysql", "practice"]) {
+  const card = grown.board.cards.find(item => item.id === id);
+  assert.ok(Number.isFinite(card.x) && Number.isFinite(card.y));
+  assert.ok(!tree.cards.some(old => Math.abs(old.x - card.x) < 150 && Math.abs(old.y - card.y) < 100));
+}
+assert.equal(JSON.stringify(tree), frozen, "AI preview must not mutate the original board");
+assert.ok(grown.changes.includes("仅放置新增节点，原有节点位置保持"));
+
+const modified = assistant.draftFromData({ cards: [{ id: "db", note: "完善后的说明" }] }, "人生树", 3, true, new Map(), tree, "db");
+assert.equal(modified.stats.modified, 1);
+assert.equal(modified.stats.added, 0);
+assert.equal(modified.stats.removed, 0);
+assert.equal(modified.board.cards.find(card => card.id === "db").note, "完善后的说明");
+assert.equal(modified.board.cards.find(card => card.id === "db").parent, "root");
+assert.equal(modified.board.cards.find(card => card.id === "other").x, tree.cards.find(card => card.id === "other").x);
+assert.throws(() => assistant.draftFromData({ cards: [{ id: "outside", parent: "root", title: "越界" }] }, "人生树", 3, true, new Map(), tree, "db"), /新增节点必须归属于选中节点的子树/);
+assert.throws(() => assistant.draftFromData({ cards: [{ id: "other", title: "越界修改" }] }, "人生树", 3, true, new Map(), tree, "db"), /只能修改选中节点或其子树/);
+assert.throws(() => assistant.draftFromData({ cards: [], remove: ["other"] }, "人生树", 3, true, new Map(), tree, "db"), /只能删除选中节点或其子树/);
+assert.throws(() => assistant.draftFromData({ cards: [], remove: ["db"] }, "人生树", 3, true, new Map(), tree, "db"), /不能删除当前选中节点/);
+const removed = assistant.draftFromData({ cards: [], remove: ["practice"] }, "人生树", 3, true, new Map(), grown.board, "db");
+assert.equal(removed.stats.removed, 1);
+assert.deepEqual(removed.stats.removedCards, [{ id: "practice", title: "数据库实践" }]);
+assert.equal(removed.board.cards.some(card => card.id === "practice"), false);
+assert.equal(removed.board.cards.some(card => card.id === "db"), true);
 console.log("AI assistant import formats, safe JSON repair, Chinese diagnostics/positions, card graph validation and legacy extraction passed");

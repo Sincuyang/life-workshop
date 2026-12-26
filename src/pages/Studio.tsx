@@ -43,7 +43,7 @@ export function Studio(){
  return <Editor key={id} storage={"studio.v1."+id}/>
 }
 function Editor({storage}:{storage:string}){
- const [projects,setProjects]=useState<Project[]>([]),[ready,setReady]=useState(false),[active,setActive]=useState(""),[message,msg]=useState(""),[history,remember]=useState<Project[]>([]);
+ const [projects,setProjects]=useState<Project[]>([]),[ready,setReady]=useState(false),[active,setActive]=useState(""),[message,msg]=useState(""),[history,remember]=useState<Project[]>([]),[redoHistory,rememberRedo]=useState<Project[]>([]);
  const [search,setSearch]=useSearchParams();
  const [panel,show]=useState(""),[ids,setIds]=useState<string[]>([]),[code,setCode]=useState("");
  const selected=ids[ids.length-1],select=(id:string)=>setIds(id?[id]:[]);
@@ -84,7 +84,7 @@ function Editor({storage}:{storage:string}){
      const raw=stableStringify(latest);
      if(raw===savedRaw.current)return;
      savedProjects.current=latest;savedChars.current=syncRecordLength({key:storage,value:latest});savedRaw.current=raw;current.current=latest;setProjects(latest);
-     remember([]);setIds([]);setMulti(false);show("");setActive(prev=>latest.some(b=>b.id===prev)?prev:"");
+      remember([]);rememberRedo([]);setIds([]);setMulti(false);show("");setActive(prev=>latest.some(b=>b.id===prev)?prev:"");
      msg(studioExternalUpdate);
     }catch(e){if(live)msg("读取最新画布失败 "+String(e))}
    });
@@ -153,7 +153,7 @@ function Editor({storage}:{storage:string}){
     try{
      const latest=((await db.settings.get(storage))?.value as Project[])??[];
      savedProjects.current=latest;savedChars.current=syncRecordLength({key:storage,value:latest});savedRaw.current=stableStringify(latest);current.current=latest;setProjects(latest);
-     remember([]);setIds([]);setMulti(false);show("");setActive(prev=>latest.some(b=>b.id===prev)?prev:"");
+      remember([]);rememberRedo([]);setIds([]);setMulti(false);show("");setActive(prev=>latest.some(b=>b.id===prev)?prev:"");
      msg(studioWriteConflict);
     }catch(readError){msg("保存冲突后重新读取失败 "+String(readError))}
    }else msg("保存失败，请导出备份 "+String(e));
@@ -182,7 +182,7 @@ function Editor({storage}:{storage:string}){
  setCode("");
  if(target!==b.id)setSearch({board:b.id});
  setMulti(false);chooseTool("");setStroke([]);setGuide({});
- setActive(b.id);select("");show("");remember([]);msg("");requestAnimationFrame(()=>fit(b.cards,isAxis(b.mode),b.space==="足迹地图"));
+ setActive(b.id);select("");show("");remember([]);rememberRedo([]);msg("");requestAnimationFrame(()=>fit(b.cards,isAxis(b.mode),b.space==="足迹地图"));
  }
  function create(b:Board){
   const n={...b,id:createId("board")};if(!save([n,...projects]))return;enter(n)
@@ -191,7 +191,13 @@ function Editor({storage}:{storage:string}){
   if(!p||!before)return false;
   const next=projects.map(a=>a===p?{...a,...patch}:a);
   if(!save(next)){current.current=savedProjects.current;setProjects(savedProjects.current);return false}
-  remember(h=>[before,...h].slice(0,30));return true;
+  remember(h=>[before,...h].slice(0,30));rememberRedo([]);return true;
+ }
+ function applyAssistant(next:Board){
+  if(!p)return false;
+  const ok=update(next as Partial<Board>);
+  if(ok){select("");show("");setMulti(false)}
+  return ok;
  }
  async function attach(file:File,key:"photo"|"video"|"background",id?:string){
   try{
@@ -201,7 +207,7 @@ function Editor({storage}:{storage:string}){
    const next=key==="background"?{...latest,background:value}:{...latest,cards:latest.cards.map(c=>c.id===id&&!c.locked?{...c,[key]:value,...(key==="photo"?{crop:undefined}:{})}:c)};
    if(new Blob([JSON.stringify(blueprint(next),null,2)]).size>24000000)return msg("媒体超出 24 MB 蓝图限制，请换用较小文件");
    if(!save(current.current.map(v=>v===latest?next:v)))return;
-   remember(h=>[latest,...h].slice(0,30));
+    remember(h=>[latest,...h].slice(0,30));rememberRedo([]);
    }catch(e){msg("读取失败 "+String(e))}
  }
  function zoom(k:number){
@@ -219,7 +225,7 @@ function Editor({storage}:{storage:string}){
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([value]));a.download=p.name+".life."+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  })}>导出 {ext.toUpperCase()}</button>)}</>;
  const [ai,setAi]=useState(false);
- const assistant=<><button className="ai-open" onClick={()=>setAi(true)}>{p?"✦ AI":"✦ AI 创作助手"}</button>{ai&&<Assistant original={p} create={create} close={()=>setAi(false)}/>}</>;
+ const assistant=<><button className="ai-open" onClick={()=>setAi(true)}>{p?"✦ AI":"✦ AI 创作助手"}</button>{ai&&<Assistant original={p} selectedId={selected} create={create} apply={p?applyAssistant:undefined} close={()=>setAi(false)}/>}</>;
  const status=message&&<button role="status" onClick={()=>msg("")}>{message} ×</button>;
  if(!p)return <div className="studio lobby"><main><small>STUDIO　/　创作空间</small><h2>把经历放进画布</h2>{status}
  {ready&&<><div className="topic-launch"><TopicCreator create={create}/><TreeCreator create={create}/>{assistant}</div>
@@ -349,9 +355,16 @@ function Editor({storage}:{storage:string}){
   else update({wires:[...wires,{from:ids[0],to:ids[1]}]});
  }
  function undo(){
-  if(!history.length)return;
-  if(!save(projects.map(b=>b===p?history[0]:b)))return;
-  remember(history.slice(1));show("");select("");fit(history[0].cards);
+  if(!history.length||!p)return;
+  const previous=history[0],snapshot=p;
+  if(!save(projects.map(b=>b===p?previous:b)))return;
+  remember(history.slice(1));rememberRedo(h=>[snapshot,...h].slice(0,30));show("");select("");fit(previous.cards);
+ }
+ function redo(){
+  if(!redoHistory.length||!p)return;
+  const next=redoHistory[0],snapshot=p;
+  if(!save(projects.map(b=>b===p?next:b)))return;
+  rememberRedo(redoHistory.slice(1));remember(h=>[snapshot,...h].slice(0,30));show("");select("");fit(next.cards);
  }
  function keydown(e:React.KeyboardEvent){
   if((e.target as HTMLElement).closest("input,textarea,select,[contenteditable],dialog")||drag.current)return;
@@ -360,7 +373,8 @@ function Editor({storage}:{storage:string}){
    const key=e.key.toLowerCase();
    if(key==="c"&&chosen.length)copySelected();
    else if(key==="v"&&clip)paste();
-   else if(key==="z")undo();
+    else if(key==="z"){if(e.shiftKey)redo();else undo()}
+    else if(key==="y")redo();
    else return;
    e.preventDefault();
   }else if(e.key==="Delete"&&chosen.length)remove();
@@ -502,7 +516,7 @@ function Editor({storage}:{storage:string}){
  return <div className="studio editor" tabIndex={-1} onKeyDown={keydown} onPointerMove={motion} onPointerUp={end} onPointerCancel={e=>{touches.current.delete(e.pointerId);pinch.current=null;cancelDrag()}}>
  <header><button onClick={()=>{setSearch({});setActive("");show("");setCode("")}}>‹ 作品</button>
  <input aria-label="作品名" value={p.name} onChange={e=>update({name:e.target.value})} onBlur={()=>{if(!p.name.trim())update({name:mode})}}/>
- <button disabled={!history.length} onClick={undo}>撤销</button>{assistant}
+ <button disabled={!history.length} onClick={undo}>撤销</button><button disabled={!redoHistory.length} onClick={redo}>重做</button>{assistant}
  <button className="prime" onClick={()=>show("人生时间线")}>人生时间线</button>{status}</header>
  <div className="scene" data-scene ref={stage} style={{backgroundColor:s.bg,
   backgroundImage:p.background?'url("'+p.background+'")':s.name==="星空轨迹"?"radial-gradient(#ffffff40 1px, transparent 1px)":"radial-gradient(#27324a20 1px,transparent 1px)",

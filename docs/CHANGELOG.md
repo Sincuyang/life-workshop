@@ -134,3 +134,10 @@
 - `assistant.ts` 抽出 `draftFromData`，新增显式 `validateCardGraph`（cards 为对象数组、唯一 ID、parent 必须存在、自环/循环给出链路），继续经 `readBoard` 校验完整蓝图/日期/主题/连线，原 `extract`/`draft` 入口与旅程轴数据不变。`Assistant.tsx` 点击解析先标准语义，失败显示中文错误/位置，有“一键修复并预览”；修复失败保留 textarea 原文，修复成功后保留原文并显示处理项与预览，可创建画布/安装；小 CSS 调整错误区域可读性。
 - 测试：新增 `scripts/assistant-import-regression.cjs` 并纳入 npm test，覆盖标准/围栏/多代码块/正文、ChatGPT/DeepSeek/豆包/Gemini 代表格式、BOM/CRLF、合法转义不破坏、尾逗号/注释/字符串换行、截断错误位置/原文保留、cards 结构/重复 ID/parent/自环/多节点循环、原作品更新保留父级和旧入口 extract；输出 `AI assistant import formats, safe JSON repair, Chinese diagnostics/positions, card graph validation and legacy extraction passed`。真实临时 Edge `assistant-browser-smoke.cjs` 验证失败保留、修复预览及落库正文，输出 `AI_IMPORT_BROWSER_CHECK_PASSED`。`npm test`、`typecheck`、`build`（1840 模块、JS1,174.00kB/gzip368.99kB、CSS108.63kB）通过。无 DB/备份/同步/发布变更，未重发 APK。D17/FEATURES/TESTING/CURRENT_STATE/HANDOFF/项目状态同步。
 - 提交：`792ab208f7df448fdef9fe55e9b4927a1d3c9647`（K22 completed；自查，无独立第二模型审查）。未改 Studio 数据模型/DB/云同步/Android。
+
+## 2026-12-26 · 人生树与 AI 创作升级阶段一（K23）
+
+- **局部 AI 创作：** 既有 AI 助手在已选人生树节点时显示六种动作（扩展分支/完善当前/拆解目标/学习路线/优化结构/补充说明）；`selectedContext` 自动携带选中节点、祖先路径、直接子节点，正文/日期/字段值仅在用户勾选隐私后才进入提示词。默认提示词改为要求独立 json 围栏代码块并只返回增量 cards；明确写“删除/移除”才可 remove。
+- **安全增量：** `draftFromData(...scopeRootId)` 强制新增/修改/删除只能位于选中节点子树，禁止经 AI 删除当前选中根；`placeNewNodes` 同模式只将新增节点放在父节点附近、不移动原节点，自由塑形给新节点写 manual；跨模式/新作品保留原 layout。返回 `stats{added,modified,removed,removedCards}` 与差异；预览显示新增/修改/删除数量，删除需确认，取消不改数据。`Assistant` 新增 apply 到当前作品，保留另存副本。
+- **撤销/重做：** Studio 新增未来栈/重做按钮，Ctrl+Shift+Z/Ctrl+Y；新编辑清空 redo，外部更新、保存冲突、切换作品清空 undo/redo；保存/刷新/重开从最终结果恢复。历史是当前打开期间内存，不持久化。无 DB/schema/备份/同步/发布修改。
+- **测试：** `assistant-import-regression.cjs` 追加 selectedContext、局部统计、只布局新增、旧坐标保持/输入不变、scope 越界拒绝、删除确认数据展示；`npm test` 通过。真实 Edge `life-tree-ai-browser-smoke.cjs` 通过：模板创建→选节点→六动作/提示词→局部新增两层→预览→应用→撤销/重做→刷新保持→删除确认取消/确认→撤销恢复，输出 `LIFE_TREE_AI_BROWSER_CHECK_PASSED`。`typecheck` 与全量构建（1840 模块，JS1,181.06kB/gzip371.67kB，CSS109.47kB）通过。阶段二至五任务 K24–K27 仅登记，未声称实现。D18。

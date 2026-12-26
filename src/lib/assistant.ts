@@ -1,4 +1,4 @@
-import {skin,skins,layout,readBoard,blueprint,type Board,type Card} from "./studio";
+import {skin,skins,layout,readBoard,blueprint,type Board,type Card,type Point} from "./studio";
 import {parseAiReply} from "./aiImport";
 
 export function extract(raw:string){
@@ -10,6 +10,25 @@ export function extract(raw:string){
 }
 export function outline(board:Board,notes:boolean){
  return JSON.stringify({name:board.name,mode:board.mode,theme:board.style.name,cards:board.cards.map(({id,title,parent,icon,note,date})=>({id,title,parent,icon,...(notes?{note,date}:{})}))});
+}
+export function selectedContext(board:Board,selectedId:string|undefined,notes:boolean){
+ if(!selectedId)return undefined;
+ const byId=new Map(board.cards.map(c=>[c.id,c]));
+ const selected=byId.get(selectedId);
+ if(!selected)return undefined;
+ const ancestors:{id:string;title:string}[]=[];
+ const seen=new Set([selected.id]);
+ let parent=selected.parent?byId.get(selected.parent):undefined;
+ while(parent&&!seen.has(parent.id)){
+  seen.add(parent.id);ancestors.unshift({id:parent.id,title:parent.title});
+  parent=parent.parent?byId.get(parent.parent):undefined;
+ }
+ return {
+  selected:{id:selected.id,title:selected.title,icon:selected.icon,parent:selected.parent,...(notes?{note:selected.note,date:selected.date,fields:selected.fields,progress:selected.branch?.progress}: {})},
+  ancestors,
+  children:board.cards.filter(c=>c.parent===selected.id).map(c=>({id:c.id,title:c.title})),
+  childCount:board.cards.filter(c=>c.parent===selected.id).length,
+ };
 }
 export interface CardGraphNode {id:string;title?:string;parent?:string}
 export function validateCardGraph(cards:CardGraphNode[]){
@@ -36,7 +55,46 @@ export function validateCardGraph(cards:CardGraphNode[]){
  }
  for(const card of cards)walk(card.id,[]);
 }
-export function draftFromData(data:any,mode:string,theme:number,auto:boolean,icons:Map<string,string>,original?:Board){
+function withinScope(cards:Map<string,Card>,id:string,scopeRootId:string){
+ const seen=new Set<string>();
+ let current=cards.get(id);
+ while(current&&!seen.has(current.id)){
+  if(current.id===scopeRootId)return true;
+  seen.add(current.id);current=current.parent?cards.get(current.parent):undefined;
+ }
+ return false;
+}
+function placeNewNodes(cards:Card[],old:Map<string,Card>,mode:string){
+ const byId=new Map(cards.map(c=>[c.id,c]));
+ const placed=new Map<string,Point>([...old].map(([id,c])=>[id,{x:c.x,y:c.y}]));
+ const pending=cards.filter(c=>!old.has(c.id));
+ while(pending.length){
+  const index=pending.findIndex(c=>!c.parent||old.has(c.parent)||placed.has(c.parent));
+  if(index<0)break;
+  const [card]=pending.splice(index,1);
+  const anchor=card.parent?placed.get(card.parent):undefined;
+  const siblingCount=[...placed.keys()].filter(id=>byId.get(id)?.parent===card.parent).length;
+  let x:number,y:number;
+  if(anchor&&mode==="人生树"){
+   const side=siblingCount%2?1:-1,ring=Math.floor(siblingCount/2)+1;
+   x=anchor.x+side*175*ring;y=anchor.y-155*ring;
+  }else if(anchor){
+   x=anchor.x+235;y=anchor.y+(siblingCount%3-1)*112;
+  }else{
+   const xs=[...placed.values()].map(p=>p.x);
+   x=(xs.length?Math.max(...xs):0)+235;y=(placed.size%3-1)*112;
+  }
+  for(let attempt=0;attempt<80&&[...placed.values()].some(p=>Math.abs(p.x-x)<150&&Math.abs(p.y-y)<100);attempt++){
+   if(anchor&&mode==="人生树"){
+    const side=attempt%2?1:-1,ring=Math.floor(attempt/2)+2;
+    x=anchor.x+side*175*ring;y=anchor.y-155*ring;
+   }else{x+=48;y+=48}
+  }
+  placed.set(card.id,{x,y});
+ }
+ return cards.map(c=>{const p=placed.get(c.id);return !old.has(c.id)&&p?{...c,x:p.x,y:p.y}:c});
+}
+export function draftFromData(data:any,mode:string,theme:number,auto:boolean,icons:Map<string,string>,original?:Board,scopeRootId?:string){
  if(data.type&&data.type!=="canvas")throw Error("请使用画布蓝图，素材包请在工坊市场导入");
  const rows=data.cards??data.nodes;
  if(data.name!==undefined&&(typeof data.name!=="string"||!data.name.trim()))throw Error("请提供有效作品名");
@@ -75,22 +133,43 @@ export function draftFromData(data:any,mode:string,theme:number,auto:boolean,ico
  const wires=original?.wires?.filter(w=>!removed.has(w.from)&&!removed.has(w.to));
  const board=readBoard(JSON.stringify(blueprint({...original,wires,name:data.name??original?.name??"新作品",mode,style,cards})));
  const changes:string[]=[];
+ const changedExisting=new Set<string>();
  for(const c of board.cards){
  const o=old.get(c.id);
  if(!o){changes.push("＋ "+c.title);continue}
   c.source=o.source;c.destination=o.destination;c.fileIds=o.fileIds;
+  let changed=false;
  for(const k of ["title","icon","date","note","parent"] as const){
- if(c[k]!==o[k])changes.push(o.title+" · "+({title:"标题",icon:"图形",date:"日期",note:"正文",parent:"上级"})[k]+"　"+(o[k]||"空")+" → "+(c[k]||"空"));
- }
+  if(c[k]!==o[k]){changed=true;changes.push(o.title+" · "+({title:"标题",icon:"图形",date:"日期",note:"正文",parent:"上级"})[k]+"　"+(o[k]||"空")+" → "+(c[k]||"空"))}
+  }
+  if(changed)changedExisting.add(c.id);
  }
  for(const id of removed)changes.push("删除 · "+old.get(id)!.title);
+ if(scopeRootId){
+  const finalById=new Map(board.cards.map(c=>[c.id,c]));
+  if(!finalById.has(scopeRootId))throw Error("局部创作不能删除当前选中节点；请先确认整棵子树处理方式");
+  for(const id of changedExisting)if(!withinScope(finalById,id,scopeRootId))throw Error("局部创作只能修改选中节点或其子树；本次涉及越界节点 "+id);
+  for(const c of board.cards)if(!old.has(c.id)&&!withinScope(finalById,c.id,scopeRootId))throw Error("新增节点必须归属于选中节点的子树："+c.id);
+  for(const id of removed)if(!withinScope(new Map(original?.cards.map(c=>[c.id,c])),id,scopeRootId))throw Error("只能删除选中节点或其子树中的节点："+id);
+ }
  if(original){
  if(board.name!==original.name)changes.push(original.name+" → "+board.name);
  if(style.name!==original.style.name)changes.push(original.style.name+" → "+style.name);
  }
  const reflow=!original||original.mode!==mode||board.cards.some(c=>!old.has(c.id)||old.get(c.id)?.parent!==c.parent||mode==="时间轴"&&old.get(c.id)?.date!==c.date);
- if(reflow){board.cards=layout(board.cards,mode);if(original)changes.push("按"+mode+"重新排列卡片")}
- return {board,changes,repairs};
+ if(reflow){
+  if(original&&original.mode===mode){
+   const newIds=new Set(board.cards.filter(c=>!old.has(c.id)).map(c=>c.id));
+   if(newIds.size){
+    board.cards=placeNewNodes(board.cards,old,mode);
+    if(mode==="人生树"&&original.treeMode==="自由塑形")board.cards=board.cards.map(c=>newIds.has(c.id)?{...c,branch:{...c.branch,manual:{x:c.x,y:c.y}}}:c);
+    changes.push("仅放置新增节点，原有节点位置保持");
+   }else changes.push("保留原有节点位置，未自动重新排列");
+  }else{board.cards=layout(board.cards,mode);if(original)changes.push("按"+mode+"重新排列卡片")}
+ }
+ const addedCards=board.cards.filter(c=>!old.has(c.id));
+ const removedCards=[...removed].map(id=>old.get(id)!).filter(Boolean);
+ return {board,changes,repairs,stats:{added:addedCards.length,modified:changedExisting.size,removed:removedCards.length,removedCards:removedCards.map(c=>({id:c.id,title:c.title}))}};
 }
 export function draft(raw:string,mode:string,theme:number,auto:boolean,icons:Map<string,string>,original?:Board){
  return draftFromData(extract(raw),mode,theme,auto,icons,original);

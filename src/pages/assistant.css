@@ -18,3 +18,9 @@ dialog.lw-ai button:disabled{opacity:.45}
 dialog.lw-ai label{display:block;cursor:pointer}
 dialog.lw-ai input[type=checkbox]{min-height:0;width:auto}
 dialog.lw-ai input{vertical-align:middle}
+dialog.lw-ai .ai-local-actions{padding:10px 12px;margin:10px 0;border:1px solid #82938c50;border-radius:12px;background:var(--muted)}
+dialog.lw-ai .ai-local-actions p{margin-top:0}
+dialog.lw-ai .ai-local-actions>div{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+dialog.lw-ai .ai-local-actions button[aria-pressed=true]{border-color:#126957;color:#126957;font-weight:650}
+dialog.lw-ai .ai-local-actions small{display:block;opacity:.75;line-height:1.5}
+dialog.lw-ai .ai-preview-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}

@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T15:34:50.088Z",
+  "updatedAt": "2026-12-26T15:47:30.791Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,8 +14,10 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [],
-    "summary": "K22: waiting_merge → completed",
+    "activeTaskIds": [
+      "K23"
+    ],
+    "summary": "deepseek 正在执行 K23：人生树与 AI 创作升级·阶段一：局部创作、增量预览、撤销重做与导入容错",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -88,7 +90,7 @@
       "id": "F-CREATIVE-SPACES",
       "name": "人生树、其他创作空间与时间轴设计",
       "status": "partial",
-      "summary": "人生树、空间模板、引用关系、时间轴艺术方案及艺术视图已有实现；复杂交互、大面积媒体和移动端真机体验仍待高级模型优化。",
+      "summary": "人生树、空间模板、引用关系、时间轴艺术方案及艺术视图已有实现；K23 完成人生树选中节点的 AI 局部增量创作（六种动作、分支归属校验、位置保持、删除确认、撤销/重做），后续阶段（聚焦/折叠/语义缩放/智能布局/进度/大型性能）仍在 K24–K27 待分析。复杂交互/真机体验仍待高级模型优化。",
       "entrypoints": [
         "src/pages/CreativeSpaces.tsx",
         "src/pages/LifeTree.tsx",
@@ -103,7 +105,8 @@
         "K09"
       ],
       "tests": [
-        "scripts/studio-smoke.cjs"
+        "scripts/studio-smoke.cjs",
+        "scripts/life-tree-ai-browser-smoke.cjs"
       ]
     },
     {
@@ -188,7 +191,7 @@
       "id": "F-ASSISTANT",
       "name": "本地解析的手动 AI 助手",
       "status": "implemented",
-      "summary": "外部生成文本的提示词、复制、解析、预览和另存/套用流程已实现；导入兼容标准 JSON、Markdown JSON 代码块、回复夹带文字、BOM/空白、Markdown 多余反斜杠、尾逗号/注释/字符串内换行；标准 JSON 优先，失败后可一键最小修复并给出中文错误位置，保留原始输入；校验 cards/唯一 ID/parent/循环。不包含自动付费模型调用。",
+      "summary": "外部生成文本的提示词、复制、解析、预览和另存/套用流程已实现；导入容错覆盖标准/Markdown JSON、BOM、反斜杠/注释/字符串换行/尾逗号，失败中文位置+一键修复+原文保留；校验 cards/ID/parent/循环。K23 新增选中节点六种局部动作、上下文提示词、只改选中子树的增量导入、新增/修改/删除统计与确认、应用到当前作品及撤销/重做。不包含自动付费模型调用。",
       "entrypoints": [
         "src/pages/Assistant.tsx",
         "src/lib/assistant.ts",
@@ -202,7 +205,9 @@
       "tests": [
         "scripts/regression.cjs",
         "scripts/assistant-import-regression.cjs",
-        "scripts/assistant-browser-smoke.cjs"
+        "scripts/assistant-browser-smoke.cjs",
+        "src/pages/Studio.tsx",
+        "scripts/life-tree-ai-browser-smoke.cjs"
       ]
     },
     {
@@ -956,6 +961,104 @@
       "branch": "dev/deepseek",
       "submittedBy": "deepseek",
       "reviewNotes": "自查：标准优先不损合法转义，失败保留原文，旧 extract/YAML/旅程轴回归通过"
+    },
+    {
+      "id": "K23",
+      "title": "人生树与 AI 创作升级·阶段一：局部创作、增量预览、撤销重做与导入容错",
+      "model": "deepseek",
+      "risk": "medium",
+      "complexity": "high",
+      "dependsOn": [],
+      "acceptance": "选中任意节点提供6种局部动作/上下文提示词与JSON代码块要求；默认增量只影响选中子树，预览新增修改删除数量并保留未涉及字段/位置；可应用到当前作品、确认删除、撤销/重做并保存重开；保留旧AI/导入/旅程轴测试。",
+      "files": [
+        "src/pages/Assistant.tsx",
+        "src/pages/Studio.tsx",
+        "src/lib/assistant.ts",
+        "src/lib/aiImport.ts",
+        "scripts/assistant-import-regression.cjs",
+        "scripts/life-tree-ai-browser-smoke.cjs"
+      ],
+      "status": "in_progress",
+      "commits": [],
+      "progress": [
+        {
+          "at": "2026-12-26T15:47:30.791Z",
+          "by": "deepseek",
+          "note": "阶段一已实现并验证：六种局部动作/上下文提示词，scopeRootId 限制子树，预览新增2/修改0/删除0，局部放置保留旧坐标，应用到当前作品，撤销重做刷新保持，删除确认取消/确认与撤销恢复；npm test/typecheck/build/真实Edge通过。",
+          "gitHead": "f77680ddc9b62617247eada675f7e0e3d6e5a42a"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-26T15:46:32.342Z",
+      "previousStatus": "pending_claim",
+      "assignee": "deepseek",
+      "claimedAt": "2026-12-26T15:46:36.662Z",
+      "leaseExpiresAt": "2026-12-26T19:46:36.662Z",
+      "branch": "dev/deepseek"
+    },
+    {
+      "id": "K24",
+      "title": "人生树升级·阶段二：局部聚焦、分支折叠与语义缩放",
+      "model": "gpt",
+      "risk": "high",
+      "complexity": "high",
+      "dependsOn": [
+        "K23"
+      ],
+      "acceptance": "实现节点聚焦入口/视口适配/祖先返回，单分支和按层级折叠及隐藏计数，缩放密度分级且不修改数据；移动端通过节点菜单，真机/桌面回归与保存恢复验证；产品交互复杂需用户确认或GPT接管。",
+      "status": "pending_analysis",
+      "commits": [],
+      "progress": [],
+      "source": "intake",
+      "createdAt": "2026-12-26T15:46:32.342Z"
+    },
+    {
+      "id": "K25",
+      "title": "人生树升级·阶段三：智能自动布局与移动端交互优化",
+      "model": "gpt",
+      "risk": "high",
+      "complexity": "high",
+      "dependsOn": [
+        "K24"
+      ],
+      "acceptance": "基于节点数量/层级/尺寸的全局与局部布局，处理碰撞/分支间距并尊重手动/锁定；自动布局需明确确认不覆盖自由塑形；上下文工具栏/底部面板降低手势冲突并经三端验证。",
+      "status": "pending_analysis",
+      "commits": [],
+      "progress": [],
+      "source": "intake",
+      "createdAt": "2026-12-26T15:46:32.342Z"
+    },
+    {
+      "id": "K26",
+      "title": "人生树升级·阶段四：成长状态、父进度汇总与多场景模板",
+      "model": "gpt",
+      "risk": "medium",
+      "complexity": "high",
+      "dependsOn": [
+        "K25"
+      ],
+      "acceptance": "可选成长状态/进度不强制普通节点，父进度按子节点规则汇总并兼容旧数据；藤蔓等主题有非纯颜色状态标识；七类场景复用模板/提示词/节点编辑而不另建系统。",
+      "status": "pending_analysis",
+      "commits": [],
+      "progress": [],
+      "source": "intake",
+      "createdAt": "2026-12-26T15:46:32.342Z"
+    },
+    {
+      "id": "K27",
+      "title": "人生树升级·阶段五：大型作品性能优化与全面回归",
+      "model": "gpt",
+      "risk": "high",
+      "complexity": "high",
+      "dependsOn": [
+        "K26"
+      ],
+      "acceptance": "针对几十/几百/上千节点测量瓶颈并采用合适裁剪/按需渲染/缓存/局部更新，拖动缩放编辑折叠和AI批量导入流畅；覆盖手机/平板/电脑、旧作品/数据/主题/撤销/保存重开回归。",
+      "status": "pending_analysis",
+      "commits": [],
+      "progress": [],
+      "source": "intake",
+      "createdAt": "2026-12-26T15:46:32.342Z"
     }
   ],
   "decisions": [
@@ -1043,6 +1146,11 @@
       "id": "D17",
       "status": "accepted",
       "title": "AI 回复导入先标准解析、再最小安全修复"
+    },
+    {
+      "id": "D18",
+      "status": "accepted",
+      "title": "人生树 AI 局部增量与工作台撤销/重做"
     }
   ],
   "events": [
@@ -1187,6 +1295,31 @@
       "to": "completed",
       "commit": "792ab208f7df448fdef9fe55e9b4927a1d3c9647",
       "message": "合并 dev/deepseek；未重发 APK，保留现有数据/导出/引擎"
+    },
+    {
+      "id": "evt-2026-12-26T15:46:34.499Z-17",
+      "at": "2026-12-26T15:46:34.499Z",
+      "type": "task.pending_claim",
+      "taskId": "K23",
+      "from": "deepseek",
+      "to": "pending_claim",
+      "message": "用户明确要求先交付阶段一；局部创作/预览/撤销重做已完成，待提交验证记录"
+    },
+    {
+      "id": "evt-2026-12-26T15:46:36.662Z-18",
+      "at": "2026-12-26T15:46:36.662Z",
+      "type": "task.claimed",
+      "taskId": "K23",
+      "from": "deepseek",
+      "message": "deepseek 认领 K23 @ dev/deepseek"
+    },
+    {
+      "id": "evt-2026-12-26T15:47:30.791Z-19",
+      "at": "2026-12-26T15:47:30.791Z",
+      "type": "task.progress",
+      "taskId": "K23",
+      "from": "deepseek",
+      "message": "阶段一已实现并验证：六种局部动作/上下文提示词，scopeRootId 限制子树，预览新增2/修改0/删除0，局部放置保留旧坐标，应用到当前作品，撤销重做刷新保持，删除确认取消/确认与撤销恢复；npm test/typecheck/build/真实Edge通过。"
     }
   ]
 }
