@@ -292,7 +292,7 @@ console.log("Catalog category binding, draft exclusion and published versions pa
 }
 
 {
- const {modes,skins,skin,layout,blueprint,readBoard,axisLayout,duplicateSelection,afterRemoval,wireAnchor}=load("lib/studio",{yaml:require("yaml")});
+ const {modes,skins,skin,layout,blueprint,readBoard,axisLayout,duplicateSelection,afterRemoval,wireAnchor,pinDateValue}=load("lib/studio",{yaml:require("yaml")});
  const root={id:"root",title:"入学",note:"",date:"2023-09-01",icon:"🎓",x:0,y:0,size:1};
  const branch={...root,id:"b",parent:"root",date:"2027-06-01"};
  for(const mode of modes)for(const i of skins.keys()){
@@ -328,6 +328,14 @@ console.log("Catalog category binding, draft exclusion and published versions pa
  assert.notEqual(copied.cards[0].group,"a");
  assert.equal(copied.wires[0].to,copied.cards[0].id);
  assert.equal(copied.cards[0].y,40);
+ const manualCard={...root,id:"manual",branch:{at:.5,manual:{x:5,y:9}}};
+ const copiedManual=duplicateSelection([manualCard],[],()=>"copy-manual",{x:40,y:-20});
+ assert.deepEqual(copiedManual.cards[0].branch.manual,{x:45,y:-11});
+ assert.deepEqual(manualCard.branch.manual,{x:5,y:9});
+ assert.equal(copiedManual.cards[0].branch.at,.5);
+ assert.equal(pinDateValue("1990-01-01"),"2000-01-01");
+ assert.equal(pinDateValue("2150-06-01"),"2100-12-31");
+ assert.equal(pinDateValue("2026-12-26"),"2026-12-26");
  const remaining=afterRemoval(source,new Set(["root"]));
  assert.equal(remaining.cards[0].parent,undefined);
  assert.equal(remaining.wires.length,0);
@@ -339,8 +347,9 @@ console.log("Catalog category binding, draft exclusion and published versions pa
 }
 
 {
- const {trees,grow,parentsFor,limbsFor,onLimb,nearestBranch,makeTree}=load("lib/lifeTree");
- const {readBoard,blueprint,skin}=load("lib/studio",{yaml:require("yaml")});
+ const studio=load("lib/studio",{yaml:require("yaml")});
+ const {trees,grow,parentsFor,limbsFor,onLimb,nearestBranch,makeTree,movesTreeNode}=load("lib/lifeTree",{"./studio":studio});
+ const {readBoard,blueprint,skin}=studio;
  let id=0;
  const make=(title,icon)=>({id:String(++id),title,icon,x:0,y:0,size:1,date:"",note:""});
  for(const [,name] of trees){
@@ -348,6 +357,10 @@ console.log("Catalog category binding, draft exclusion and published versions pa
   const limbs=limbsFor(nodes);
   assert.equal(nodes.length,limbs.length);
   assert.equal(parentsFor(nodes,nodes[0]).length,name==="双生情感树"?4:0);
+  assert.equal(parentsFor([...nodes,{...nodes[0],id:"sticker-test",kind:"sticker"}],nodes[0]).some(c=>c.kind==="sticker"),false);
+  assert.equal(movesTreeNode([...nodes,{...nodes[0],id:"sticker-test",kind:"sticker"}],["sticker-test"],true),false);
+  assert.equal(movesTreeNode(nodes,[nodes[1].id],true),true);
+  assert.equal(movesTreeNode(nodes,[nodes[1].id],false),false);
   const halfway=onLimb(limbs[1],.5);
   assert.equal(nearestBranch(limbs,halfway,.1).limb.card.id,nodes[1].id);
   const root={...nodes[0],branch:{manual:{x:135,y:27}},source:{id:"sensitive",type:"event"},fileIds:["sensitive"],destination:"sensitive"};
@@ -358,11 +371,13 @@ console.log("Catalog category binding, draft exclusion and published versions pa
   assert(!text.includes("sensitive"));
   assert.equal(readBoard(text).treeTemplate,name);
  }
- const {preset,pathFor,along,themes,shapes,lanes,season,modes,colorsFor}=load("lib/axisArt");
+ const {preset,pathFor,along,themes,shapes,lanes,season,modes,colorsFor,usesDynamicNodeColors}=load("lib/axisArt");
  const records=[{date:"2026-07-01",type:"place"},{date:"2026-10-01",type:"normal"}];
  assert.deepEqual(["03","06","09","12"].map(m=>season("2026-"+m+"-01")),[0,1,2,3]);
  for(const theme of themes.keys()){
   const base=preset(theme);
+  for(const palette of [0,1,2,3,4])assert.equal(usesDynamicNodeColors(palette),false);
+  for(const palette of [5,6,7,8,9,10,11])assert.equal(usesDynamicNodeColors(palette),true);
   for(const shape of shapes.keys())for(let lane=0;lane<lanes(shape);lane++){
    const points=pathFor({...base,shape},lane);
    for(const t of [0,.02,.5,.98,1]){

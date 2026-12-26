@@ -9,7 +9,7 @@
 - **分支：** `dev/deepseek`，跟踪 `origin/dev/deepseek`。GPT 交接快照 `1d4c440b4284a1a6eef627881b9d5adf9bff633a`（父 `4d259b8`）同时已快进推至 `origin/main`；DeepSeek 文档 `a43be4d`、编号小修 `11b7e9e`、K11 修复 `23822a7`、K02 修复在其后。精确 HEAD 用 `git log -1 --format='%H %s' dev/deepseek` 核对；`main` 仍停在交接快照，不要 force push。
 - **远程权限：** 已有公开仓库 `Sincuyang/life-workshop`，账号 `Sincuyang` 具备 admin/push；未新建私有仓库或改变可见性。所有交接/修复提交已实推。
 - **接管现场：** GPT 留下 34 个修改 + 37 个未跟踪文件；DeepSeek 补 `.gitignore` 后保存 72 文件快照并保留 GPT 原工作，无回滚/删除。发现 0 字节旧 `.git/index.lock`（20:36:12），确认无 Git 进程后移到 `.git/index.lock.interrupted-20261226-203612.bak`，提交推送正常。旧文档落后于最后代码到 21:05，已纠正。
-- **开发进展：** K11 已实现客户端修复与自动回归，仍待真实 Worker/设备端到端复验，未关闭、未部署。K02 已修复，通过内存替身回归、真实隔离浏览器 IndexedDB merge 与实际画布渲染验证，关闭（剩余含 Blob 文件的补充覆盖见测试）。K12 已修复：复制摘要不再带作品入口，store 拒绝同栏目/同画板的第二入口。K13 已修复：统一派生扫描画布/附件/时间轴设计对素材的引用，删除素材与事件清理均保留被 settings 引用的资产，图库显示来源并禁用删除。K11 见 [D06](DECISIONS.md)、K02 见 [D07](DECISIONS.md)、K12/D08、K13/D09。
+- **开发进展：** K11 已实现客户端修复与自动回归，仍待真实 Worker/设备端到端复验，未关闭、未部署。K02 已修复，经内存替身回归、真实隔离浏览器 IndexedDB merge 与画布渲染验证。K12 已修复：复制摘要独立、store 拒绝同栏目/同画板第二入口。K13 已修复：统一派生扫描素材引用，删除素材/事件清理保留 settings 引用，图库显示来源并禁用删除。K15–K19 已按低风险批量修复：PinBoard 日期夹取、树上级只允许节点、动态色彩下节点颜色控件禁用并说明、自由塑形复制同步平移 manual、拖装饰物不再切自由塑形；有纯逻辑断言和类型检查，未重复重型浏览器/构建。K11 见 D06、K02 见 D07、K12 见 D08、K13 见 D09。
 
 ## 最近验证（DeepSeek，Node v20.19.0 / npm 10.8.2）
 
@@ -17,11 +17,11 @@
 |---|---|
 | `npm test` | 退出 0。第一段原逻辑回归（日期/缩放/日历/模板/蓝图/人生树/艺术/助手等）及 K11 mock Worker 预检通过；第二段新增 `restore-regression.cjs` 通过：`Backup merge settings, reference remapping and replace regression passed`。K02 修复前同一回归失败于“merge 必须把人物设置复制到新栏目键”。 |
 | `node scripts/timeline-contracts.cjs` | 接管基线退出 0：288 组屏幕坐标 SVG 连线用例；未改主轴。 |
-| `npm run typecheck` | K02 后退出 0，无类型错误。 |
+| `npm run typecheck` | K13 后及 K15–K19 批量修复后均退出 0，无类型错误。 |
 | `npm run build -- --outDir artifacts/context/k02-build` | 退出 0，1833 模块；主 JS 1,158.62 kB（gzip 363.53 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k12-build` | 退出 0，1834 模块；主 JS 1,158.88 kB（gzip 363.67 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `node scripts/context.cjs check` | 退出 0：`21 files, local links, 7 skills, 14 named routes and schema markers OK`。 |
-| `node scripts/context.cjs audit` | 退出 0：`files: 203, lines: 23374, src: 124, staticReach: 124, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `node scripts/context.cjs audit` | 退出 0：`files: 203, lines: 23429, src: 124, staticReach: 124, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
 | 标准 `node --experimental-websocket scripts/studio-smoke.cjs` | K11 后首次失败于合成 WebM `readyState>=1` 超时，第二次退出 0，包含新增 `Studio payload limit guard passed` 与 `Studio smoke passed`（测试标题 500 万字符被拒、提示、输入回退旧值、IndexedDB 行长度未变）。 |
 | 扩展 `node --experimental-websocket scripts/studio-smoke.cjs spaces` | K11 后间歇失败于 `Page.captureScreenshot` 超时与人生树拖动断言，一次诊断重跑 `Creative checks passed`；K09 未关闭。 |
 | `node --experimental-websocket scripts/restore-browser-smoke.cjs` | 退出 0，输出 `REAL_BROWSER_RESTORE_CHECK_PASSED`：全新临时 Edge profile，真实 IndexedDB merge 后 1 栏目/6 事件变 2 栏目/7 事件，恢复画布 2 幅、引用/艺术照片与 override/人物/市场副本正确；实际打开恢复画布渲染 6 卡、无运行时异常。 |
@@ -35,13 +35,12 @@
 ## 有效实现范围（代表路径，不等于全矩阵）
 
 - **主题画布：** 12 类主题入口；时间轴/自定义轴/自由画布、预设/空白、顺序/刻度、媒体与短 WebM、手绘、图层、多选/组合/复制、连线、裁剪/旋转/透明度/锁定/背景、刷新、触屏缩放、宽度适配、蓝图副本、横竖回跳及单条同步负载上限保护。标准脚本覆盖代表路径，未穷举全部模板/字段/颜色分支。
-- **人生树与其他空间：** 14 类树模板逻辑几何；UI 可创建、点枝生长、自由/自动塑形、引用更新、非破坏移除；多个空间入口可进入；时间轴艺术有 13 主题、两套保存、控制点、播放及移动宽度。`spaces` 曾在隔离合成浏览器通过，稳定性受 K09 限制；K16–K19 等静态缺陷未修。
+- **人生树与其他空间：** 14 类树模板逻辑几何；UI 可创建、点枝生长、自由/自动塑形、引用更新、非破坏移除；多个空间入口可进入；时间轴艺术有 13 主题、两套保存、控制点、播放及移动宽度。`spaces` 曾在隔离合成浏览器通过，稳定性受 K09 限制；K16–K19 的局部逻辑已修复并有回归/类型检查，未新增浏览器/真机交互验证。
 - **备份与恢复：** 完整备份校验/导出、replace 整库恢复及本次扩展的 merge 设置/引用/安装历史副本（K02、D07）。K11 上限属于同步负载，不是完整备份大小上限；备份仍可能包含私人媒体。
 - **前序能力：** 时间线、日历、洞察、素材/模板、内容库、Cloudflare 同步、PWA/下载中心；历史实现存在，逻辑回归覆盖部分，非全链路验收。
 
 ## 下一步优先级
 
 1. **K14 双端同步复现（严格风险）：** Studio mount 时读取 settings、自动同步后内存不刷新，可能以旧数组覆盖新内容；先隔离双 profile/模拟端点验证，属核心同步状态，若改耦合方式先记录备选。
-2. **K16–K19 局部正确性（可合并低风险小修）：** 非节点树父级、动态配色下节点颜色控件无效、自由塑形复制手动坐标重叠、拖装饰物误切自由塑形；逐项按需局部回归，合并相关提交。
-3. **测试可靠性 K09/K10：** 间歇失败需阶段计时/条件等待/可诊断错误，不无条件重试；直接运行 `creative-checks.cjs` 空跑返回 0，应防 CLI 误用。
-4. **K11 端到端复验：** 真实 Worker/设备部署验证；K02 的含 Blob 导出文件导入、连续两次 merge 为补充覆盖，不把 D06–D09 升级为未经授权的架构改造。复杂 UI、时间轴交互、移动端整体体验、架构分包留给后续高级模型。
+2. **测试可靠性 K09/K10：** 间歇失败需阶段计时/条件等待/可诊断错误，不无条件重试；直接运行 `creative-checks.cjs` 空跑返回 0，应防 CLI 误用。
+3. **K11 端到端复验：** 真实 Worker/设备部署验证；K02 的含 Blob 导出文件导入、连续两次 merge 为补充覆盖，不把 D06–D09 升级为未经授权的架构改造。复杂 UI、时间轴交互、移动端整体体验、架构分包留给后续高级模型。

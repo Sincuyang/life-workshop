@@ -1,4 +1,4 @@
-import type {Card,Point,Branch} from "./studio";
+import {isNode,type Card,type Point,type Branch} from "./studio";
 
 export const parts=[
  ["种子","🌱","故事的起点"],["树干","🪵","主要发展过程"],["主枝","🌿","主要方向"],["分枝","🌱","细分方向"],
@@ -63,7 +63,10 @@ export function parentsFor(cards:Card[],card:Card){
   for(const c of cards)if(c.parent&&banned.has(c.parent))banned.add(c.id);
   if(banned.size===size)break;
  }
- return cards.filter(c=>!banned.has(c.id));
+ return cards.filter(c=>isNode(c)&&!banned.has(c.id));
+}
+export function movesTreeNode(cards:Card[],moving:string[],tree:boolean){
+ return tree&&cards.some(c=>moving.includes(c.id)&&isNode(c));
 }
 export type Limb={a:Point;b:Point;control:Point;card:Card;depth:number};
 export function onLimb({a,b,control}:Limb,t:number){

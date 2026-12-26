@@ -15,7 +15,7 @@ import "./studio.css";
 
 import "./topic.css";
 import {TreeCreator,TreeBranches,TreeControls} from "./LifeTree";
-import {grow,parts,limbsFor,nearestBranch,classify,defaultsFor,onLimb,makeTree} from "../lib/lifeTree";
+import {grow,parts,limbsFor,nearestBranch,classify,defaultsFor,onLimb,makeTree,movesTreeNode} from "../lib/lifeTree";
 import {spaces,newSpace,useSources,SpaceActions,SpaceMap} from "./CreativeSpaces";
 import {pin} from "../features/timeline/TravelBoard";
 const labels=["按日期回看生活","从一个起点长出分支","沿途串起每一站","照片与文字自由拼贴","围绕中心建立联系","按页讲述一次经历","把目标拆成台阶","按自己的顺序串联节点"];
@@ -386,7 +386,7 @@ function Editor({storage}:{storage:string}){
   setProjects(projects.map(a=>a===p?{...a,cards:original.map(c=>{
    if(!d.moving.includes(c.id))return c;
    const pos={x:c.x+delta.x,y:c.y+delta.y};
-   return tree?{...c,...pos,branch:{...c.branch,manual:pos}}:{...c,...pos};
+    return tree&&isNode(c)?{...c,...pos,branch:{...c.branch,manual:pos}}:{...c,...pos};
   })}:a));
  }
  function end(e:React.PointerEvent){
@@ -418,7 +418,10 @@ function Editor({storage}:{storage:string}){
     const n={...d.add,parent:hit.id};if(cards.length>=500)return;arrange(mode,[...cards,n]);select(n.id);
    }else add(d.add,{x,y});
   }else if(d.id&&d.moved){
-   if(!d.before.cards.some(c=>d.moving.includes(c.id)&&c.locked))update(tree?{cards,treeMode:"自由塑形"}:{cards},d.before);
+   if(!d.before.cards.some(c=>d.moving.includes(c.id)&&c.locked)){
+    const movedNode=movesTreeNode(d.before.cards,d.moving,tree);
+    update(movedNode?{cards,treeMode:"自由塑形"}:{cards},d.before);
+   }
   }else if(!d.moved){
    if(d.id&&(multi||e.shiftKey||e.ctrlKey||e.metaKey)){
     const item=cards.find(c=>c.id===d.id);

@@ -8,7 +8,7 @@ import {resolveEventMedia} from "../features/timeline/eventMedia";
 import {localDateValue} from "../lib/localDate";
 import type {TimelineEvent,ImportantEventRecord} from "../types";
 import {ArtScene} from "./ArtScene";
-import {preset,shapes,modes,textures,markers,finishes,themes,lanes,type Art,type ArtItem,type ArtNode} from "../lib/axisArt";
+import {preset,shapes,modes,textures,markers,finishes,themes,lanes,usesDynamicNodeColors,type Art,type ArtItem,type ArtNode} from "../lib/axisArt";
 import "./artDesk.css";
 
 type Scheme={name:string;id:string;art:Art};
@@ -184,7 +184,8 @@ export function ArtDesk({events,important,close,openItem}:{events:TimelineEvent[
        <Range label="节点大小" min={6} max={36} value={node.radius} change={radius=>editNode({radius})}/>
        <Range label="节点光晕" max={20} value={node.halo} change={halo=>editNode({halo})}/>
        <Range label="节点透明度" value={node.alpha} change={alpha=>editNode({alpha})}/>
-       <label>节点颜色<input type="color" value={node.fill} onChange={e=>editNode({fill:e.target.value})}/></label>
+        <label className={!individual&&usesDynamicNodeColors(art.palette)?"opacity-45":""}>节点颜色<input type="color" value={node.fill} disabled={!individual&&usesDynamicNodeColors(art.palette)} onChange={e=>editNode({fill:e.target.value})}/></label>
+        {!individual&&usesDynamicNodeColors(art.palette)&&<p>当前色彩模式会按规则自动着色；选择“当前事件”后可单独指定节点颜色。</p>}
        <label>边框颜色<input type="color" value={node.border} onChange={e=>editNode({border:e.target.value})}/></label>
        <label>指定照片<select value={node.asset||""} onChange={e=>editNode({asset:e.target.value})}><option value="">跟随节点类型</option>{photos.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
        {individual&&lanes(art.shape)>1&&<label>所属轨道<select value={node.track??index%lanes(art.shape)} onChange={e=>editNode({track:+e.target.value})}>{art.tracks.slice(0,lanes(art.shape)).map((v,i)=><option key={i} value={i}>{v}</option>)}</select></label>}

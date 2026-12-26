@@ -44,6 +44,10 @@ export type Board={name:string;mode:string;cards:Card[];style:Style;
  topic?:string;start?:string;end?:string;axisLabel?:string;ticks?:boolean;background?:string;wires?:Wire[]};
 export const isAxis=(mode:string)=>mode==="时间轴"||mode==="自定义轴";
 export const isNode=(c:Card)=>!["ink","arrow","text","sticker"].includes(c.kind??"");
+export const PIN_DATE_MIN="2000-01-01",PIN_DATE_MAX="2100-12-31";
+export function pinDateValue(value:string){
+ return value<PIN_DATE_MIN?PIN_DATE_MIN:value>PIN_DATE_MAX?PIN_DATE_MAX:value;
+}
 export function axisLayout(cards:Card[],mode:string){
  const nodes=layout(cards.filter(isNode),mode);
  return [...nodes.map((c,i)=>({...c,y:(i%2?1:-1)*Math.max(130,c.size*146)})),...cards.filter(c=>!isNode(c))];
@@ -61,8 +65,11 @@ export function duplicateSelection(cards:Card[],wires:Wire[],makeId:()=>string,d
  const ids=new Map(cards.map(c=>[c.id,makeId()]));
  const groups=new Map([...new Set(cards.map(c=>c.group).filter(Boolean))].map(g=>[g,makeId()]));
  return {
-  cards:cards.map(c=>({...c,id:ids.get(c.id)!,x:c.x+delta.x,y:c.y+delta.y,
-   parent:c.parent?ids.get(c.parent):undefined,group:groups.get(c.group)})),
+  cards:cards.map(c=>{
+   const branch=c.branch?.manual?{...c.branch,manual:{x:c.branch.manual.x+delta.x,y:c.branch.manual.y+delta.y}}:c.branch;
+   return {...c,id:ids.get(c.id)!,x:c.x+delta.x,y:c.y+delta.y,
+    parent:c.parent?ids.get(c.parent):undefined,group:groups.get(c.group),...(c.branch?{branch}:{})};
+  }),
   wires:wires.filter(w=>ids.has(w.from)&&ids.has(w.to)).map(w=>({from:ids.get(w.from)!,to:ids.get(w.to)!}))
  };
 }

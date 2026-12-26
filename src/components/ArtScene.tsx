@@ -1,5 +1,5 @@
 import {useId,useRef,type PointerEvent} from "react";
-import {along,colorsFor,glyphs,lanes,pathFor,season,themes,type Art,type ArtItem} from "../lib/axisArt";
+import {along,colorsFor,glyphs,lanes,pathFor,season,themes,usesDynamicNodeColors,type Art,type ArtItem} from "../lib/axisArt";
 import {localDateValue} from "../lib/localDate";
 import type {Point} from "../lib/studio";
 
@@ -127,7 +127,7 @@ export function ArtScene({art,items,selected,select,edit,change,assets,sample}:{
    const active=e.id===selected,photo=assets[node.asset||""]||(node.marker===13?e.avatar:node.marker===12?e.photo:undefined);
    const icon=e.important&&art.overrides[e.id]?.marker===undefined&&theme?gifts[theme]:glyphs[node.marker];
    const cx=46+(i+.5)*878/data.length,cy=i%2?429:70;
-   const line=art.overrides[e.id]?.fill??(art.palette>=5?colors[i%colors.length].color:node.fill);
+   const line=art.overrides[e.id]?.fill??(usesDynamicNodeColors(art.palette)?colors[i%colors.length].color:node.fill);
    const width=Math.min(190,1740/data.length);
    const font=theme===7?"KaiTi, STKaiti, serif":theme===12?"Georgia,serif":"inherit";
    return <g data-art-item={e.id} key={e.id} role="button" tabIndex={0} aria-label={e.title} onClick={()=>{if(!editing)select(e.id)}}

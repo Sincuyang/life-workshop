@@ -3,7 +3,7 @@ import {useNavigate} from "react-router-dom";
 import {useAppStore} from "../store";
 import {localDateKey} from "../importantEvents";
 import {dateToAxisX,AXIS} from "../features/timeline/coords";
-import {type Board,type Card,type Point,type Crop,isNode} from "../lib/studio";
+import {type Board,type Card,type Point,type Crop,isNode,pinDateValue,PIN_DATE_MIN,PIN_DATE_MAX} from "../lib/studio";
 import {topicIcon,fresh} from "./TopicCreator";
 
 export function PinBoard({board,report,flush}:{board:Board&{id:string};report:(s:string)=>void;flush:()=>Promise<unknown>}){
@@ -14,7 +14,7 @@ export function PinBoard({board,report,flush}:{board:Board&{id:string};report:(s
  const refs=new Set(board.cards.filter(c=>c.source?.type==="event").map(c=>c.source!.id));
  const [useId,choose]=useState(refs.size===1?available.find(e=>refs.has(e.id))?.id??"":"");
  const dates=board.cards.filter(isNode).map(c=>c.date).filter(Boolean).sort();
- const [date,setDate]=useState(board.start||dates[0]||localDateKey()),[busy,setBusy]=useState(false);
+ const [date,setDate]=useState(pinDateValue(board.start||dates[0]||localDateKey())),[busy,setBusy]=useState(false);
  const end=board.end||dates[dates.length-1];
  const summary=[board.topic||board.mode,end&&end>date?"至 "+end:"",board.cards.filter(isNode).map(c=>c.title).filter(Boolean).slice(0,4).join(" · ")].filter(Boolean).join("　");
  const title=topicIcon(board.topic)+" "+(board.name.trim()||board.mode);
@@ -47,7 +47,7 @@ export function PinBoard({board,report,flush}:{board:Board&{id:string};report:(s
     <option value="">新建摘要卡</option>
     {available.map(e=><option key={e.id} value={e.id}>{e.date} · {e.title}</option>)}</select></label>
    {useId?<p>沿用原事件及其日期，不新增统计。点击这条事件将打开本作品。</p>:<>
-    <label>放置日期<input type="date" required min="2000-01-01" max="2100-12-31" value={date} onChange={e=>setDate(e.target.value)}/></label>
+    <label>放置日期<input type="date" required min={PIN_DATE_MIN} max={PIN_DATE_MAX} value={date} onChange={e=>setDate(e.target.value)}/></label>
     <p>新建一张摘要卡会增加一条事件。已有记录可在上方直接选择。</p></>}
    <button className="prime" disabled={busy}>{useId?"关联已有事件":"放回人生时间线"}</button></>}
  </form>

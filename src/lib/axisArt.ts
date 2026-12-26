@@ -64,6 +64,7 @@ export function colorsFor(a:Art,items:ArtItem[],sample:string[]){
   }
  }));
 }
+export const usesDynamicNodeColors=(palette:number)=>palette>=5;
 export const lanes=(shape:number)=>shape===8?2:shape===9||shape===10?3:1;
 export function pathFor(a:Art,lane=0):Point[]{
  const amp=a.bend*1.72;

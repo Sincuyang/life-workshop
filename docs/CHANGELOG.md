@@ -59,3 +59,9 @@
 - 新增纯逻辑 `src/lib/assetUsage.ts`，统一扫描 `studio.v1.*` 图库卡片 `source`/`fileIds` 与 `axis.art.v1.*` 的 `photo`/`node.asset`/`overrides[].asset`；store 删除素材/删除事件清理孤立素材前在事务内使用同一规则，图库用现有 `liveQuery` 展示引用来源并禁用被引用素材删除，复用既有样式未做视觉改造。D09 记录派生扫描而非写入 `assetRefs` 的取舍。
 - 严格风险验证：`npm test`（原回归、restore 回归与新增引用扫描断言）通过，`npm run typecheck` 通过；定向真实隔离浏览器 `studio-links-smoke.cjs` 通过并输出 `ASSET_USAGE_BROWSER_CHECK_PASSED`：画布/附件/艺术引用阻止删除、资产与 Blob 保留、无引用可删、删事件只清理无 settings 引用的孤立素材、图库页按钮禁用并列出位置。按新增风险分级规则，本任务未改构建产物/其他页面，不重复全套 build/studio/restore 浏览器检查。
 - 回写 K13 状态/记录、DATA_MODEL、INTERACTION、FEATURES、TESTING、DECISIONS D09、CURRENT_STATE、HANDOFF 与 AGENTS 的快速/标准/严格开发模式；无数据库 schema、备份格式、同步协议或依赖变更。K13 关闭。
+
+## 2026-12-26 · K15–K19 Studio 低风险批量修复 · dev/deepseek
+
+- 按标准模式合并同模块五个局部问题：K15 PinBoard 日期夹到 2000–2100；K16 人生树父级候选只允许节点；K17 动态色彩下禁用无效的全局节点颜色输入并说明用“当前事件”覆盖；K18 自由塑形复制时同步平移 `branch.manual`；K19 只拖装饰物不再写手动坐标或切自由塑形。逻辑提取为 `pinDateValue`、`parentsFor` 过滤、`usesDynamicNodeColors`、`movesTreeNode` 等纯函数供 UI/回归复用。
+- 修改文件：`src/lib/studio.ts`、`src/lib/lifeTree.ts`、`src/lib/axisArt.ts`、`src/components/ArtScene.tsx`、`src/components/ArtDesk.tsx`、`src/pages/Studio.tsx`、`src/pages/StudioTools.tsx`、`scripts/regression.cjs` 及交接文档。无 schema/备份/同步/依赖变化。
+- 验证：`npm test` 与 `npm run typecheck` 退出 0，新增纯逻辑断言覆盖日期边界、父级过滤、动态色阈值、manual 平移与树拖动判断；按效率规则不重复全量构建、整套浏览器或真实拖动/视觉验证。K15–K19 关闭，真实复杂拖动、触控与视觉优化仍留高级模型。

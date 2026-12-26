@@ -2,7 +2,7 @@
 
 本文件面向下一次接手，记录项目事实、证据与待办，不依赖任何模型的聊天历史。当前可操作摘要见 [CURRENT_STATE](CURRENT_STATE.md)，问题编号见 [KNOWN_ISSUES](KNOWN_ISSUES.md)，长期取舍见 [DECISIONS](DECISIONS.md)。
 
-> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K12、K13 已修复，并经内存替身/纯逻辑与真实隔离浏览器验证。分别见第 13–16 节，其余状态见最新测试与问题表。
+> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K12、K13 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。分别见第 13–17 节，其余状态见最新测试与问题表。
 
 **用户阶段约束（2026-12-26）：** 当前优先功能完整、业务逻辑正确、数据与系统稳定。界面只需整洁可操作，不投入视觉美化；遵循现有架构/文档，业务逻辑、数据模型、状态和 UI 解耦，尽可能复用现有实现，不硬编码、不新增框架/依赖/复杂架构、不擅改核心交互或删除既有功能。核心架构或复杂交互的取舍要记录备选并等待确认；高级 UI、复杂交互与架构审查留给后续更强模型。每个任务完成都需回写实际完成内容、文件、数据结构变化、测试、未决问题、技术债与需高级模型优化项。
 
@@ -93,7 +93,7 @@
 - **高风险：**
   - K11：接管时静态确认一个栏目的全部作品是一条 `studio.v1.*` settings 行，可超过 Worker 5,000,000 字符硬限并阻断整库同步。DeepSeek 已实现客户端写入防护、同步前拒绝与自动回归（第 13 节）；仍待真实 Worker/设备端到端复验，**状态为已缓解未关闭**。
   - K02：接管时 merge 只写三个活动设置，主题作品（含 `axis.art.v1.*`）、人物/档案/市场设置不迁移，复制事件的 `studioId` 保留且悬空。DeepSeek 已实现 merge 设置复制、引用/市场安装重映射和回归，并在真实隔离浏览器 IndexedDB 验证且实际打开恢复画布（第 14 节）；**已修复**，剩余 Blob 文件导入/连续 merge 为补充覆盖。
-- **中/中低：** K05（StudioBox 副本仅取部分字段，有 `coverAssetId` 的图可能副本不带媒体）；K07（删除栏目/工作空间未清理相关设置）；K15（PinBoard 默认日期可能超出输入范围）；K16（树“连接到”含非节点）；K17（动态色彩下全局节点填充控件无效）；K18（自由塑形复制保留原手动坐标）；K19（拖装饰物误切自由塑形）仍待修。K12/K13 已修复，见第 15、16 节。
+- **中/中低：** K05（StudioBox 副本仅取部分字段，有 `coverAssetId` 的图可能副本不带媒体）；K07（删除栏目/工作空间未清理相关设置）仍待修。K12、K13、K15–K19 已修复，见第 15–17 节。
 - **既有测试漂移/测试可靠性，代码或运行确认：** K01（旧 UI 脚本依赖旧选择器/线宽）、K03（Service Worker activate 清理所有其它 cache 名）、K09（一次 `spaces` CDP 截图超时，第二次通过，根因未知）、K10（独立测试模块直接运行空跑返回 0）。
 - **待双端/实测或需求确认：** K14（Studio 只 mount 读一次 settings，自动同步拉取后不刷新内存；B 端旧数组可能整库覆盖 A 端新内容；机制来自静态审查，未双端实测，至少可追溯到 `4d259b8`）；K04（窄屏与触控判定差异）、K06（发布/真机/同步环境未验）。
 
@@ -120,7 +120,7 @@
 
 1. 读 [AGENTS](../AGENTS.md)、本文件和 [CURRENT_STATE](CURRENT_STATE.md)，确认 `git rev-parse --show-toplevel`、`git status --short --branch`、`git log -1`；不要清理用户数据或无视已有工作树改动。
 2. K02/K12/K13 已修复并关闭；K11（第 13 节，D06）仍待真实部署/设备阶段复验，勿把修复扩成未经授权的媒体架构或备份协议迁移。下一最高风险是 **K14**：双端同步时 Studio 旧内存数组可能覆盖新内容，先用两个隔离 profile 与模拟端点复现，未复现时保持未知。
-3. 其次 K16–K19 是可在纯逻辑/组件层安全覆盖的低风险小修，可按组合同批验证与提交；K09/K10 按需穿插。K12/K13 已分别见第 15、16 节。
+3. K16–K19 已按低风险批量修复、与 K15 同批验证提交（第 17 节）；K09/K10 测试可靠性按需穿插。K12/K13 已分别见第 15、16 节。
 4. 处理或隔离 K09/K10 测试可靠性，再相信浏览器通过结果；K01 的旧脚本先复现选择器漂移再单独修正脚本，不能删断言换绿。K08 的兼容/大媒体容量和 K04 跨端触控需要更重环境，按风险排序。
 5. 保留 `main` 的交接快照；不 force push，不重置公共历史，不提交密钥、环境变量、私人照片或真实备份。
 
@@ -190,3 +190,13 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 - **变更文件：** 新增纯规则 `src/lib/assetUsage.ts`（`findSettingsAssetUsage`）：扫描 `studio.v1.*` 卡片的素材 `source`、`fileIds` 以及 `axis.art.v1.*` 的 `photo`/`node.asset`/`overrides[].asset`，返回按素材去重的引用位置与类型；忽略事件引用、嵌入 data URL、无关/损坏设置。`src/store.ts` 的 `deleteAsset` 在覆盖 assets/blobs/settings 的事务内重扫 settings，有引用返回 false 且不删除；`deleteEvent` 清理孤立素材时同时排除 settings 引用，防止删事件误删画布素材。`src/pages/AssetLibraryPage.tsx` 复用现有 `liveQuery` 订阅 settings，使用同一规则显示引用位置、修正“仅未使用”筛选和数量，并在任何事件或创作引用存在时禁用既有删除按钮；只复用现有语义 className，无 CSS 重设计。
 - **测试：** `scripts/regression.cjs` 新增画布卡片、附件、艺术背景/节点/override 的扫描、去重与忽略项断言，输出 `Settings asset usage covers canvas references, attachments and timeline art with deduplication`；`scripts/studio-links-smoke.cjs` 在 K12 之后追加真实 store/Dexie/页面检查，输出 `ASSET_USAGE_RESULT`/`ASSET_USAGE_UI` 与 `ASSET_USAGE_BROWSER_CHECK_PASSED`。结果：被画布/附件/艺术引用的素材 `deleteAsset` 返回 false 且 asset/blob 仍在；无引用素材及 Blob 可以删除；删除同时有事件引用和 settings 引用的事件时，共享素材保留、仅事件引用的孤立素材删除；图库页显示引用位置并禁用按钮、文案“仍有引用，无法删除”。`npm test` 与 `npm run typecheck` 通过；沿用前次构建依赖未变，不重复全量 build/smoke。最终 context check/audit 见 CURRENT_STATE。
 - **数据/合同/技术债：** 未改 Dexie schema、表、备份或同步协议，历史引用无需迁移。D09 记录选择：settings 引用仍由派生扫描而非伪造事件 `assetRefs`；代价是删除/设置变更时扫描 settings，现规模可接受，未来如设置巨大再单独评估索引迁移。新增的浏览器脚本仍按项目既有模式使用独立临时 Edge profile 与本机 5173，不是跨引擎/CI 门禁；旧 UI 样式不变。K13 关闭，下一风险优先 K14；K16–K19 可合并小修，K11 端到端/K02 补充覆盖仍待。
+
+## 17. 后续开发任务：K15–K19 Studio 低风险批量修复 · 2026-12-26
+
+- **模式与范围：** 依据用户“减少重复操作、低风险相关小任务可合并”的规则，按标准模式一并处理 Studio 的五个局部问题；只跑 `npm test` 与 `npm run typecheck`，不重复全量构建/整套浏览器回归，因为改动未触及构建配置、存储 schema、备份或同步运行时。未新增依赖，未改视觉体系。
+- **K15：** `src/lib/studio.ts` 新增 `PIN_DATE_MIN/MAX`、`pinDateValue`；`StudioTools.tsx` 的 PinBoard 默认日期夹在 2000-01-01 与 2100-12-31 间，日期 input 复用同一常量。回归覆盖 1990、2150、正常日期。
+- **K16：** `src/lib/lifeTree.ts` 的 `parentsFor` 过滤 `isNode`，装饰元素不能再作树上级；回归断言贴纸不入候选、原节点/双生树计数保持。加载 `lifeTree` 的回归注入真实 `studio` 依赖。
+- **K17：** `src/lib/axisArt.ts` 新增 `usesDynamicNodeColors(palette)`，`ArtScene.tsx` 与 `ArtDesk.tsx` 共用；动态色彩时全局节点颜色输入禁用并说明选择“当前事件”可单独指定，避免写 `node.fill` 却无效。回归覆盖 palette 0–11 分界；未做视觉截图/浏览器验证。
+- **K18：** `src/lib/studio.ts` 的 `duplicateSelection` 对带 `branch.manual` 的卡同步平移 manual 坐标且不改原卡；回归断言副本坐标随 delta、原坐标不变、branch 其它字段保留。
+- **K19：** `src/lib/lifeTree.ts` 新增纯 `movesTreeNode(cards,moving,tree)`；`Studio.tsx` 拖动预览只为节点写 manual，结束拖动只在该函数为真时切自由塑形。回归覆盖拖装饰物 false、拖节点 true、非树 false；未做真实拖拽浏览器回归，按标准模式用纯规则+类型检查覆盖。
+- **文件与结果：** 修改 `src/lib/studio.ts`、`src/lib/lifeTree.ts`、`src/lib/axisArt.ts`、`src/components/ArtScene.tsx`、`src/components/ArtDesk.tsx`、`src/pages/Studio.tsx`、`src/pages/StudioTools.tsx`、`scripts/regression.cjs`；更新 `KNOWN_ISSUES`、`CURRENT_STATE`、`CHANGELOG`、本文件。`npm test` 退出 0、`npm run typecheck` 退出 0；最终 context check/audit 见 CURRENT_STATE。K15–K19 关闭；与 `npm test` 现有 K02/K12/K13/K11 断言共同回归通过。无新增数据结构或迁移，无新增技术债；真实复杂拖动/触控和动态配色视觉留给后续高级模型。
