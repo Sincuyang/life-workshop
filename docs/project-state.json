@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T17:12:15.603Z",
+  "updatedAt": "2026-12-26T17:37:42.277Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,8 +14,10 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [],
-    "summary": "K29: waiting_merge → completed",
+    "activeTaskIds": [
+      "K30"
+    ],
+    "summary": "deepseek 正在执行 K30：个性化时间轴展示模式与展示方案管理",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -41,7 +43,7 @@
       "id": "F-TIMELINE",
       "name": "时间线、记录与洞察",
       "status": "partial",
-      "summary": "记录、横竖时间线、日历、筛选、定位和洞察已实现并运行；K29 升级统一导航：按真实时间轴相机/原生纵向滚动归一化的整体导航条、可拖动/触控视口、左右/上下方向箭头按住连续移动与边界、缩放联动、版本日期动态今天标记与复用 TodayControl 定位，横纵切换传递日期视口；跨端触控/尺寸组合真机验证仍有限。",
+      "summary": "记录、横竖时间线、日历、筛选、定位和洞察已实现并运行；K29 升级统一导航：按真实时间轴相机/原生纵向滚动归一化的整体导航条、可拖动/触控视口、左右/上下方向箭头按住连续移动与边界、缩放联动、版本日期动态今天标记与复用 TodayControl 定位，横纵切换传递日期视口；跨端触控/尺寸组合真机验证仍有限。 K30：独立 ?mode=showcase 复用同画布并隐藏编辑工具，既有 PresentationRecord 可选 display v1 保存多个作用域方案（五风格模板/布局/背景/轴/卡/图/内容筛选）；草稿预览与显式保存/另存/复制/重命名/删除/默认/重开恢复。横向坐标/特殊卡专属渲染限制见 HANDOFF §32。",
       "entrypoints": [
         "src/pages/TimelinePage.tsx",
         "src/pages/JournalPage.tsx",
@@ -60,7 +62,9 @@
         "scripts/timeline-contracts.cjs",
         "scripts/studio-smoke.cjs",
         "scripts/timeline-navigation-regression.cjs",
-        "scripts/timeline-navigation-browser-smoke.cjs"
+        "scripts/timeline-navigation-browser-smoke.cjs",
+        "scripts/presentation-schemes-regression.cjs",
+        "scripts/presentation-mode-browser-smoke.cjs"
       ]
     },
     {
@@ -1161,6 +1165,50 @@
       "branch": "dev/deepseek",
       "submittedBy": "deepseek",
       "reviewNotes": "自查通过：未改事件/DB/主题，横向卡片刻度同步，纵向原生scroll，边界/释放/缩放/日期更新/方向切换已验证"
+    },
+    {
+      "id": "K30",
+      "title": "个性化时间轴展示模式与展示方案管理",
+      "description": "复用现有时间轴和 PresentationRecord/presentations 表，新增版本化视觉/筛选配置、独立展示模式、草稿实时预览、保存当前/另存/复制/删除/默认/重命名与重新加载恢复；不改原始事件或图片。",
+      "status": "in_progress",
+      "model": "deepseek",
+      "risk": "high",
+      "complexity": "high",
+      "dependsOn": [],
+      "acceptance": "编辑能力保留；独立展示入口与返回；方案 CRUD/切换/默认/草稿隔离；多方案独立配置共享原始事件；修改事件展示同步、改视觉不改数据；刷新/重开恢复；横向/纵向及手机模拟验证；npm test/typecheck/build。",
+      "commits": [],
+      "files": [
+        "src/types.ts",
+        "src/store.ts",
+        "src/lib/presentationSchemes.ts",
+        "src/components/PresentationDialog.tsx",
+        "src/features/timeline/TimelineCanvas.tsx",
+        "src/features/timeline/VerticalTimeline.tsx",
+        "src/features/timeline/EventCard.tsx",
+        "src/features/timeline/NormalEventCard.tsx",
+        "src/features/timeline/TimelineScaleOverlay.tsx",
+        "src/features/timeline/TimelineSvg.tsx",
+        "src/features/timeline/TodayControl.tsx",
+        "src/features/timeline/timelineNavigator.css",
+        "src/pages/TimelinePage.tsx",
+        "scripts/presentation-schemes-regression.cjs",
+        "scripts/presentation-mode-browser-smoke.cjs"
+      ],
+      "progress": [
+        {
+          "at": "2026-12-26T17:37:42.277Z",
+          "by": "deepseek",
+          "note": "展示模式/方案工作室已实现：display v1 可选配置、草稿预览、CRUD/另存/复制/默认/重命名、scope/default 持久化；真实Edge桌面+390模拟手机与reload通过；npm test/typecheck/build通过。",
+          "gitHead": "713e167f0e4f7b81f5282b8337602bba2b85e7df"
+        }
+      ],
+      "source": "user",
+      "createdAt": "2026-12-26T17:20:03.277Z",
+      "previousStatus": "pending_claim",
+      "assignee": "deepseek",
+      "claimedAt": "2026-12-26T17:20:05.607Z",
+      "leaseExpiresAt": "2026-12-26T21:20:05.607Z",
+      "branch": "dev/deepseek"
     }
   ],
   "decisions": [
@@ -1263,6 +1311,11 @@
       "id": "D20",
       "status": "accepted",
       "title": "时间轴统一导航：真实相机/原生滚动与今天坐标"
+    },
+    {
+      "id": "D21",
+      "status": "accepted",
+      "title": "展示模式复用同一画布，展示方案为可选版本化扩展"
     }
   ],
   "events": [
@@ -1562,6 +1615,22 @@
       "to": "completed",
       "commit": "697df4db057324672440e1ca818c91cdf72f7814",
       "message": "合并 dev/deepseek；本轮完成导航升级，真机/千级性能未验不声称"
+    },
+    {
+      "id": "evt-2026-12-26T17:20:05.607Z-34",
+      "at": "2026-12-26T17:20:05.607Z",
+      "type": "task.claimed",
+      "taskId": "K30",
+      "from": "deepseek",
+      "message": "deepseek 认领 K30 @ dev/deepseek"
+    },
+    {
+      "id": "evt-2026-12-26T17:37:42.277Z-35",
+      "at": "2026-12-26T17:37:42.277Z",
+      "type": "task.progress",
+      "taskId": "K30",
+      "from": "deepseek",
+      "message": "展示模式/方案工作室已实现：display v1 可选配置、草稿预览、CRUD/另存/复制/默认/重命名、scope/default 持久化；真实Edge桌面+390模拟手机与reload通过；npm test/typecheck/build通过。"
     }
   ]
 }

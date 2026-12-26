@@ -199,6 +199,26 @@ export type CardStyle = "elevated" | "outline" | "editorial";
 export type PresentationDensity = "compact" | "balanced" | "airy";
 export type PresentationFont = "sans" | "editorial" | "rounded";
 export type PresentationShadow = "none" | "soft" | "strong";
+export type PresentationLayout = "horizontal" | "vertical";
+export type PresentationPreset = "modern" | "magazine" | "album" | "journal" | "custom";
+export type PresentationBackgroundStyle =
+  | { type: "theme" }
+  | { type: "solid"; color: string }
+  | { type: "gradient"; from: string; to: string; angle: number }
+  | { type: "image"; imageAssetId: string; overlay: number };
+export type PresentationNodeStyle = "circle" | "ring" | "diamond";
+export type PresentationTickStyle = "full" | "short" | "minimal";
+export type PresentationTodayStyle = "pill" | "line" | "hidden";
+export interface PresentationDisplayConfig {
+  version: 1;
+  preset: PresentationPreset;
+  layout: PresentationLayout;
+  background: PresentationBackgroundStyle;
+  axis: { color: string; thickness: number; nodeStyle: PresentationNodeStyle; tickStyle: PresentationTickStyle; todayStyle: PresentationTodayStyle };
+  card: { background: string; border: "none" | "subtle" | "strong"; gap: number; density: PresentationDensity; radius: number; shadow: PresentationShadow };
+  image: { ratio: "auto" | "square" | "landscape" | "portrait"; size: "small" | "medium" | "large"; fit: "auto" | "cover" | "contain"; radius: number; density: PresentationDensity };
+  content: { categoryMode: "all" | "include" | "exclude"; categoryIds: string[]; eventMode: "all" | "include" | "exclude"; eventIds: string[]; showDescription: boolean; showDate: boolean; showImages: boolean };
+}
 
 export interface PresentationRecord {
   id: string;
@@ -213,6 +233,11 @@ export interface PresentationRecord {
   shadow: PresentationShadow;
   createdAt: string;
   updatedAt: string;
+  /** Optional versioned display-mode configuration; old records keep their original behavior. */
+  display?: PresentationDisplayConfig;
+  /** New schemes may be scoped to a stable workspace/collection and timeline view. */
+  collectionId?: string;
+  timelineViewId?: string;
 }
 
 export interface EventInput {

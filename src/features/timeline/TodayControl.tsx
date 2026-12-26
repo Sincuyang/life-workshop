@@ -17,27 +17,28 @@ export function TodayControl({locate}:{locate:(days:number)=>void}){
 }
 
 /** Horizontal today marker: a quiet full-height guide behind cards plus a small screen-space badge. */
-export function TodayMarkerHorizontal({today,x,width}:{today:string;x:number;width:number}){
- if(!Number.isFinite(x)||width<=0)return null;
+export function TodayMarkerHorizontal({today,x,width,variant="pill"}:{today:string;x:number;width:number;variant?:"pill"|"line"|"hidden"}){
+ if(variant==="hidden"||!Number.isFinite(x)||width<=0)return null;
  const inView=x>=-0.5&&x<=width+0.5;
  const clampedX=Math.max(44,Math.min(Math.max(44,width-44),x));
  const rangeOut=today<"2000-01-01"||today>="2101-01-01";
  return <div data-today-marker="horizontal" data-date={today} data-in-view={inView} data-range-out={rangeOut||undefined} data-direction={inView?undefined:x<0?"past":"future"} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
   {inView&&<div data-today-line className="absolute bottom-0 top-0 z-[3] w-px bg-primary/45" style={{left:x,boxShadow:"0 0 0 1px hsl(var(--card) / .55)"}}/>}
-  <div data-today-label className="absolute z-[29] flex items-center gap-1.5 rounded-full border border-primary/35 bg-card/95 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur" style={{left:clampedX,top:8,transform:"translateX(-50%)",whiteSpace:"nowrap"}}>
+  {variant!=="line"&&<div data-today-label className="absolute z-[29] flex items-center gap-1.5 rounded-full border border-primary/35 bg-card/95 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur" style={{left:clampedX,top:8,transform:"translateX(-50%)",whiteSpace:"nowrap"}}>
    {!inView&&<span aria-hidden="true">{x<0?"←":"→"}</span>}
    {inView&&<span data-today-dot className="h-1.5 w-1.5 rounded-full bg-primary ring-2 ring-primary/20"/>}
    <span>今天</span><span className="font-normal opacity-65">{today.slice(5).replace("-","/")}</span>{rangeOut&&<span className="font-normal">· 范围外</span>}
-  </div>
+  </div>}
  </div>;
 }
 
 /** Vertical today marker is an inserted chronological row, so it never covers an event card. */
-export function TodayMarkerVertical({today}:{today:string}){
+export function TodayMarkerVertical({today,variant="pill"}:{today:string;variant?:"pill"|"line"|"hidden"}){
+ if(variant==="hidden")return null;
  return <div data-vertical-today-marker data-today-marker="vertical" data-vertical-date={today} data-date={today} aria-label={"今天 "+today} className="mb-5 flex items-center gap-2 pl-7">
   <span data-today-dot className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary ring-4 ring-primary/15"/>
-  <span data-today-label className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground">今天</span>
-  <span className="text-[10px] text-muted-foreground">{today}</span>
+  {variant!=="line"&&<><span data-today-label className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground">今天</span>
+  <span className="text-[10px] text-muted-foreground">{today}</span></>}
   <span className="h-px min-w-3 flex-1 bg-primary/25"/>
  </div>;
 }

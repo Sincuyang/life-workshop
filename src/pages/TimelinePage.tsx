@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { db } from "../db";
 import { useAppStore } from "../store";
 import { TimelineCanvas } from "../features/timeline/TimelineCanvas";
@@ -8,6 +8,8 @@ import { EventInspector } from "../features/timeline/EventInspector";
 export function TimelinePage() {
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const showcase = search.get("mode") === "showcase";
   async function openSelected() {
     const { events, selectedEventId, activeCollectionId } = useAppStore.getState();
     const board = events.find(event => event.id === selectedEventId && event.collectionId === activeCollectionId)?.studioId;
@@ -30,7 +32,7 @@ export function TimelinePage() {
   return (
     <div className="flex h-full min-h-0" data-timeline-page>
       <TimelineCanvas onEventOpened={openSelected} />
-      <EventInspector mobileOpen={mobileInspectorOpen} onClose={() => setMobileInspectorOpen(false)} />
+      {!showcase && <EventInspector mobileOpen={mobileInspectorOpen} onClose={() => setMobileInspectorOpen(false)} />}
     </div>
   );
 }

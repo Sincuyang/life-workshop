@@ -35,8 +35,10 @@ export function TimelineScaleOverlay({
   const lineEnd = Math.min(viewport.width + thickness, worldAxisEnd);
   const fullAxisWidth = Math.max(1, (AXIS.endX - AXIS.startX) * camera.zoom);
   const visibleFraction = Math.max(0.001, (lineEnd - lineStart) / fullAxisWidth);
-  const cycles = visibleFraction >= 0.72 ? 1 : Math.min(4, Math.ceil(0.88 / visibleFraction));
-  const palette = presentationGradients[presentation.theme];
+  const axisColor = presentation.display?.axis.color;
+  const customColor = axisColor && /^#[0-9a-f]{6}$/i.test(axisColor) ? axisColor : "";
+  const cycles = customColor ? 1 : visibleFraction >= 0.72 ? 1 : Math.min(4, Math.ceil(0.88 / visibleFraction));
+  const palette = customColor ? [customColor] : presentationGradients[presentation.theme];
   const repeatedColors = Array.from({ length: cycles }, () => palette).flat();
   const gradientId = "screen-timeline-gradient";
 
@@ -70,9 +72,9 @@ export function TimelineScaleOverlay({
         key={`screen-tick-${tick.key}`}
         data-screen-tick={tick.key.split("-")[0]}
         x1={x}
-        y1={axisScreenY - tick.length}
+        y1={axisScreenY - tick.length * (presentation.display?.axis.tickStyle === "minimal" ? 0.28 : presentation.display?.axis.tickStyle === "short" ? 0.58 : 1)}
         x2={x}
-        y2={axisScreenY + tick.length}
+        y2={axisScreenY + tick.length * (presentation.display?.axis.tickStyle === "minimal" ? 0.28 : presentation.display?.axis.tickStyle === "short" ? 0.58 : 1)}
         stroke="hsl(var(--foreground))"
         strokeWidth={tick.width}
         strokeOpacity={Math.min(0.82, tick.opacity + 0.12)}
@@ -84,7 +86,7 @@ export function TimelineScaleOverlay({
       if(x< -12||x>viewport.width+12)return null;
       const selected=event.id===selectedId;
       return <g key={event.id} transform={"translate("+x+" "+(axisScreenY-AXIS.y)+")"}>
-        <EventNode event={event} nx={0} u={1} selected={selected}/>
+        <EventNode event={event} nx={0} u={1} selected={selected} nodeStyle={presentation.display?.axis.nodeStyle}/>
       </g>
     })}
     {scale.labels.map((label) => {

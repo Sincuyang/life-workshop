@@ -70,8 +70,10 @@ function computeLayout(event: TimelineEvent, presentation: PresentationRecord, s
   const [minFont, maxFont] = ranges[mode];
   const minimum = Math.max(12, Math.round(minFont * Math.max(0.86, sizeFactor) * Math.min(1.08, dimensionFactor)));
   const maximum = Math.max(minimum, Math.round(maxFont * sizeFactor * dimensionFactor));
-  const hasDescription = settings.showDescription !== false && Boolean(event.description.trim()) && mode !== "typography" && (settings.showDescription === true || screenWidth >= 96);
-  const reserveMeta = (settings.showDate !== false || Boolean(event.mood) ? 17 : 0) + 13;
+  const schemeShowDescription = presentation.display?.content.showDescription !== false;
+  const schemeShowDate = presentation.display?.content.showDate !== false;
+  const hasDescription = schemeShowDescription && settings.showDescription !== false && Boolean(event.description.trim()) && mode !== "typography" && (settings.showDescription === true || screenWidth >= 96);
+  const reserveMeta = (schemeShowDate && settings.showDate !== false || Boolean(event.mood) ? 17 : 0) + 13;
   const bodyHeight = Math.max(18, innerHeight - reserveMeta);
   const maxTitleLines = mode === "typography" ? 1 : mode === "center" ? 2 : 3;
   let found = false;
@@ -111,9 +113,10 @@ function clampStyle(lines: number): CSSProperties {
 export function NormalEventCardContent({ event, presentation, visualScale, widthRatio, heightRatio, accent, dark, onExpandPointerDown }: { event: TimelineEvent; presentation: PresentationRecord; visualScale: number; widthRatio: number; heightRatio: number; accent: string; dark: boolean; onExpandPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void }) {
   const [expanded, setExpanded] = useState(false);
   const settings = event.typography ?? {};
+  const schemeShowDate = presentation.display?.content.showDate !== false;
   const screenWidth = event.width * visualScale * widthRatio;
   const screenHeight = event.height * visualScale * heightRatio;
-  const layout = useMemo(() => computeLayout(event, presentation, screenWidth, screenHeight, settings), [event.title, event.description, event.width, event.height, event.mood?.id, settings.mode, settings.fontSize, settings.horizontalAlign, settings.verticalAlign, settings.showDescription, settings.showDate, presentation.fontFamily, screenWidth, screenHeight, heightRatio]);
+  const layout = useMemo(() => computeLayout(event, presentation, screenWidth, screenHeight, settings), [event.title, event.description, event.width, event.height, event.mood?.id, settings.mode, settings.fontSize, settings.horizontalAlign, settings.verticalAlign, settings.showDescription, settings.showDate, presentation.fontFamily, presentation.display?.content.showDate, presentation.display?.content.showDescription, screenWidth, screenHeight, heightRatio]);
   const px = (value: number) => `${value / Math.max(0.01, visualScale)}px`;
   const justify = layout.vertical === "top" ? "flex-start" : layout.vertical === "bottom" ? "flex-end" : "center";
   const alignItems = layout.horizontal === "center" ? "center" : "flex-start";
@@ -126,9 +129,9 @@ export function NormalEventCardContent({ event, presentation, visualScale, width
   const titlePixels = tiny ? Math.min(15,displaySize,Math.max(11,Math.floor((screenWidth-11)/Math.min(4,Array.from(event.title).length||1)))) : displaySize;
   const shortDate = event.date.slice(5).replace("-", " / ");
   return <div data-normal-smart-layout={layout.mode} data-title-size={titlePixels} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden" style={{ padding: px(tiny ? 5 : layout.padding), justifyContent: justify, alignItems, textAlign, color: dark ? "hsl(var(--foreground))" : "#222936" }}>
-    {(settings.showDate !== false || event.mood) && <div className="flex w-full shrink-0 items-center justify-between gap-2 whitespace-nowrap" style={{ fontSize: px(compactMeta ? 9 : 10.5), marginBottom: px(3) }}>
+    {((schemeShowDate && settings.showDate !== false) || event.mood) && <div className="flex w-full shrink-0 items-center justify-between gap-2 whitespace-nowrap" style={{ fontSize: px(compactMeta ? 9 : 10.5), marginBottom: px(3) }}>
       <span className="flex items-center gap-1.5 font-semibold tabular-nums" style={{ color: accent }}>
-        {settings.showDate !== false && <>{compactMeta && <span aria-hidden="true">{tiny ? shortDate : event.date.replace(/-/g, ".")}</span>}<span className={compactMeta ? "sr-only" : undefined}>{formatDate(event.date)}</span></>}
+        {schemeShowDate && settings.showDate !== false && <>{compactMeta && <span aria-hidden="true">{tiny ? shortDate : event.date.replace(/-/g, ".")}</span>}<span className={compactMeta ? "sr-only" : undefined}>{formatDate(event.date)}</span></>}
         {event.mood && <span data-event-mood-badge={`${event.mood.id}:${event.mood.label}`} title={`心情：${event.mood.label}`} aria-label={`心情：${event.mood.label}`} className="inline-grid place-items-center rounded-full bg-amber-100 shadow-sm shadow-amber-200/60 ring-1 ring-amber-300/70 dark:bg-amber-300/20 dark:ring-amber-300/35" style={{ width: px(compactMeta ? 17 : 19), height: px(compactMeta ? 17 : 19), fontSize: px(compactMeta ? 13 : 15), lineHeight: 1 }}>{event.mood.emoji}</span>}
       </span>
       {!compactMeta && <span className="rounded-full px-1.5 py-0.5 text-[.86em]" style={{ color: accent, backgroundColor: `${accent}18` }}>{event.category}</span>}

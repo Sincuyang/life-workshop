@@ -44,10 +44,15 @@ export function EventCard({ person,event, left, top, presentation, visualScale, 
   const compact = presentation.density === "compact";
   const airy = presentation.density === "airy";
   const contentType = event.contentType ?? (event.coverAssetId || event.mockImage ? "mixed" : "text");
-  const showMedia = contentType !== "text" && Boolean(imageUrl || videoUrl);
+  const showMedia = presentation.display?.content.showImages !== false && contentType !== "text" && Boolean(imageUrl || videoUrl);
   const mixed = showMedia && contentType === "mixed";
   const imageOnly = showMedia && contentType === "image";
   const liveVideo = Boolean(videoUrl) && (event.mediaMode ?? "video") === "live";
+  const schemeCard = presentation.display?.card;
+  const schemeImage = presentation.display?.image;
+  const schemeBackground = schemeCard?.background && /^#[0-9a-f]{6}$/i.test(schemeCard.background) ? schemeCard.background : undefined;
+  const imageFit = schemeImage?.fit === "contain" ? "contain" : schemeImage?.fit === "cover" ? "cover" : imageOnly ? "contain" : "cover";
+  const imageScale = ({ small: .78, medium: .92, large: 1 } as const)[schemeImage?.size ?? "medium"] * ({ compact: .88, balanced: 1, airy: 1 } as const)[schemeImage?.density ?? "balanced"];
   const mediaBadgeStyle = { fontSize: `${9 / Math.max(0.1, visualScale)}px`, padding: `${3 / Math.max(0.1, visualScale)}px ${7 / Math.max(0.1, visualScale)}px`, borderRadius: `${999 / Math.max(0.1, visualScale)}px` };
   const shadows = { none: "none", soft: "0 7px 20px rgba(21,31,46,.09), 0 1px 3px rgba(21,31,46,.07)", strong: "0 14px 32px rgba(21,31,46,.18), 0 3px 8px rgba(21,31,46,.12)" };
   const art = chooseArt(event, showMedia);
@@ -59,6 +64,8 @@ export function EventCard({ person,event, left, top, presentation, visualScale, 
   const tint = event.cardTint ?? deterministicCardTint(event.id);
   const tintedBackground = `color-mix(in srgb, ${tint} ${dark ? "24%" : "88%"}, hsl(var(--card)))`;
   const tintedBorder = `color-mix(in srgb, ${tint} 58%, hsl(var(--border)))`;
+  const cardBorderColor = selected ? accent : schemeCard?.border === "strong" || schemeCard?.border === "subtle" ? tintedBorder : "transparent";
+  const cardBorderWidth = selected ? 1 : schemeCard?.border === "strong" ? 2 : schemeCard?.border === "subtle" ? 1 : 0;
   const eventType = event.eventType ?? "normal";
   const originalPhoto = imageOnly && !videoUrl && !!imageUrl;
   const special = eventType !== "normal" && !originalPhoto;
@@ -86,9 +93,9 @@ export function EventCard({ person,event, left, top, presentation, visualScale, 
       data-world-y={event.y}
       data-card-content-type={contentType}
       data-event-type={eventType}
-      data-card-media={videoUrl ? (liveVideo ? "live" : "video") : imageUrl ? "image" : "none"}
+      data-card-media={!showMedia ? "none" : videoUrl ? (liveVideo ? "live" : "video") : imageUrl ? "image" : "none"}
       onPointerDown={onPointerDown}
-      style={{ "--paper-tint":tint, left, top, width: event.width, height: event.height, transform: `scale(${visualScale})`, transformOrigin: "0 0", borderRadius: presentation.radius, borderColor: selected ? accent : special || night ? "transparent" : tintedBorder, boxShadow, fontFamily: fontFamilies[presentation.fontFamily], backgroundColor: art === "plain" || special ? tintedBackground : undefined, ...(originalPhoto?{minWidth:0,minHeight:0,borderRadius:0,borderWidth:0,backgroundColor:"transparent"}:{}) } as React.CSSProperties}
+      style={{ "--paper-tint":tint, left, top, width: event.width, height: event.height, transform: `scale(${visualScale})`, transformOrigin: "0 0", borderRadius: presentation.radius, borderColor: schemeCard ? cardBorderColor : selected ? accent : special || night ? "transparent" : tintedBorder, borderWidth: schemeCard ? cardBorderWidth : undefined, gridTemplateColumns: mixed && schemeImage && !editorial && !outline ? schemeImage.size === "small" ? "27% minmax(0,1fr)" : schemeImage.size === "large" ? "50% minmax(0,1fr)" : undefined : undefined, boxShadow, fontFamily: fontFamilies[presentation.fontFamily], backgroundColor: schemeBackground ?? (art === "plain" || special ? tintedBackground : undefined), ...(originalPhoto?{minWidth:0,minHeight:0,borderRadius:0,borderWidth:0,backgroundColor:"transparent"}:{}) } as React.CSSProperties}
       data-card-style={presentation.cardStyle}
       data-density={presentation.density}
       data-selected={selected ? "true" : "false"}
@@ -107,12 +114,12 @@ export function EventCard({ person,event, left, top, presentation, visualScale, 
       </> : <>
       {!imageOnly && <ArtBackdrop art={art}/>}
       {mixed && <div data-art-media className="relative h-full min-h-0 overflow-hidden bg-muted">
-        {videoUrl ? <CardVideo url={videoUrl} live={liveVideo} className="h-full w-full"/> : <img src={imageUrl} alt="" draggable={false} className="h-full w-full object-cover" />}
+        {videoUrl ? <CardVideo url={videoUrl} live={liveVideo} className="h-full w-full"/> : <img data-scheme-image src={imageUrl} alt="" draggable={false} style={{objectFit:imageFit,borderRadius:schemeImage?.radius,padding:schemeImage?.density === "airy" ? 6 : schemeImage?.density === "compact" ? 2 : 0}} className="h-full w-full object-cover" />}
         {(photoCount > 1 || event.cardLayout === "multi-image") && <span className="absolute bottom-1.5 right-1.5 rounded bg-slate-900/70 px-1.5 py-0.5 text-[10px] text-white">{photoCount > 1 ? `${photoCount} 张` : "多图片"}</span>}
         {videoUrl && <span data-card-media-badge={liveVideo ? "live" : "video"} className="absolute bg-rose-600/90 font-semibold tracking-wide text-white shadow-sm" style={{ ...mediaBadgeStyle, left: 8 / Math.max(0.1, visualScale), top: 8 / Math.max(0.1, visualScale) }}>{liveVideo ? "LIVE" : "视频"}</span>}
       </div>}
       {imageOnly && <>
-        {videoUrl ? <CardVideo url={videoUrl} live={liveVideo} className="absolute inset-0 h-full w-full"/> : <img ref={photo} onLoad={fitPhoto} src={imageUrl} alt={event.title} draggable={false} className="absolute inset-0 h-full w-full object-contain" style={{objectFit:"contain"}} />}
+        {videoUrl ? <CardVideo url={videoUrl} live={liveVideo} className="absolute inset-0 h-full w-full"/> : <img ref={photo} onLoad={fitPhoto} src={imageUrl} alt={event.title} draggable={false} className="absolute inset-0 h-full w-full object-contain" data-scheme-image data-image-ratio={schemeImage?.ratio} style={!schemeImage ? {objectFit:"contain"} : schemeImage.ratio !== "auto" ? {position:"absolute",left:"50%",top:"50%",inset:"auto",width:"auto",height:`${imageScale*100}%`,maxWidth:"100%",aspectRatio:schemeImage.ratio === "square" ? "1 / 1" : schemeImage.ratio === "portrait" ? "3 / 4" : "16 / 10",objectFit:imageFit,borderRadius:schemeImage.radius,transform:"translate(-50%, -50%)"} : {objectFit:imageFit,borderRadius:schemeImage?.radius,width:`${imageScale*100}%`,height:`${imageScale*100}%`,left:"50%",top:"50%",transform:"translate(-50%, -50%)"}} />}
         {videoUrl && <span data-card-media-badge={liveVideo ? "live" : "video"} className="absolute z-10 bg-rose-600/90 font-semibold tracking-wide text-white shadow-sm" style={{ ...mediaBadgeStyle, left: 8 / Math.max(0.1, visualScale), top: 8 / Math.max(0.1, visualScale) }}>{liveVideo ? "LIVE" : "视频"}</span>}
         {!originalPhoto && <>
         {art === "orbit" && <span className="art-frame" aria-hidden="true"/>}

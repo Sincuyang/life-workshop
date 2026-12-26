@@ -4,7 +4,7 @@ import {useTodayKey} from "../../lib/useTodayKey";
 import {usePeople} from "../../components/BondBook";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CalendarClock, LayoutGrid, Plus } from "lucide-react";
-import type { ImportantEventRecord, TimelineEvent } from "../../types";
+import type { ImportantEventRecord, PresentationRecord, TimelineEvent } from "../../types";
 import { useAppStore } from "../../store";
 import { EventCard } from "./EventCard";
 import { countdownFor, importantKindLabels, importantPriorityLabels } from "../../importantEvents";
@@ -28,6 +28,8 @@ export function VerticalTimeline({
   onOpenCardLibrary,
   initialDate,
   onVisibleDateChange,
+  presentation: presentationOverride,
+  showcase = false,
 }: {
   events: TimelineEvent[];
   importantEvents: ImportantEventRecord[];
@@ -37,6 +39,8 @@ export function VerticalTimeline({
   onOpenCardLibrary: () => void;
   initialDate?: string | null;
   onVisibleDateChange?: (date: string) => void;
+  presentation?: PresentationRecord;
+  showcase?: boolean;
 }) {
   const { presentations, activePresentationId, theme, assets, assetRefs, assetUrls, openCreateEvent, verticalTimelineScrollTop, setVerticalTimelineScrollTop } = useAppStore();
   const [cardWidth,setCardWidth] = useState(300);
@@ -52,7 +56,9 @@ export function VerticalTimeline({
   const scrollRef = useRef<HTMLDivElement>(null);
   const persistTimer = useRef<number | null>(null);
   const settleToken = useRef(0);
-  const presentation = presentations.find((item) => item.id === activePresentationId) ?? presentations[0];
+  const presentation = presentationOverride ?? presentations.find((item) => item.id === activePresentationId) ?? presentations[0];
+  const displayCardGap = presentation.display?.card.gap;
+  const hideImages = presentation.display?.content.showImages === false;
   const [expanded, setExpanded] = useState(false);
   const {people}=usePeople();
   const today = useTodayKey();
@@ -172,10 +178,10 @@ export function VerticalTimeline({
   const todayInsertIndex = groups.findIndex((group) => group.date <= today);
 
   return <div className="relative flex min-h-0 flex-1 flex-col bg-background" data-vertical-timeline data-vertical-anchor={initialDate??undefined}>
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1">
+    {!showcase&&<div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1">
       <TodayControl locate={locateTodayFromControl}/>
       {span>0&&<button className="rounded-lg bg-secondary px-2 py-2 text-xs" onClick={()=>setSpan(0)}>显示全部日期 ×</button>}
-    </div>
+    </div>}
     <div className="flex min-h-0 flex-1">
     <div ref={scrollRef} onScroll={handleScroll} className="scrollbar-thin min-w-0 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-24 pt-3 sm:px-5">
       <div ref={column} className="mx-auto w-full max-w-[620px]">
@@ -187,13 +193,14 @@ export function VerticalTimeline({
         </button>
         {expanded && <div className="scrollbar-thin flex gap-2 overflow-x-auto pb-1">{upcoming.map((event) => { const countdown = countdownFor(event, today); const priority = importantPriorityLabels[event.priority]; return <article key={event.id} data-vertical-important-card={event.id} className="w-44 shrink-0 rounded-xl border bg-card p-3 shadow-sm" style={{ borderColor: `${priority.color}45` }}><div className="flex items-center gap-2"><strong className="min-w-0 flex-1 truncate text-[11px] font-semibold">{event.title}</strong><span className="text-[8px] font-semibold" style={{ color: priority.color }}>{event.priority}</span></div><div className="mt-2 flex items-end gap-1" style={{ color: priority.color }}><span className="pb-0.5 text-[9px]">{countdown.state}</span><strong className="text-xl leading-none">{countdown.number}</strong><span className="text-[9px] text-muted-foreground">{countdown.unit}</span></div><div className="mt-2 flex justify-between text-[8px] text-muted-foreground"><span>{event.startDate}</span><span>{importantKindLabels[event.kind]}</span></div></article>; })}</div>}</section>}
 
-        <div className="relative">{groups.length>0&&<div className="absolute bottom-0 left-[7px] top-2 w-px bg-border"/>}{groups.map((group,index) => <Fragment key={group.date}>{index===todayInsertIndex&&<TodayMarkerVertical today={today}/>}<section data-vertical-day={group.date} className="relative mb-5 pl-7"><span className="absolute left-[2px] top-1.5 grid h-[11px] w-[11px] place-items-center rounded-full border-2 border-primary bg-background"/><div className="mb-2 flex flex-wrap items-center gap-2"><DayHeading date={group.date}/><span className="text-[10px] text-muted-foreground">{group.items.length} 个事件</span></div><div className="space-y-3">{group.items.map((event) => { const media = resolveEventMedia(event, assets, assetUrls); const pure = event.contentType==="image" && !!media.imageUrl; const scale = Math.min(1.3, cardWidth / event.width, pure ? Math.max(160,window.innerHeight*.62)/event.height : Infinity);
-          return <div key={event.id} role="button" tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget && (e.key==="Enter"||e.key===" ")){e.preventDefault();onSelect(event.id);onOpen();}}} data-vertical-event={event.id} onClick={() => { onSelect(event.id); onOpen(); }} className={`relative mx-auto cursor-pointer overflow-hidden rounded-xl transition ${selectedId === event.id ? "ring-2 ring-primary/25" : ""}`} style={{borderRadius:pure?0:undefined, width: event.width * scale, height: event.height * scale, maxWidth: "100%" }}><EventCard person={people.find(p=>p.id===event.personId)?.name} event={event} left={0} top={0} presentation={presentation} visualScale={scale} imageUrl={media.imageUrl} videoUrl={media.videoUrl} selected={false} photoCount={imageCounts.get(event.id) ?? 0} dragging={false} dark={theme === "dark"} onPointerDown={() => undefined} onResizePointerDown={() => undefined}/></div>; })}</div></section></Fragment>)}</div>{todayInsertIndex<0&&<TodayMarkerVertical today={today}/>}{!groups.length&&<div className="grid min-h-64 place-items-center rounded-xl border border-dashed bg-card text-center"><div><p className="text-sm font-medium">这个视图暂时没有事件</p><p className="mt-1 text-xs text-muted-foreground">切换时间线或添加一个事件。</p></div></div>}
+        <div className="relative">{groups.length>0&&<div className="absolute bottom-0 left-[7px] top-2 w-px bg-border"/>}{groups.map((group,index) => <Fragment key={group.date}>{index===todayInsertIndex&&<TodayMarkerVertical today={today} variant={presentation.display?.axis.todayStyle}/>}<section data-vertical-day={group.date} className="relative mb-5 pl-7"><span className="absolute left-[2px] top-1.5 grid h-[11px] w-[11px] place-items-center rounded-full border-2 border-primary bg-background"/><div className="mb-2 flex flex-wrap items-center gap-2"><DayHeading date={group.date}/><span className="text-[10px] text-muted-foreground">{group.items.length} 个事件</span></div><div style={{display:"flex",flexDirection:"column",gap:displayCardGap ?? 12}}>{group.items.map((event) => { const media = resolveEventMedia(event, assets, assetUrls); const pure = event.contentType==="image" && !!media.imageUrl; const scale = Math.min(1.3, cardWidth / event.width, pure ? Math.max(160,window.innerHeight*.62)/event.height : Infinity);
+          return <div key={event.id} role="button" tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget && (e.key==="Enter"||e.key===" ")){e.preventDefault();if(!showcase){onSelect(event.id);onOpen();}}}} data-vertical-event={event.id} onClick={() => {if(!showcase){onSelect(event.id);onOpen();}}} className={`relative mx-auto cursor-pointer overflow-hidden rounded-xl transition ${selectedId === event.id ? "ring-2 ring-primary/25" : ""}`} style={{borderRadius:pure?0:undefined, width: event.width * scale, height: event.height * scale, maxWidth: "100%" }}><EventCard person={people.find(p=>p.id===event.personId)?.name} event={event} left={0} top={0} presentation={presentation} visualScale={scale} imageUrl={hideImages?"":media.imageUrl} videoUrl={hideImages?"":media.videoUrl} selected={false} photoCount={imageCounts.get(event.id) ?? 0} dragging={false} dark={theme === "dark"} onPointerDown={() => undefined} onResizePointerDown={() => undefined}/></div>; })}</div></section></Fragment>)}</div>{todayInsertIndex<0&&<TodayMarkerVertical today={today} variant={presentation.display?.axis.todayStyle}/>}{!groups.length&&<div className="grid min-h-64 place-items-center rounded-xl border border-dashed bg-card text-center"><div><p className="text-sm font-medium">这个视图暂时没有事件</p><p className="mt-1 text-xs text-muted-foreground">切换时间线或添加一个事件。</p></div></div>}
       </div>
     </div>
     <ElementTimelineNavigator scrollRef={scrollRef}/>
     </div>
-    <button type="button" data-vertical-open-card-library onClick={onOpenCardLibrary} className="absolute bottom-5 right-[76px] z-20 flex h-11 items-center gap-1.5 rounded-2xl border bg-card px-3 text-xs font-medium text-foreground shadow-lg transition active:scale-95" aria-label="打开人生素材箱"><LayoutGrid className="h-4 w-4 text-primary"/>素材箱</button>
+    {!showcase&&<><button type="button" data-vertical-open-card-library onClick={onOpenCardLibrary} className="absolute bottom-5 right-[76px] z-20 flex h-11 items-center gap-1.5 rounded-2xl border bg-card px-3 text-xs font-medium text-foreground shadow-lg transition active:scale-95" aria-label="打开人生素材箱"><LayoutGrid className="h-4 w-4 text-primary"/>素材箱</button>
     <button type="button" data-vertical-add-event onClick={openCreateEvent} className="absolute bottom-5 right-5 z-20 grid h-12 w-12 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg transition active:scale-95" aria-label="快速添加事件"><Plus className="h-5 w-5"/></button>
+  </>}
   </div>;
 }

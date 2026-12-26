@@ -28,3 +28,23 @@
 }
 @media(prefers-reduced-motion:reduce){.timeline-nav-arrow,.timeline-nav-thumb{transition:none}}
 [data-horizontal-overflow=true] .canvas-zoom{bottom:66px}
+
+/* Showcase mode reuses the canvas but keeps editing chrome out of the visual stage. */
+[data-showcase=true] [data-canvas-toolbar], [data-showcase=true] [data-floating-zoom], [data-showcase=true] [data-mobile-timeline-toolbar], [data-showcase=true] [data-showcase-tools], [data-showcase=true] .canvas-bar { display: none !important; }
+[data-showcase=true] [data-vertical-toolbar] { display: none !important; }
+[data-showcase=true] .canvas-panel, [data-showcase=true] .profile-strip { display: none !important; }
+[data-showcase=true] [data-timeline-viewport] { cursor: default; }
+[data-showcase=true] [data-event-card] { cursor: default; }
+
+@media (max-width: 767px) {
+  [data-showcase=true] [data-showcase-bar] { padding: 8px; gap: 6px; overflow-x: auto; flex-wrap: nowrap; }
+  [data-showcase=true] [data-showcase-bar] button, [data-showcase=true] [data-showcase-bar] select { min-height: 44px; flex-shrink: 0; }
+  [data-showcase=true] [data-showcase-bar] .ml-auto { margin-left: 0; }
+}
+
+@media (max-width: 767px) {
+  [data-showcase=true] [data-showcase-bar] > *, [data-showcase=true] [data-showcase-bar] .ml-auto, [data-showcase=true] [data-showcase-bar] .ml-auto > * { flex: 0 0 auto !important; }
+  [data-showcase=true] [data-showcase-bar] button, [data-showcase=true] [data-showcase-bar] select { flex: 0 0 auto !important; width: auto !important; max-width: none !important; min-width: 44px; white-space: nowrap; }
+  [data-showcase=true] [data-showcase-bar] select[data-showcase-scheme] { min-width: 150px; max-width: 220px !important; }
+  [data-showcase=true] [data-showcase-bar] span, [data-showcase=true] [data-showcase-bar] button { white-space: nowrap; }
+}

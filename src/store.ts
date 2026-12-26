@@ -134,9 +134,11 @@ interface AppState {
   persistCamera: () => Promise<void>;
   setAxisThickness: (thickness: number) => Promise<void>;
   selectPresentation: (id: string) => Promise<void>;
-  updatePresentation: (patch: Partial<Omit<PresentationRecord, "id" | "name" | "builtIn" | "createdAt">>) => Promise<void>;
-  savePresentation: (name: string) => Promise<PresentationRecord>;
+  updatePresentation: (patch: Partial<Omit<PresentationRecord, "id" | "builtIn" | "createdAt">>, id?: string) => Promise<void>;
+  savePresentation: (name: string, sourceOverride?: PresentationRecord) => Promise<PresentationRecord>;
   deletePresentation: (id: string) => Promise<void>;
+  presentationDefaults: Record<string, string>;
+  setDefaultPresentation: (id: string) => Promise<void>;
   setActiveWorkspace: (id: string) => Promise<void>;
   setActiveCollection: (id: string) => Promise<void>;
   createWorkspace: (name: string, description: string, color: string) => Promise<WorkspaceRecord>;
@@ -376,6 +378,7 @@ export const useAppStore = create<AppState>((set, get) => {
     assetRefs: [],
     presentations: [],
     activePresentationId: "preset_rainbow",
+    presentationDefaults: {},
     workspaces: [],
     collections: [],
     contentRelations: [],
@@ -411,7 +414,7 @@ export const useAppStore = create<AppState>((set, get) => {
     initialize: async () => {
       try {
         await ensureSeeded();
-        const [theme, camera, thickness, activePresentation, activeWorkspace, activeCollection, recentVisits, favorites, importantLayers, importantLayersVersion, fixedCards, alignmentVersion, activeTimelineView, orientationSetting, verticalScroll] = await Promise.all([
+        const [theme, camera, thickness, activePresentation, activeWorkspace, activeCollection, recentVisits, favorites, importantLayers, importantLayersVersion, fixedCards, alignmentVersion, activeTimelineView, orientationSetting, verticalScroll, presentationDefaults] = await Promise.all([
           db.settings.get("theme"),
           db.settings.get("timelineCameraV3"),
           db.settings.get("axisThickness"),
@@ -427,6 +430,7 @@ export const useAppStore = create<AppState>((set, get) => {
           db.settings.get("activeTimelineViewId"),
           db.settings.get("timelineOrientation"),
           db.settings.get("verticalTimelineScrollTop"),
+          db.settings.get("timelinePresentationDefaults.v1"),
         ]);
         const cameraValue = (camera?.value as CameraState | undefined) ?? get().camera;
         if (!camera) await db.settings.put({ key: "timelineCameraV3", value: cameraValue });
@@ -442,6 +446,7 @@ export const useAppStore = create<AppState>((set, get) => {
           camera: cameraValue,
           axisThickness: thicknessValue,
           activePresentationId: typeof activePresentation?.value === "string" ? activePresentation.value : "preset_rainbow",
+          presentationDefaults: presentationDefaults?.value && typeof presentationDefaults.value === "object" ? presentationDefaults.value as Record<string, string> : {},
           activeWorkspaceId: typeof activeWorkspace?.value === "string" ? activeWorkspace.value : DEFAULT_WORKSPACE_ID,
           activeCollectionId: typeof activeCollection?.value === "string" ? activeCollection.value : DEFAULT_COLLECTION_ID,
           recentVisits: Array.isArray(recentVisits?.value) ? recentVisits.value as RecentVisit[] : [],
@@ -982,16 +987,27 @@ export const useAppStore = create<AppState>((set, get) => {
       await db.settings.put({ key: "activePresentationId", value: id });
     },
 
-    updatePresentation: async (patch) => {
-      const id = get().activePresentationId;
+    updatePresentation: async (patch, id = get().activePresentationId) => {
+      const target = get().presentations.find((item) => item.id === id);
+      if (!target) return;
       await db.presentations.update(id, { ...patch, updatedAt: new Date().toISOString() });
       await refreshFromDb();
     },
 
-    savePresentation: async (name) => {
-      const source = get().presentations.find((item) => item.id === get().activePresentationId) ?? get().presentations[0];
+    savePresentation: async (name, sourceOverride) => {
+      const source = sourceOverride ?? get().presentations.find((item) => item.id === get().activePresentationId) ?? get().presentations[0];
       const now = new Date().toISOString();
-      const created: PresentationRecord = { ...source, id: createId("preset"), name: name.trim(), builtIn: false, createdAt: now, updatedAt: now };
+      const created: PresentationRecord = {
+        ...source,
+        id: createId("preset"),
+        name: name.trim(),
+        builtIn: false,
+        createdAt: now,
+        updatedAt: now,
+        collectionId: get().activeCollectionId,
+        timelineViewId: get().activeTimelineViewId,
+        display: source.display ? JSON.parse(JSON.stringify(source.display)) : undefined,
+      };
       await db.presentations.put(created);
       await db.settings.put({ key: "activePresentationId", value: created.id });
       await refreshFromDb();
@@ -1003,11 +1019,27 @@ export const useAppStore = create<AppState>((set, get) => {
       const target = get().presentations.find((item) => item.id === id);
       if (!target || target.builtIn) return;
       await db.presentations.delete(id);
+      const defaults = { ...get().presentationDefaults };
+      let defaultsChanged = false;
+      for (const key of Object.keys(defaults)) {
+        if (defaults[key] === id) { delete defaults[key]; defaultsChanged = true; }
+      }
+      if (defaultsChanged) {
+        set({ presentationDefaults: defaults });
+        await db.settings.put({ key: "timelinePresentationDefaults.v1", value: defaults });
+      }
       if (get().activePresentationId === id) {
         set({ activePresentationId: "preset_rainbow" });
         await db.settings.put({ key: "activePresentationId", value: "preset_rainbow" });
       }
       await refreshFromDb();
+    },
+
+    setDefaultPresentation: async (id) => {
+      if (!get().presentations.some((item) => item.id === id)) return;
+      const presentationDefaults = { ...get().presentationDefaults, [get().activeCollectionId]: id };
+      set({ presentationDefaults });
+      await db.settings.put({ key: "timelinePresentationDefaults.v1", value: presentationDefaults });
     },
 
     setActiveWorkspace: async (id) => {

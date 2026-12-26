@@ -40,12 +40,14 @@ export function TimelineSvg({ events, zoom, thickness, timeAdjustMode, presentat
   );
 }
 
-export function EventNode({ event, nx, u, selected }: { event: TimelineEvent; nx: number; u: number; selected: boolean }) {
+export function EventNode({ event, nx, u, selected, nodeStyle = "circle" }: { event: TimelineEvent; nx: number; u: number; selected: boolean; nodeStyle?: "circle" | "ring" | "diamond" }) {
   const type = event.eventType ?? "normal";
   if (type === "milestone") return <polygon data-event-node-type="milestone" points={`${nx},${AXIS.y - 9 * u} ${nx + 9 * u},${AXIS.y} ${nx},${AXIS.y + 9 * u} ${nx - 9 * u},${AXIS.y}`} fill="#3d315f" stroke="#d1a954" strokeWidth={2.5 * u} />;
   if (type === "holiday") return <rect data-event-node-type="holiday" x={nx - 8 * u} y={AXIS.y - 6 * u} width={16 * u} height={12 * u} rx={6 * u} fill="#2f9d77" stroke="#d8f6e9" strokeWidth={2 * u} />;
   if (type === "deadline") return <polygon data-event-node-type="deadline" points={`${nx},${AXIS.y - 8 * u} ${nx + 8 * u},${AXIS.y} ${nx},${AXIS.y + 8 * u} ${nx - 8 * u},${AXIS.y}`} fill="#d35432" stroke="hsl(var(--card))" strokeWidth={2 * u} />;
   if (type === "countdown") return <g data-event-node-type="countdown"><circle cx={nx} cy={AXIS.y} r={8 * u} fill="#3568de" stroke="#bfdbfe" strokeWidth={2 * u}/><circle cx={nx} cy={AXIS.y} r={3 * u} fill="#fff"/></g>;
   if (type === "anniversary") return <circle data-event-node-type="anniversary" cx={nx} cy={AXIS.y} r={(selected ? 8 : 6.8) * u} fill="#d7a64b" stroke="#fff2cf" strokeWidth={2.5 * u} />;
-  return <circle data-event-node-type="normal" cx={nx} cy={AXIS.y} r={(selected ? 6.5 : 5.2) * u} fill={selected ? "#5f8fe8" : "hsl(var(--card))"} stroke="#5f83df" strokeWidth={(selected ? 3 : 2.2) * u} />;
+  if (nodeStyle === "ring") return <g data-event-node-type="normal" data-node-style="ring"><circle cx={nx} cy={AXIS.y} r={(selected ? 7.4 : 6.4) * u} fill="hsl(var(--card))" stroke={selected ? "#5f8fe8" : "#5f83df"} strokeWidth={2.4 * u}/><circle cx={nx} cy={AXIS.y} r={2.1 * u} fill="#5f8fe8"/></g>;
+  if (nodeStyle === "diamond") return <polygon data-event-node-type="normal" data-node-style="diamond" points={`${nx},${AXIS.y - 7.5 * u} ${nx + 7.5 * u},${AXIS.y} ${nx},${AXIS.y + 7.5 * u} ${nx - 7.5 * u},${AXIS.y}`} fill={selected ? "#5f8fe8" : "hsl(var(--card))"} stroke="#5f83df" strokeWidth={2.2 * u}/>;
+  return <circle data-event-node-type="normal" data-node-style="circle" cx={nx} cy={AXIS.y} r={(selected ? 6.5 : 5.2) * u} fill={selected ? "#5f8fe8" : "hsl(var(--card))"} stroke="#5f83df" strokeWidth={(selected ? 3 : 2.2) * u} />;
 }

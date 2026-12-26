@@ -36,3 +36,11 @@ StudioBox 的独立事件副本只写画布可承载的快照字段（标题、�
 ## 任何持久化变更前
 
 列出读写者、默认值、旧数据形态、唯一键、跨栏目隔离和删除策略。依次核对类型、Dexie 新版本与升级、store 初始化及刷新、备份两种恢复、同步双方集合及冲突、蓝图、搜索与分析。新增设置明确设备本地还是随库迁移。用合成旧库和新库做往返、重复导入、孤立引用和失败回滚测试。不在真实库试迁移。
+
+## 个性化时间轴展示方案（K30，schema-compatible extension）
+
+- 复用既有 Dexie `presentations`（`PresentationRecord`）表，不新建事件副本表、不 bump DB version。Dexie 表无固定列约束；旧记录无需数据迁移。旧记录没有 `display` 时，普通编辑画布仍保持原有表现；展示模式/预览通过 `src/lib/presentationSchemes.ts` 的纯 `normalizePresentation(record, fallbackLayout)` 懒解析默认值，首次显式保存后写回完整 v1 配置。
+- `PresentationRecord` 保留原有 `id/name/builtIn/theme/cardStyle/accentColor/fontFamily/density/radius/shadow/createdAt/updatedAt`；新增可选 `display?: PresentationDisplayConfig`、`collectionId?: string`、`timelineViewId?: string`。
+- `display.version: 1`：`preset`（modern/magazine/album/journal/custom）、`layout`（horizontal/vertical）；`background`（theme/solid/gradient/imageAssetId+overlay）；`axis`（color/thickness/nodeStyle/tickStyle/todayStyle）；`card`（background/border/gap/density/radius/shadow）；`image`（ratio/size/fit/radius/density）；`content`（categoryMode+categoryIds、eventMode+eventIds、showDescription/showDate/showImages）。缺省/非法颜色、数值、枚举均由纯归一化修复并钳制。
+- 关联：新方案写入当前 `activeCollectionId` 与 `activeTimelineViewId`；内置/旧无 scope 方案保持全局，非内置方案按存在的 collectionId/timelineViewId 过滤。默认方案存 Dexie settings `timelinePresentationDefaults.v1`，值为 `{ [collectionId]: presentationId }`；仍保留原全局 `activePresentationId` 作为当前选择。删除方案只操作 `presentations`，并清理指向它的默认映射，不碰 `events/assets/assetRefs/blobs`。背景图片用已有 `AssetRecord.id` + `assetUrls` 读取，缺图回退主题背景，不复制/删除素材。
+- 草稿只在 React `presentationPreview` 中存在；保存当前用 `updatePresentation(patch,id)` 更新同名记录，另存/复制用 `savePresentation(name, sourceOverride)` 生成新 id，来源记录不改；内置不可覆盖/删除。内容规则只在渲染前产生新数组；展示坐标/标题/描述/日期/图片原始字段未写。
