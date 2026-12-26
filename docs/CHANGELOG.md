@@ -142,3 +142,10 @@
 - **撤销/重做：** Studio 新增未来栈/重做按钮，Ctrl+Shift+Z/Ctrl+Y；新编辑清空 redo，外部更新、保存冲突、切换作品清空 undo/redo；保存/刷新/重开从最终结果恢复。历史是当前打开期间内存，不持久化。无 DB/schema/备份/同步/发布修改。
 - **测试：** `assistant-import-regression.cjs` 追加 selectedContext、局部统计、只布局新增、旧坐标保持/输入不变、scope 越界拒绝、删除确认数据展示；`npm test` 通过。真实 Edge `life-tree-ai-browser-smoke.cjs` 通过：模板创建→选节点→六动作/提示词→局部新增两层→预览→应用→撤销/重做→刷新保持→删除确认取消/确认→撤销恢复，输出 `LIFE_TREE_AI_BROWSER_CHECK_PASSED`。`typecheck` 与全量构建（1840 模块，JS1,181.06kB/gzip371.67kB，CSS109.47kB）通过。阶段二至五任务 K24–K27 仅登记，未声称实现。D18。
 - 提交：`d5e3fab0a459174cdb9a5560697b214d200b8dc4`（K23 completed；自查，无独立第二模型审查）。K24–K27 仍 pending_analysis，未实现。
+
+## 2026-12-26 · 统一画布结构配置与跨场景 AI 公开能力（K28，补充要求）
+
+- 审查确认现有8种 mode：时间轴、人生树、旅程轴、自由画布、星系图、故事册、成长路线、自定义轴；藤蔓生长是主题表现而非结构。现有 Studio 公共编辑/选择/拖动/缩放/保存/素材/history、readBoard、AI 容错已是共享底座；没有新增未来思维导图/知识关系图等类型，也不声称统一聚焦/折叠/语义缩放/智能布局/进度已实现。
+- 新增 `src/lib/canvasProfiles.ts`：配置每个结构 kind/summary/scope（树 subtree 其余 selection）、promptRules、example、actions 和 `nodeOnly`。Assistant 根据当前 mode 动态生成提示词/示例/动作：树保留六动作与子树强制归属；时间轴/旅程轴/故事册/成长路线/自定义轴/自由/星图只限制既有节点修改/删除在选中项，允许新增相关内容且不强制 parent、唯一根或单一顺序语义；完善/说明类通用动作不限为树专属。`draftFromData` 增加 scopeStrategy selection 模式，新节点可无 parent，仍由 readBoard 校验原字段/日期/位置，所有示例有效。修正 D18 树专属动作假设（D19）。
+- K24–K27 统一改为画布级任务范围（按结构启用聚焦/折叠/语义缩放、跨结构智能布局/移动、可选进度/模板、多结构性能），均仍在任务池 pending_analysis 未实现。
+- 验证：`assistant-import-regression.cjs` 遍历8 profiles/examples/scope/nodeOnly动作，中文树原有断言保留；新增时间轴/自由选择范围新增与越界修改/删除拒绝。`npm test`、`typecheck`、`build` 通过；真实 Edge `life-tree-ai-browser-smoke.cjs` 与 `canvas-ai-browser-smoke.cjs` 均通过（后者验证时间轴显示3动作、动态提示无树单根规则、无 parent 新增、统计/应用/旧位置保持），输出 `CANVAS_AI_BROWSER_CHECK_PASSED`。未改 DB/主题渲染/schema/发布。D19/FEATURES/ARCHITECTURE/TESTING/HANDOFF/state 同步。

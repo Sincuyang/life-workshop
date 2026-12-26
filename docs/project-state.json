@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T15:47:51.832Z",
+  "updatedAt": "2026-12-26T15:53:11.548Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,8 +14,10 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [],
-    "summary": "K23: waiting_merge → completed",
+    "activeTaskIds": [
+      "K28"
+    ],
+    "summary": "deepseek 正在执行 K28：统一画布能力基础：结构配置与跨场景 AI 局部创作复用",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -189,7 +191,7 @@
       "id": "F-ASSISTANT",
       "name": "本地解析的手动 AI 助手",
       "status": "implemented",
-      "summary": "外部生成文本的提示词、复制、解析、预览和另存/套用流程已实现；导入容错覆盖标准/Markdown JSON、BOM、反斜杠/注释/字符串换行/尾逗号，失败中文位置+一键修复+原文保留；校验 cards/ID/parent/循环。K23 新增选中节点六种局部动作、上下文提示词、只改选中子树的增量导入、新增/修改/删除统计与确认、应用到当前作品及撤销/重做。不包含自动付费模型调用。",
+      "summary": "外部生成文本的提示词、复制、解析、预览和另存/套用流程已实现；导入容错覆盖标准/Markdown JSON、BOM、反斜杠/注释/字符串换行/尾逗号，失败中文位置+一键修复+原文保留；校验 cards/ID/parent/循环。K23 新增选中节点局部动作、上下文提示词、增量导入/统计/确认、应用到当前作品及撤销/重做；K28 改为按画布结构动态配置动作/提示词/校验范围（人生树子树，时间轴/自由等 selection），不再强加树形约束。不包含自动付费模型调用。",
       "entrypoints": [
         "src/pages/Assistant.tsx",
         "src/lib/assistant.ts",
@@ -255,6 +257,27 @@
         "K20"
       ],
       "tests": []
+    },
+    {
+      "id": "F-CANVAS-PROFILES",
+      "name": "画布结构配置与跨场景 AI 复用",
+      "status": "partial",
+      "summary": "已审查8种实际 mode 与主题分离；canvasProfiles 为所有现有结构配置 AI 提示规则/示例/动作/scope，树用子树、其他结构只改选中节点并允许新增相关内容，不强制 parent/唯一根；示例经原 readBoard 校验。只是一层结构配置，不代表统一聚焦/折叠/语义缩放/智能布局/进度/性能已实现（K24–K27仍待分析）。",
+      "entrypoints": [
+        "src/lib/canvasProfiles.ts",
+        "src/lib/assistant.ts",
+        "src/pages/Assistant.tsx"
+      ],
+      "modules": [
+        "M-STUDIO",
+        "M-AI"
+      ],
+      "issues": [],
+      "tests": [
+        "scripts/assistant-import-regression.cjs",
+        "scripts/life-tree-ai-browser-smoke.cjs",
+        "scripts/canvas-ai-browser-smoke.cjs"
+      ]
     }
   ],
   "modules": [
@@ -380,13 +403,15 @@
         "src/pages/TopicCreator.tsx",
         "src/lib/studio.ts",
         "src/lib/studioLinks.ts",
-        "src/lib/eventSnapshot.ts"
+        "src/lib/eventSnapshot.ts",
+        "src/lib/canvasProfiles.ts"
       ],
       "responsibilities": [
         "画布/相机/蓝图",
         "媒体插入与编辑工具",
         "保存并发保护",
-        "摘要入口与事件快照规则"
+        "摘要入口与事件快照规则",
+        "按画布结构提供 AI scope/提示规则/动作配置"
       ],
       "dependsOn": [
         "M-STORE",
@@ -477,12 +502,14 @@
       "entrypoints": [
         "src/pages/Assistant.tsx",
         "src/lib/assistant.ts",
-        "src/lib/blueprint.ts"
+        "src/lib/blueprint.ts",
+        "src/lib/canvasProfiles.ts"
       ],
       "responsibilities": [
         "提示词/摘要",
         "本地解析回复",
-        "蓝图校验与预览"
+        "蓝图校验与预览",
+        "按当前画布结构/主题/选区生成动态提示词与局部动作"
       ],
       "dependsOn": [
         "M-STUDIO",
@@ -998,14 +1025,14 @@
     },
     {
       "id": "K24",
-      "title": "人生树升级·阶段二：局部聚焦、分支折叠与语义缩放",
+      "title": "统一画布能力·阶段二：按结构配置的聚焦、分支折叠与语义缩放",
       "model": "gpt",
       "risk": "high",
       "complexity": "high",
       "dependsOn": [
         "K23"
       ],
-      "acceptance": "实现节点聚焦入口/视口适配/祖先返回，单分支和按层级折叠及隐藏计数，缩放密度分级且不修改数据；移动端通过节点菜单，真机/桌面回归与保存恢复验证；产品交互复杂需用户确认或GPT接管。",
+      "acceptance": "通过结构 capabilities 驱动：人生树支持子树/分支折叠、隐藏计数、逐层/全部点展与子树聚焦；时间轴/旅程/故事等顺序结构支持区段聚焦；自由/星图支持区域或中心聚焦；所有适用画布共享受控语义缩放且只改展示不改数据；移动端入口不冲突，保存/返回视口恢复；必须覆盖桌面/平板/手机与旧作品，不声称未配置结构已支持。",
       "status": "pending_analysis",
       "commits": [],
       "progress": [],
@@ -1014,14 +1041,14 @@
     },
     {
       "id": "K25",
-      "title": "人生树升级·阶段三：智能自动布局与移动端交互优化",
+      "title": "统一画布能力·阶段三：跨结构智能自动/局部布局、碰撞检测与移动端交互",
       "model": "gpt",
       "risk": "high",
       "complexity": "high",
       "dependsOn": [
         "K24"
       ],
-      "acceptance": "基于节点数量/层级/尺寸的全局与局部布局，处理碰撞/分支间距并尊重手动/锁定；自动布局需明确确认不覆盖自由塑形；上下文工具栏/底部面板降低手势冲突并经三端验证。",
+      "acceptance": "共享画布布局服务按结构调用树/顺序/时间/放射/自由布局算法，节点数量/层级/尺寸动态处理碰撞与间距，新增优先局部并尊重手动/锁定；全局重排需明确确认，不覆盖自由塑形；主题与布局解耦；上下文工具栏/底部面板统一移动交互并三端验证。",
       "status": "pending_analysis",
       "commits": [],
       "progress": [],
@@ -1030,14 +1057,14 @@
     },
     {
       "id": "K26",
-      "title": "人生树升级·阶段四：成长状态、父进度汇总与多场景模板",
+      "title": "统一画布能力·阶段四：可选成长状态、父进度汇总与可复用场景模板",
       "model": "gpt",
       "risk": "medium",
       "complexity": "high",
       "dependsOn": [
         "K25"
       ],
-      "acceptance": "可选成长状态/进度不强制普通节点，父进度按子节点规则汇总并兼容旧数据；藤蔓等主题有非纯颜色状态标识；七类场景复用模板/提示词/节点编辑而不另建系统。",
+      "acceptance": "成长状态/进度为可选通用数据能力，按结构适用性配置且不强制所有节点；父进度规则明确、旧数据兼容；藤蔓等主题有非纯颜色表现，其他主题可独立映射；七类场景复用节点编辑/AI/素材/布局/主题/进度而非七套系统。",
       "status": "pending_analysis",
       "commits": [],
       "progress": [],
@@ -1046,19 +1073,53 @@
     },
     {
       "id": "K27",
-      "title": "人生树升级·阶段五：大型作品性能优化与全面回归",
+      "title": "统一画布能力·阶段五：大型/多结构作品性能优化与全面回归",
       "model": "gpt",
       "risk": "high",
       "complexity": "high",
       "dependsOn": [
         "K26"
       ],
-      "acceptance": "针对几十/几百/上千节点测量瓶颈并采用合适裁剪/按需渲染/缓存/局部更新，拖动缩放编辑折叠和AI批量导入流畅；覆盖手机/平板/电脑、旧作品/数据/主题/撤销/保存重开回归。",
+      "acceptance": "对几十/几百/上千节点及不同画布结构测量瓶颈，选择视口裁剪/按需渲染/分级装饰/缓存/局部更新等；拖动缩放编辑折叠 AI 批量导入流畅，三端与旧作品/数据/主题/撤销/保存重开全面回归。",
       "status": "pending_analysis",
       "commits": [],
       "progress": [],
       "source": "intake",
       "createdAt": "2026-12-26T15:46:32.342Z"
+    },
+    {
+      "id": "K28",
+      "title": "统一画布能力基础：结构配置与跨场景 AI 局部创作复用",
+      "description": "补充要求：人生树只是画布结构之一；将上一阶段六动作/子树校验的树专属耦合改为按结构配置，保留通用AI导入/预览/历史。",
+      "status": "in_progress",
+      "model": "deepseek",
+      "risk": "medium",
+      "complexity": "high",
+      "dependsOn": [],
+      "acceptance": "检查现有8种mode与主题分离；新增结构profile集中约束/示例/动作，AI对树用子树scope，对时间轴/旅程/自由/星图/故事/成长/自定义轴仅修改选中节点并允许新增相关内容且不强制parent；旧树默认行为与所有例子有效；单测覆盖全部mode、浏览器验证时间轴动态提示词与增量应用；不声称其他统一画布阶段完成。",
+      "commits": [],
+      "files": [
+        "src/lib/canvasProfiles.ts",
+        "src/lib/assistant.ts",
+        "src/pages/Assistant.tsx",
+        "scripts/assistant-import-regression.cjs",
+        "scripts/canvas-ai-browser-smoke.cjs"
+      ],
+      "progress": [
+        {
+          "at": "2026-12-26T15:53:11.548Z",
+          "by": "deepseek",
+          "note": "统一画布补充已完成：新增 canvasProfiles 8 mode 结构配置，Assistant 动态动作/提示/scope；树保 subtree，其余 selection 且不强制 parent；遍历8示例/时间轴/自由越界单测，树与时间轴真实 Edge 均通过，npm test/typecheck/build 通过。",
+          "gitHead": "3da4ae16a880be5f1f5da4d208fc6631ecf9e39f"
+        }
+      ],
+      "source": "supplement",
+      "createdAt": "2026-12-26T15:51:15.049Z",
+      "previousStatus": "pending_claim",
+      "assignee": "deepseek",
+      "claimedAt": "2026-12-26T15:51:17.643Z",
+      "leaseExpiresAt": "2026-12-26T19:51:17.643Z",
+      "branch": "dev/deepseek"
     }
   ],
   "decisions": [
@@ -1151,6 +1212,11 @@
       "id": "D18",
       "status": "accepted",
       "title": "人生树 AI 局部增量与工作台撤销/重做"
+    },
+    {
+      "id": "D19",
+      "status": "accepted",
+      "title": "画布结构能力配置与跨场景 AI 局部能力"
     }
   ],
   "events": [
@@ -1358,6 +1424,22 @@
       "taskId": "K24",
       "from": "deepseek",
       "message": "依赖 K23 已完成"
+    },
+    {
+      "id": "evt-2026-12-26T15:51:17.643Z-24",
+      "at": "2026-12-26T15:51:17.643Z",
+      "type": "task.claimed",
+      "taskId": "K28",
+      "from": "deepseek",
+      "message": "deepseek 认领 K28 @ dev/deepseek"
+    },
+    {
+      "id": "evt-2026-12-26T15:53:11.548Z-25",
+      "at": "2026-12-26T15:53:11.548Z",
+      "type": "task.progress",
+      "taskId": "K28",
+      "from": "deepseek",
+      "message": "统一画布补充已完成：新增 canvasProfiles 8 mode 结构配置，Assistant 动态动作/提示/scope；树保 subtree，其余 selection 且不强制 parent；遍历8示例/时间轴/自由越界单测，树与时间轴真实 Edge 均通过，npm test/typecheck/build 通过。"
     }
   ]
 }

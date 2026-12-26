@@ -11,6 +11,7 @@ function load(file, imports = {}) {
 const ai = load("lib/aiImport", { yaml });
 const studio = load("lib/studio", { yaml });
 const assistant = load("lib/assistant", { yaml, "./studio": studio, "./aiImport": ai });
+const canvasProfiles = load("lib/canvasProfiles");
 const cards = [{ id: "a", title: "根" }, { id: "b", parent: "a", title: "子" }];
 
 const standard = JSON.stringify({ name: "标准", cards });
@@ -160,4 +161,29 @@ assert.equal(removed.stats.removed, 1);
 assert.deepEqual(removed.stats.removedCards, [{ id: "practice", title: "数据库实践" }]);
 assert.equal(removed.board.cards.some(card => card.id === "practice"), false);
 assert.equal(removed.board.cards.some(card => card.id === "db"), true);
+
+for (const mode of ["时间轴", "人生树", "旅程轴", "自由画布", "星系图", "故事册", "成长路线", "自定义轴"]) {
+  const profile = canvasProfiles.canvasProfileFor(mode);
+  assert.equal(profile.mode, mode);
+  assert.ok(profile.summary && profile.promptRules.length && profile.actions.length >= 3);
+  assert.equal(new Set(profile.actions.map(action => action.id)).size, profile.actions.length);
+  assert.equal(profile.scope, mode === "人生树" ? "subtree" : "selection");
+  assert.equal(assistant.draftFromData(profile.example, mode, 3, true, new Map()).board.cards.length > 0, true, "profile example must produce a valid board: " + mode);
+}
+assert.equal(canvasProfiles.canvasProfileFor("未注册结构").kind, "unknown");
+assert.equal(canvasProfiles.canvasProfileFor("未注册结构").scope, "selection");
+assert.ok(canvasProfiles.canvasProfileFor("时间轴").promptRules.join(" ").includes("不要求 parent"));
+assert.ok(canvasProfiles.canvasProfileFor("自由画布").promptRules.join(" ").includes("不要求 parent"));
+
+const timeline = assistant.draftFromData({ name: "时间事件", cards: [{ id: "a", title: "开始", date: "2026-01-01" }, { id: "b", title: "后续", date: "2026-02-01" }] }, "时间轴", 0, true, new Map()).board;
+const timelineAdded = assistant.draftFromData({ cards: [{ id: "c", title: "相关事件", date: "2026-01-15" }] }, "时间轴", 0, true, new Map(), timeline, "a", "selection");
+assert.deepEqual({ added: timelineAdded.stats.added, modified: timelineAdded.stats.modified, removed: timelineAdded.stats.removed }, { added: 1, modified: 0, removed: 0 });
+assert.equal(timelineAdded.board.cards.find(card => card.id === "c").parent, undefined);
+assert.equal(timelineAdded.board.cards.find(card => card.id === "a").x, timeline.cards.find(card => card.id === "a").x);
+assert.throws(() => assistant.draftFromData({ cards: [{ id: "b", title: "越界修改" }] }, "时间轴", 0, true, new Map(), timeline, "a", "selection"), /只能修改选中节点/);
+assert.throws(() => assistant.draftFromData({ cards: [], remove: ["b"] }, "时间轴", 0, true, new Map(), timeline, "a", "selection"), /不能删除其他节点 b/);
+const free = assistant.draftFromData({ name: "自由", cards: [{ id: "x", title: "甲" }, { id: "y", title: "乙" }] }, "自由画布", 6, true, new Map()).board;
+const freeAdded = assistant.draftFromData({ cards: [{ id: "z", title: "相关卡片" }] }, "自由画布", 6, true, new Map(), free, "x", "selection");
+assert.equal(freeAdded.stats.added, 1);
+assert.equal(freeAdded.board.cards.find(card => card.id === "z").parent, undefined);
 console.log("AI assistant import formats, safe JSON repair, Chinese diagnostics/positions, card graph validation and legacy extraction passed");

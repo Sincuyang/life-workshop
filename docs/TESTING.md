@@ -78,3 +78,8 @@
 `assistant-import-regression.cjs` 现追加局部逻辑：`selectedContext` 未勾选时不含正文只给结构、勾选后才含字段；在既有树插入 MySQL→实践两层子节点，断言统计新增2/修改0/删除0、父引用正确、新增坐标有限且不压旧节点、原节点坐标不变、输入 Board 未被修改；仅修改节点说明计数1且保留 parent；对选中子树外的新增/修改/删除均拒绝，禁止删除选中根节点；允许删除选中子树中叶子并列出 removedCards。
 
 真实 UI 冒烟需 Vite 127.0.0.1:5173：`node --experimental-websocket scripts/life-tree-ai-browser-smoke.cjs`。临时 Edge 从模板创建人生成长树，鼠标选中“学习”节点，确认六种局部动作/上下文提示词含独立 json 代码块与选中 id，模拟 AI 在选中节点下新增 MySQL→SQL 实战两层节点，断言预览统计和保留位置、应用后 IndexedDB 写入、撤销/重做、刷新重开仍存在。再选中 MySQL，模拟删除子节点 SQL 实战：预览删除1，confirm 捕获文本含节点名，取消时数据不变；确认后删除落库，撤销恢复。通过输出 `LIFE_TREE_AI_BROWSER_CHECK_PASSED`。这是桌面合成样例，不代表阶段二至五的聚焦/折叠/语义缩放/自动布局/进度/千级性能已实现。
+### 统一画布结构配置与跨场景 AI 回归（K28）
+
+`assistant-import-regression.cjs` 现加载 `canvasProfiles.ts` 并遍历现有 8 个 mode：每 profile 必须有唯一 actions、提示规则、有效 example，example 实际交给原 `draftFromData/readBoard` 通过；人生树 scope=subtree，其余 selection，未知结构走 unknown/selection 不让树规则泄漏。时间轴：选中 a 下可无 parent 新增 c、旧节点坐标保持，修改/删除别的原节点 b 被拒；自由画布同样可无 parent 新增相关卡。原有 K23 子树与删除根拒绝断言保留。
+
+真实 UI 需 Vite 127.0.0.1:5173：`node --experimental-websocket scripts/canvas-ai-browser-smoke.cjs`。临时 Edge 从快速开始创建时间轴，选中“第二站”，断言只显示3个时间轴适配动作、局部提示词说明 selection 范围、不含树形单根规则、要求日期格式；模拟 AI 新增无 parent 的相关事件，统计新增1，应用后 IndexedDB 中无 parent、日期正确、旧节点坐标保持；输出 `CANVAS_AI_BROWSER_CHECK_PASSED`。`life-tree-ai-browser-smoke.cjs` 继续验证树六动作子树行为。测试人工合成，不代表聚焦/折叠/语义缩放/智能布局/进度/性能已实现。

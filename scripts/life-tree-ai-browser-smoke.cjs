@@ -48,7 +48,7 @@ async function run() {
     await js(`document.querySelector('.ai-open').click()`);
     await until(() => js(`!!document.querySelector('dialog.lw-ai[open]')`), "assistant dialog");
     assert.equal(await js(`document.querySelectorAll('[data-ai-action]').length`), 6);
-    assert.match(await js(`document.querySelector('[data-ai-local-actions]').innerText`), /已选中节点：「学习」/);
+    assert.match(await js(`document.querySelector('[data-ai-local-actions]').innerText`), /已选中：「学习」/);
     await js(`document.querySelector('[data-ai-action="learning-route"]').click()`);
     await until(() => js(`document.querySelector('textarea[aria-label="创作需求"]').value.includes('学习路线')`), "learning route request");
     const prompt = await js(`document.querySelector('dialog.lw-ai details textarea').value`);

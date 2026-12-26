@@ -94,7 +94,7 @@ function placeNewNodes(cards:Card[],old:Map<string,Card>,mode:string){
  }
  return cards.map(c=>{const p=placed.get(c.id);return !old.has(c.id)&&p?{...c,x:p.x,y:p.y}:c});
 }
-export function draftFromData(data:any,mode:string,theme:number,auto:boolean,icons:Map<string,string>,original?:Board,scopeRootId?:string){
+export function draftFromData(data:any,mode:string,theme:number,auto:boolean,icons:Map<string,string>,original?:Board,scopeRootId?:string,scopeStrategy:"subtree"|"selection"="subtree"){
  if(data.type&&data.type!=="canvas")throw Error("请使用画布蓝图，素材包请在工坊市场导入");
  const rows=data.cards??data.nodes;
  if(data.name!==undefined&&(typeof data.name!=="string"||!data.name.trim()))throw Error("请提供有效作品名");
@@ -148,9 +148,15 @@ export function draftFromData(data:any,mode:string,theme:number,auto:boolean,ico
  if(scopeRootId){
   const finalById=new Map(board.cards.map(c=>[c.id,c]));
   if(!finalById.has(scopeRootId))throw Error("局部创作不能删除当前选中节点；请先确认整棵子树处理方式");
-  for(const id of changedExisting)if(!withinScope(finalById,id,scopeRootId))throw Error("局部创作只能修改选中节点或其子树；本次涉及越界节点 "+id);
-  for(const c of board.cards)if(!old.has(c.id)&&!withinScope(finalById,c.id,scopeRootId))throw Error("新增节点必须归属于选中节点的子树："+c.id);
-  for(const id of removed)if(!withinScope(new Map(original?.cards.map(c=>[c.id,c])),id,scopeRootId))throw Error("只能删除选中节点或其子树中的节点："+id);
+  if(scopeStrategy==="subtree"){
+   for(const id of changedExisting)if(!withinScope(finalById,id,scopeRootId))throw Error("局部创作只能修改选中节点或其子树；本次涉及越界节点 "+id);
+   for(const c of board.cards)if(!old.has(c.id)&&!withinScope(finalById,c.id,scopeRootId))throw Error("新增节点必须归属于选中节点的子树："+c.id);
+   for(const id of removed)if(!withinScope(new Map(original?.cards.map(c=>[c.id,c])),id,scopeRootId))throw Error("只能删除选中节点或其子树中的节点："+id);
+  }else{
+   for(const id of changedExisting)if(id!==scopeRootId)throw Error("当前画布结构下，局部创作只能修改选中节点；本次涉及越界节点 "+id);
+   for(const id of removed)if(id!==scopeRootId)throw Error("当前画布结构下，局部创作只能处理选中节点；不能删除其他节点 "+id);
+   // Flat/ordered/free structures do not use parent as structural ownership, so new nodes need no parent.
+  }
  }
  if(original){
  if(board.name!==original.name)changes.push(original.name+" → "+board.name);

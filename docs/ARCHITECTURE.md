@@ -8,6 +8,22 @@
 - `src/store.ts` 是多数操作入口。初始化和 refreshFromDb 从 Dexie 读表，按 Blob 重建 URL 并释放旧 URL。拖动中的内存更新与结束时落库分开。直接写库要检查消费者使用 store 快照还是 liveQuery，不能只看当前页变化。
 - `src/modules/registry.json` + `src/modules/registry.ts` 是完整版的唯一模块组合根：集中模块 id、路由、标题/副标题、图标与导航顺序/可见位置；`App.tsx` 生成路由，`AppShell.tsx` 生成桌面导航、手机底部主导航与手机抽屉菜单，页面组件只在 registry.ts 静态导入。当前仍是完整版单包，未做多变体或运行时隐藏；新增页面/改标题/改导航只改注册表，公共行为用 `npm test` 的 `module-registry-regression` 验证。store/domain 解耦是后续高风险阶段（D16）。
 - AI 助手增量链：`Assistant.tsx` 只负责选中节点动作/提示词/预览；`assistant.ts` 的 `selectedContext` 给局部上下文、`draftFromData(...scopeRootId)` 强制变更归属，`placeNewNodes` 只摆新增节点并保留旧坐标，返回 `{board,changes,repairs,stats}`；`Studio.tsx` 的 `applyAssistant` 经既有 `update/save` 写当前 Project 与 undo 历史。撤销/重做只是两层内存 Project 快照，不改变 Board/Card schema；旧 `draft/extract` 保留。聚焦、折叠、语义缩放、智能布局、进度与大型性能仍是 K24–K27 未实现。
+
+## 统一画布能力：实际分层与结构配置
+
+人生工坊是综合可视化创作平台，人生树只是 `Board.mode` 的一种结构；视觉主题 `Style/skins` 独立于结构。不能把树形父子约束、单根要求或六种分支动作强加给所有画布。
+
+| 层 | 当前所有者 | 已共享/已实现 | 尚未完成的统一能力 |
+|---|---|---|---|
+| 数据层 | `types.ts`、Dexie `db.ts`、`Board/Card/Wire/Source/Branch`、`blueprint/readBoard` | 共同 Card 数据、位置、日期、素材、字段引用、wires、主题样式；版本/坐标/日期/父引用校验 | 可选成长状态/通用进度、跨结构统一关系模型（K26，未实现）；不因画布类型改 schema |
+| 画布核心/编辑 | `pages/Studio.tsx`、`StudioTools.tsx`、`StudioBox.tsx`、sync K14 保存保护 | 新增/编辑/复制/删除、单选/多选、拖拽、平移缩放/全览、素材、统一 AI 导入/预览/应用、K23 撤销/重做、Project 历史 | 框选、通用聚焦视口栈、折叠树状态、语义缩放、视口裁剪（K24/K27，未实现） |
+| 结构/布局 | `lib/studio.ts` 的 `modes/layout/axisLayout`、`lib/lifeTree.ts`、`lib/canvasProfiles.ts` | 8 种现有 mode；树形/轴/旅程/故事/自由/放射各有布局；`canvasProfileFor(mode)` 给 AI 的 scope、promptRules、example、actions | 统一智能布局/碰撞/局部更新、按结构 capabilities 驱动的工具启用、未来思维导图/知识关系图等（K25/K24，未实现） |
+| 主题/渲染 | `skins/Style`、`TreeBranches`、`ArtScene`、`StudioLine`、`axisArt` | 藤蔓/樱花等主题与画布结构分离；树用枝干/花叶，轴用线条/节点等；现有主题可切换不改节点数据 | 成长状态在藤蔓等主题上的非纯颜色表现（K26，未实现）；新主题不应复制编辑器 |
+| 交互/界面 | `pages/Studio.tsx`、`pages/Assistant.tsx`、`AppShell`、mobile touch/camera | 共同节点选中/编辑/AI 流程与导入修复；移动端现有手势和底部/上下文工具 | 统一节点菜单、移动上下文工具栏、聚焦返回、批量折叠入口、三端完整体验验证（K24/K25，未实现） |
+
+`src/lib/canvasProfiles.ts` 是**结构能力配置**而非新编辑器：当前 `人生树` = hierarchy/subtree；其余实际 mode 归为 timeline、journey、free、radial、story、growth、custom-axis，`scope` 均为 selection。每个 profile 声明 summary、约束提示规则、示例和动作；Assistant 仅按当前 mode 读取，不再自己硬编码树形规则/动作。树动作需 `nodeOnly` 且新增/修改/删除限选中子树；其他结构只要求既有节点修改/删除限于选中节点，允许新增相关卡片且不强制 parent/唯一根/日期/顺序。所有例子由单测送入原 `draftFromData/readBoard` 验证有效。主题和布局算法仍由原所有者负责，不在本步重写。
+
+已实现的通用能力要优先复用：AI 解析/修复/预览/删除确认/历史由所有 mode 共用；坐标与保存校验共用；树的自然生长仍是树专属算法，铁路轨道等仍是主题表现。规划中的 K24–K27 已按统一画布范围更新：聚焦/折叠/语义缩放按结构启用；布局/移动交互跨结构共享；状态/进度可选且不强制普通节点；性能覆盖多种大型画布。未来新增结构只需补结构约束、布局、渲染、特有交互、能力 flag 与 AI prompt/example，不得复制整套编辑器。
 - `src/db.ts` 管索引、升级、初始数据。`src/types.ts` 定义多数记录，画布与蓝图在 lib 各有独立类型。`src/backup.ts` 管导入导出。`src/sync/cloudflare.ts` 管变更和冲突，Worker 在 cloudflare-sync，部署独立。
 - Tailwind 3、CSS 变量、Radix Dialog、Lucide。画布混合 HTML 卡片与 SVG 图层。Android 壳入口 MainActivity 继承 BridgeActivity，Capacitor 7 从 dist 同步。Web 生产注册 public/service-worker.js，原生入口走注销和清理缓存分支。开发态和安装态需分开验证。
 
