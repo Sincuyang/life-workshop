@@ -15,6 +15,8 @@
 > **统一画布补充（K28，已完成 · `ed07b0e`）：** 检查现有8种实际 `mode`（时间轴/人生树/旅程轴/自由画布/星系图/故事册/成长路线/自定义轴）与独立主题 `Style/skins`。新增 `src/lib/canvasProfiles.ts`：按结构集中提示约束/示例/动作/scope；`Assistant` 不再硬编码树动作或对所有画布强制 parent/唯一根。人生树保持 subtree+六动作；其余结构 selection（既有节点只改选中项、允许新增相关内容且不要求 parent），由原 `readBoard` 校验。D19。K24–K27 任务已改为统一画布范围（阶段二按结构启用聚焦/折叠/语义缩放、阶段三跨结构布局/移动、阶段四可选状态/进度/模板、阶段五多结构性能），仍 pending_analysis，未实现。
 
 
+
+> **记录页纵向连续日历 · K31（已完成）**：`JournalPage` 的左右换月月格替换为真实原生纵向滚动 `JournalCalendar`：固定360px虚拟月轴覆盖2000-01..2100-12，仅挂载窗口附近3–6个月，rAF同步顶部月份标题，跨年/惯性/触控原生；点击日期仍打开原记录表单并已实测新建/编辑2028-02-29，今天/年月跳转只滚动不改变选中，点击今天日期格才选中。`npm test`（含calendar回归）、`typecheck`、`build` 与真实Edge桌面滚轮/390模拟touch双方向通过；详见 D22/HANDOFF§33。
 > **个性化时间轴展示模式 · K30（已完成 · `2127052`）**：复用同一 `TimelineCanvas` 与既有 `events/assets/presentations`，在 `?mode=showcase` 隐藏编辑工具/检查器、提供独立入口/返回。扩展 `PresentationRecord.display` v1（五风格模板、横纵布局、主题/纯色/渐变/图片背景、轴线/节点/刻度/今天样式、卡片底色/圆角/阴影/边框/密度/纵向间距、图片比例/尺寸/适配/圆角/密度、分类/事件 include/exclude、隐藏描述/日期/图片）与 collection/view/default 作用域。工作室草稿实时预览不落库，保存当前/另存独立/复制/重命名/删除/切换/默认/恢复；旧无 display 记录兼容。`npm test/typecheck/build` 通过，真实 Edge 桌面+390模拟手机与重新加载通过，详见 TESTING/D21/HANDOFF。已知限制：横向卡片保持已存位置、特殊卡专属构图不全部遵循通用图片/文案开关；无实体真机/大型性能基准；背景图片浏览器视觉未测。
 > **时间轴双向导航（K29，已完成 · `697df4d`）：** 复用真实横向 camera/纵向原生 scroll，新增共享 `TimelineNavigator`（拖拽 thumb、按住连续箭头、边界/键盘、缩放联动、触控尺寸）、`timelineNavigation.ts` 纯模型、横向/纵向“今天”标记和方向切换日期锚点；TodayControl 仍复用并升级。真实 Edge 横纵拖动/按住/释放/边界/缩放/日期更新/方向切换/resize/模拟390px 均通过，`npm test/typecheck/build` 通过。未改事件/DB/主题数据，未重发 APK。D20。
 
@@ -40,7 +42,7 @@
 | `npm run build -- --outDir artifacts/context/k12-build` | 退出 0，1834 模块；主 JS 1,158.88 kB（gzip 363.67 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k14-build` | 退出 0，1835 模块；主 JS 1,163.37 kB（gzip 365.16 kB）、CSS 108.46 kB（gzip 22.92 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `node scripts/context.cjs check` | 退出 0：`25 files, local links, 10 skills, 14 named routes, schema markers and project-state OK`；同时校验 v2 共享状态结构、真实路径/任务引用/提交/事件/镜像索引。 |
-| `node scripts/context.cjs audit` | 退出 0：`files: 230, lines: 29535, src: 134, staticReach: 134, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `node scripts/context.cjs audit` | 退出 0：`files: 233, lines: 30061, src: 135, staticReach: 135, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
 | `npm run typecheck` / `npm run build` / `studio-smoke baseline`（K21） | 通过；注册表改造后 1839 模块、单 JS 1,164.83 kB（gzip 365.91 kB）、CSS 108.46 kB；临时 Vite 上真实 Edge `/studio` baseline 通过。仍完整版单包，未做变体构建。 |
 | AI 导入容错（K22） | `npm test` 新增 `assistant-import-regression.cjs` 通过（标准/Markdown JSON、多平台代表性格式、合法转义保留、错误位置/原文保留、cards/parent/循环）；`typecheck`/`build`（1840模块、JS1,174.00kB/gzip368.99kB、CSS108.63kB）通过；真实 Edge `assistant-browser-smoke.cjs` 通过：截断错误保留原文→反斜杠+尾逗号修复预览→创建画布落库正文正确。 |
 | 标准 `node --experimental-websocket scripts/studio-smoke.cjs` | K11 后首次失败于合成 WebM `readyState>=1` 超时，第二次退出 0，包含新增 `Studio payload limit guard passed` 与 `Studio smoke passed`（测试标题 500 万字符被拒、提示、输入回退旧值、IndexedDB 行长度未变）。 |

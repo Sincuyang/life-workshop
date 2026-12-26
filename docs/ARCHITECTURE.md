@@ -56,3 +56,9 @@
 - store：`updatePresentation(patch,id?)` 支持指定 id；`savePresentation(name, source?)` 负责新 id 与当前 collection/view scope；`deletePresentation` 清理默认映射；`presentationDefaults` + `setDefaultPresentation` 持久化 settings；`refreshFromDb` 后用纯解析得到目标方案视图。原始事件数据表与数据库版本不变。
 - 渲染复用：`TimelineCanvas` 将 `visualPresentation`/`effectivePresentation` 传给同一 EventCard、TimelineSvg/ScaleOverlay、VerticalTimeline；扩展背景/轴/节点/刻度/今天样式、卡片底色/边框/半径/阴影/密度、普通和图片卡片的显示内容与图片 fit/ratio/size/radius/density；纵向 list gap 使用 display.card.gap。横向位置保持，展示布局通过原 orientation 设置切换，编辑预览取消时恢复原方向。
 - 测试：`scripts/presentation-schemes-regression.cjs` 纳入 `npm test`；真实 Edge `scripts/presentation-mode-browser-smoke.cjs` 见 TESTING.md。
+## 记录页连续滚动日历（K31）
+
+- `src/lib/calendar.ts`：保留原 `monthCells/adjacentMonth`，新增 2000–2100 月轴索引/反向月份/中文标签、固定 `CALENDAR_MONTH_HEIGHT=360`、`calendarMonthAtScroll`（视口顶部 64px 阅读线）、`calendarVisibleWindow`（首尾钳制、overscan 边界）和范围枚举，均为纯函数。
+- `src/features/journal/JournalCalendar.tsx`：真实 `overflow-y:auto` 容器内放一个总高度虚拟 spacer，绝对定位挂载窗口内月份；每个 section 固定360px，42格固定六行（确保月份位置可预测），标题/事件照片/心情/重要符号/日期选中仍复用原 `days/images/studioPhotos`。`onScroll` 仅 requestAnimationFrame 一次更新 viewIndex/range；ResizeObserver 更新窗口/尾部；初载定位今天月，今天按钮仅滚动并确保今天格在视窗（短视窗再微调但不超过本月）；年月跳转是年份2000–2100/月1–12的选择弹窗，只移动浏览而不改选中日期。点击某天继续调用原 Journal `show(date)`，新增/编辑/保存/取消/脏稿保护原流程未复制。
+- `JournalPage.tsx`：旧左右按钮/type=month/星期行/`journal-month` 单月/横向 touch 逻辑移除，换成 `<JournalCalendar ... onSelectDate={show}/>`；studio photo liveQuery 不再只取当月，改为当前 collection 的全部已关联记录（可视月份才渲染），`load` 不再切月；底部提示更新。“事件编辑”通用 `EventDialog`、重要事件/Bond/Profile 等其它日期输入未改。
+- CSS：`.journal-page` 改为固定视口网格（外 overflow hidden），新增 toolbar/weekdays/scroll/month heading/grid；移动端沿用原 day 样式并保持约45px 高天格、触控纵向原生惯性。

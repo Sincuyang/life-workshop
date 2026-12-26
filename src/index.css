@@ -193,8 +193,8 @@ body:has([data-canvas-focus=true]) :is([data-desktop-sidebar],[data-event-inspec
 /* Date journal and card editor */
 .journal-page {
   width:min(100%,780px); height:100%; margin:auto; padding:14px;
-  display:grid; grid-template-rows:auto auto auto minmax(300px,1fr) auto;
-  gap:12px; overflow-y:auto; scrollbar-width:thin;
+  display:grid; grid-template-rows:auto auto minmax(0,1fr) auto;
+  gap:12px; overflow:hidden; scrollbar-width:thin;
 }
 .journal-modes, .journal-tabs { @apply flex items-center gap-1 rounded-2xl bg-secondary p-1; }
 .journal-modes button,.journal-tabs button {
@@ -206,6 +206,14 @@ body:has([data-canvas-focus=true]) :is([data-desktop-sidebar],[data-event-inspec
 .journal-icon { @apply grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-secondary; }
 .journal-page button:disabled,.journal-sheet button:disabled { opacity:.45; }
 .journal-month { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; touch-action:pan-y; }
+.journal-calendar { display:flex; flex-direction:column; gap:8px; min-height:0; overflow:hidden; }
+.journal-calendar-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.journal-calendar-weekdays { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; text-align:center; font-size:11px; color:hsl(var(--muted-foreground)); }
+.journal-calendar-scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; scrollbar-width:thin; padding-right:2px; outline:none; }
+.journal-calendar-scroll:focus-visible { box-shadow:inset 0 0 0 2px hsl(var(--ring)); border-radius:12px; }
+.journal-calendar-month { position:absolute; left:0; right:0; box-sizing:border-box; display:flex; flex-direction:column; gap:6px; padding:6px 0 16px; border-bottom:1px solid hsl(var(--border) / .55); }
+.journal-calendar-month-heading { display:flex; align-items:center; gap:8px; min-height:28px; font-size:13px; font-weight:600; letter-spacing:.01em; }
+.journal-calendar-grid { flex:1; min-height:0; grid-template-rows:repeat(6,minmax(0,1fr)); }
 .journal-day { @apply relative grid min-h-0 place-items-center overflow-hidden rounded-xl bg-card text-base font-medium shadow-sm; }
 .dark .journal-day { background:hsl(220 10% 16%); }
 .journal-day img { @apply absolute inset-0 h-full w-full object-cover; }

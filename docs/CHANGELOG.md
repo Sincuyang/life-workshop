@@ -165,3 +165,8 @@
 - TimelineCanvas 增加独立 `mode=showcase` 分支，桌面和手机有展示模式入口/返回；展示中隐藏编辑工具、检查器、纵向增改按钮，保留缩放/导航/今天与方案栏。PresentationDialog 重做为草稿式工作室：新建/实时预览/保存当前/另存为/复制/重命名/删除/切换/设默认；保存当前只更新对应自定义方案，另存/复制生成新独立 id，内置不可覆盖；未保存关闭回退含方向恢复。新增现有预设 Modern/Magazine/Album/Journal/Custom 与卡片/图片/轴/内容桥接；纵向 gap、NormalEventCard 描述/日期、图片适配等实际渲染，保持原编辑选中/拖拽/横纵组件。
 - 测试：新增 `presentation-schemes-regression.cjs` 并入 npm test；`presentation-mode-browser-smoke.cjs` 实测编辑模式兼容、独立模式、草稿预览/取消、A/B 独立配置、保存/另存/复制/改名/删除/切换/默认、共享事件更新、原事件快照不变、重载恢复、390×844 移动布局和返回编辑。`npm test`、typecheck、build（1845模块，JS1,233.34kB/gzip385.78kB，CSS115.90kB）通过。限制见 HANDOFF §32
 - 提交：`21270527a8caadfdce7f0970a0171c85d4931956`（K30 completed；同模型自查，无独立第二模型审查）。未改 DB version/原事件表，未重发 APK。。
+## 2026-12-27 · 事件记录日期选择器升级为纵向连续滚动日历（K31）
+
+- 记录页主日历移除左右箭头/横向滑动手势，新增 `src/features/journal/JournalCalendar.tsx` 与 `calendar.ts` 固定虚拟月轴纯函数：真实 overflow-y 原生滚动（鼠标滚轮/触控惯性/滚动条），2000-01至2100-12连续排列，仅挂载视窗附近少量月份；顶部正在浏览月份随阅读线 rAF 同步；尾部空间可定位最后月份。今天/年月跳转不改变已选日期；点击日期仍走原 Journal `show(date)` 记录表单流程。日期计算沿用 `monthCells` 本地年月逻辑，2028闰日等准确。
+- `JournalPage` 的旧左右月按钮/type=month/单月横滑删除，studio照片查询覆盖全部可视月份；外页 overflow hidden、内滚动 overscroll contain/touch-action pan-y；更新样式与提示。未改事件存储/编辑通用对话框/数据表。
+- 验证：新增 `scripts/calendar-regression.cjs` 并入 `npm test`；真实Edge `journal-calendar-browser-smoke.cjs` 验证跨年标题、鼠标滚轮双方向、年月跳转、2028-02-29新建及同日再编辑、今天快捷不误选、显式今天点击打开表单、390×844真实touch上下滑与外层不滚。`npm test/typecheck/build`通过（1846模块，JS1,238.13kB/gzip387.58kB，CSS117.04kB）。临时Vite已停，未重发APK。

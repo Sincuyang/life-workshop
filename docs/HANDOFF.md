@@ -326,3 +326,9 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 - **验证：** `npm test`（新增纯配置回归）与 `typecheck`、`build` 通过；真实 Edge 临时 profile 的 `presentation-mode-browser-smoke.cjs` 通过输出 `PRESENTATION_MODE_BROWSER_CHECK_PASSED`。覆盖桌面编辑选卡兼容、编辑内草稿纵向预览取消恢复、独立 showcase、三套方案 A/B/C 独立保存/另存/复制/改名/隐藏图片/删除、共享原始事件更新显示、事件字段快照未变、默认 reload 恢复、移动390模拟交互尺寸/工作室无横向溢出、返回编辑。临时 Vite 已停。
 - **状态：** K30 已 completed，真实提交 `21270527a8caadfdce7f0970a0171c85d4931956`；自查无独立第二模型审查。临时 Vite 已停止。
 - **未验证/已知限制：** 没有实体 Android/平板或真实手指；没有大量方案/长列表性能或同步/备份新字段的专项端到端（旧备份恢复集成测试仍通过，Dexie presentations 旧序列化兼容）。背景“自定义图片”使用已有 image assets 的 assetUrls，纯函数验证了 URL/fallback，未做上传后在浏览器目标像素验证；横向卡片间距/位置不重排是设计限制而非隐身；特殊事件卡专属渲染不受通用内容/图片配置全部影响，NormalEventCard/图片卡/混合卡是主要生效范围。未重发 APK。
+## 33. 记录页纵向连续滚动日历 · 2026-12-27（K31）
+
+- **范围确认：** 现有“事件记录”主日历在 `src/pages/JournalPage.tsx`（左右箭头/横滑换月的月格）；此次替换该日期选择器为 `src/features/journal/JournalCalendar.tsx`。`EventDialog.tsx` 的原生日期输入和别处日期输入未改；新增/编辑记录仍走 Journal 原 `show/load/save`（含事件存储和卡片预览），通用编辑事件流程未动。
+- **实现：** `calendar.ts` 加固定月轴纯函数；JournalCalendar 原生 overflow-y 滚动绝对定位虚拟月份（360px高，每屏3–6个挂载），rAF滚动同步标题/窗口，尾部可滚动让2100-12能置顶。点日期沿用 `show(key)` 打开记录对话框，保存/编辑用原 store 路径。今天/年月跳转只滚动，不选中；点击今天日期格才正常打开并选中。CSS 外页 overflow hidden、内滚动 overscroll contain/touch-action pan-y。已移除旧左右按钮和旧横向手势，liveQuery照片改为全collection以覆盖可视连续月。
+- **验证：** `npm test`（含 `calendar-regression.cjs`）、`npm run typecheck`、`npm run build` 通过（1846模块；CSS117.04kB/gzip24.14kB；JS1,238.13kB/gzip387.58kB）。真实Edge `journal-calendar-browser-smoke.cjs` 输出 `JOURNAL_CALENDAR_BROWSER_CHECK_PASSED`：初始对齐、虚拟窗口/全range、跨年滚动与标题、真实鼠标滚轮双方向、年月跳转、2028闰日29、点击新建/再编辑日期与标题、今天仅显露不改选择、显式点今天才选中、390模拟真实touch上下滑与外层不滚。临时Vite已停。
+- **限制：** 固定每月360px（不足/六行月份保留统一空间）便于虚拟定位；没有动态紧凑折叠空白周。无实体手机/平板测试、无帧率/超长持续惯性量化；仅当前活动 collection 的全局数据已有内存 map，虚拟化只限制月份DOM，日期查询仍按原 Map get。未重发 APK。

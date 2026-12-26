@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-26T17:38:48.921Z",
+  "updatedAt": "2026-12-26T17:46:32.815Z",
   "updatedBy": "deepseek",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,8 +14,10 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [],
-    "summary": "K30: waiting_merge → completed",
+    "activeTaskIds": [
+      "K31"
+    ],
+    "summary": "deepseek 正在执行 K31：事件记录日期选择器升级为纵向连续滚动日历",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -41,7 +43,7 @@
       "id": "F-TIMELINE",
       "name": "时间线、记录与洞察",
       "status": "partial",
-      "summary": "记录、横竖时间线、日历、筛选、定位和洞察已实现并运行；K29 升级统一导航：按真实时间轴相机/原生纵向滚动归一化的整体导航条、可拖动/触控视口、左右/上下方向箭头按住连续移动与边界、缩放联动、版本日期动态今天标记与复用 TodayControl 定位，横纵切换传递日期视口；跨端触控/尺寸组合真机验证仍有限。 K30：独立 ?mode=showcase 复用同画布并隐藏编辑工具，既有 PresentationRecord 可选 display v1 保存多个作用域方案（五风格模板/布局/背景/轴/卡/图/内容筛选）；草稿预览与显式保存/另存/复制/重命名/删除/默认/重开恢复。横向坐标/特殊卡专属渲染限制见 HANDOFF §32。",
+      "summary": "记录、横竖时间线、日历、筛选、定位和洞察已实现并运行；K29 升级统一导航：按真实时间轴相机/原生纵向滚动归一化的整体导航条、可拖动/触控视口、左右/上下方向箭头按住连续移动与边界、缩放联动、版本日期动态今天标记与复用 TodayControl 定位，横纵切换传递日期视口；跨端触控/尺寸组合真机验证仍有限。 K30：独立 ?mode=showcase 复用同画布并隐藏编辑工具，既有 PresentationRecord 可选 display v1 保存多个作用域方案（五风格模板/布局/背景/轴/卡/图/内容筛选）；草稿预览与显式保存/另存/复制/重命名/删除/默认/重开恢复。横向坐标/特殊卡专属渲染限制见 HANDOFF §32。 K31：记录页左右换月改为真实原生纵向滚动连续月历（360px固定虚拟月轴2000-01..2100-12，挂载窗口3–6月，rAF标题阅读线、今天仅滚动不改选中、年月跳转），日期点击原记录表单新增/编辑与闰日准确。限制见 HANDOFF §33。",
       "entrypoints": [
         "src/pages/TimelinePage.tsx",
         "src/pages/JournalPage.tsx",
@@ -62,7 +64,9 @@
         "scripts/timeline-navigation-regression.cjs",
         "scripts/timeline-navigation-browser-smoke.cjs",
         "scripts/presentation-schemes-regression.cjs",
-        "scripts/presentation-mode-browser-smoke.cjs"
+        "scripts/presentation-mode-browser-smoke.cjs",
+        "scripts/calendar-regression.cjs",
+        "scripts/journal-calendar-browser-smoke.cjs"
       ]
     },
     {
@@ -1209,6 +1213,41 @@
       "branch": "dev/deepseek",
       "submittedBy": "deepseek",
       "reviewNotes": "低风险自查通过（同一模型自审）：数据可选扩展不改旧库版本/原事件，CRUD作用域/草稿隔离/重载/移动/编辑恢复均有验证"
+    },
+    {
+      "id": "K31",
+      "title": "事件记录日期选择器升级为纵向连续滚动日历",
+      "description": "改造记录页左右换月为原生纵向惯性滚动连续月份（跨年、虚拟化、动态当前月、日期选中进入原记录表单、今天仅滚动不自动选择、年月快速跳转），复用日期计算与事件保存流程。",
+      "status": "in_progress",
+      "model": "deepseek",
+      "risk": "medium",
+      "complexity": "high",
+      "dependsOn": [],
+      "acceptance": "上下连续滚动跨年/标题同步/闰年天数/日期选择/今天不误选/年月跳转/新增编辑/自适应手机/无回归；纯回归+真实Edge验证。",
+      "commits": [],
+      "files": [
+        "src/lib/calendar.ts",
+        "src/pages/JournalPage.tsx",
+        "src/index.css",
+        "scripts/calendar-regression.cjs",
+        "scripts/journal-calendar-browser-smoke.cjs",
+        "src/features/journal/JournalCalendar.tsx"
+      ],
+      "progress": [
+        {
+          "at": "2026-12-26T17:46:32.815Z",
+          "by": "deepseek",
+          "note": "记录页连续日历完成：真实原生纵向滚动+固定虚拟月轴(3–6月挂载)+rAF标题同步+今天仅显露/年月跳转；纯回归、npm test/typecheck/build、真实Edge滚轮/触屏双方向/闰日新增编辑通过。",
+          "gitHead": "0a42c8b7096e2bad48f0499871c46f734e7ba104"
+        }
+      ],
+      "source": "user",
+      "createdAt": "2026-12-26T17:41:07.023Z",
+      "previousStatus": "pending_claim",
+      "assignee": "deepseek",
+      "claimedAt": "2026-12-26T17:41:09.325Z",
+      "leaseExpiresAt": "2026-12-26T21:41:09.325Z",
+      "branch": "dev/deepseek"
     }
   ],
   "decisions": [
@@ -1316,6 +1355,11 @@
       "id": "D21",
       "status": "accepted",
       "title": "展示模式复用同一画布，展示方案为可选版本化扩展"
+    },
+    {
+      "id": "D22",
+      "status": "accepted",
+      "title": "记录页日期选择改为原生纵向滚动虚拟月份轴"
     }
   ],
   "events": [
@@ -1661,6 +1705,22 @@
       "to": "completed",
       "commit": "21270527a8caadfdce7f0970a0171c85d4931956",
       "message": "已完成并保留已知渲染/验证边界，不声称真机、背景图视觉或大性能测试"
+    },
+    {
+      "id": "evt-2026-12-26T17:41:09.325Z-39",
+      "at": "2026-12-26T17:41:09.325Z",
+      "type": "task.claimed",
+      "taskId": "K31",
+      "from": "deepseek",
+      "message": "deepseek 认领 K31 @ dev/deepseek"
+    },
+    {
+      "id": "evt-2026-12-26T17:46:32.815Z-40",
+      "at": "2026-12-26T17:46:32.815Z",
+      "type": "task.progress",
+      "taskId": "K31",
+      "from": "deepseek",
+      "message": "记录页连续日历完成：真实原生纵向滚动+固定虚拟月轴(3–6月挂载)+rAF标题同步+今天仅显露/年月跳转；纯回归、npm test/typecheck/build、真实Edge滚轮/触屏双方向/闰日新增编辑通过。"
     }
   ]
 }

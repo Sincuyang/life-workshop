@@ -2,10 +2,10 @@ import { defaults as everyday } from "../features/timeline/materials";
 import { AgeBook } from "../features/timeline/AgeBook";
 import { ArtPicker } from "../features/timeline/CardArt";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, GalleryHorizontal, ImagePlus, Plus, X } from "lucide-react";
+import { CalendarDays, GalleryHorizontal, ImagePlus, Plus, X } from "lucide-react";
 import { useAppStore } from "../store";
 import { useTodayKey } from "../lib/useTodayKey";
-import { adjacentMonth, monthCells } from "../lib/calendar";
+import { JournalCalendar } from "../features/journal/JournalCalendar";
 import {liveQuery} from "dexie";
 import {useNavigate} from "react-router-dom";
 import {db} from "../db";
@@ -70,7 +70,6 @@ function Journal() {
     addAssets, openCreateOnDate, openEditEvent, selectEvent } = useAppStore();
   const today = useTodayKey();
   const [day, setDay] = useState(today);
-  const [month, setMonth] = useState(today.slice(0,7));
   const [mode, setMode] = useState<"calendar"|"card">("calendar");
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("内容");
@@ -90,7 +89,7 @@ function Journal() {
       for(const b of (row?.value??[]) as (Board&{id:string})[]){
         if(!linked.has(b.id)||b.mode!=="时间轴")continue;
         for(const c of b.cards){
-          if(!c.date.startsWith(month+"-")||!c.photo||c.source)continue;
+          if(!c.photo||c.source)continue;
           const entries=result.get(c.date)??[];
           entries.push({board:b.id,name:b.name,url:c.photo});result.set(c.date,entries);
         }
@@ -98,10 +97,8 @@ function Journal() {
       return result;
     }).subscribe({next:setStudioPhotos,error:()=>setStatus("画布照片暂时无法读取")});
     return ()=>subscription.unsubscribe();
-  },[month,events,activeCollectionId]);
-  const start = useRef<{ x:number; y:number } | null>(null);
+  },[events,activeCollectionId]);
   const previews = usePreviews(draft.files);
-  const cells = monthCells(month);
   const days = useMemo(() => {
     const groups = new Map<string,TimelineEvent[]>();
     for (const event of events) {
@@ -146,7 +143,7 @@ function Journal() {
   }
   function canLeave() { return !saving && (!dirty || window.confirm("放弃本次未保存的修改？")); }
   function load(date:string, event?:TimelineEvent) {
-    setDay(date); setMonth(date.slice(0,7)); setDraft(draftOf(event)); setTab("内容");
+    setDay(date); setDraft(draftOf(event)); setTab("内容");
     setDirty(false); setError(""); setStatus("");
   }
   function show(date:string, asCard=false, fresh=false) {
@@ -156,10 +153,6 @@ function Journal() {
   function close() {
     if (!canLeave()) return;
     setOpen(false); setMode("calendar"); setDraft(draftOf()); setDirty(false);
-  }
-  function changeMonth(value:string) {
-    if (!/^20\d\d-(0[1-9]|1[0-2])$|^2100-(0[1-9]|1[0-2])$/.test(value)) return;
-    setMonth(value); setDay(value === today.slice(0,7) ? today : value+"-01"); setStatus("");
   }
   async function save() {
     if (saving) return;
@@ -188,34 +181,9 @@ function Journal() {
       {switcher}
       <AgeBook/>
     </div>
-    <div className="flex items-center gap-1">
-      <button className="journal-icon" aria-label="上个月" disabled={month==="2000-01"} onClick={()=>changeMonth(adjacentMonth(month,-1))}><ChevronLeft size={20}/></button>
-      <input aria-label="年月" type="month" min="2000-01" max="2100-12" value={month} onChange={e=>changeMonth(e.target.value)} className="min-w-0 flex-1 bg-transparent text-center font-semibold"/>
-      <button className="journal-icon" aria-label="下个月" disabled={month==="2100-12"} onClick={()=>changeMonth(adjacentMonth(month,1))}><ChevronRight size={20}/></button>
-      <button className="h-10 px-2 text-sm font-medium text-primary" onClick={()=>changeMonth(today.slice(0,7))}>今天</button>
-    </div>
-    <div className="grid grid-cols-7 text-center text-xs text-muted-foreground">{[..."日一二三四五六"].map(d=><span key={d}>周{d}</span>)}</div>
-    <div className="journal-month" style={{gridTemplateRows:"repeat("+cells.length/7+",1fr)"}}
-      onTouchStart={e=>{const t=e.touches[0];start.current={x:t.clientX,y:t.clientY};}}
-      onTouchEnd={e=>{if(!start.current)return;const t=e.changedTouches[0],dx=t.clientX-start.current.x;
-        if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(t.clientY-start.current.y)*1.5)changeMonth(adjacentMonth(month,dx>0?-1:1)); start.current=null;}}>
-      {cells.map((key,i)=>{
-        if (!key) return <span key={i}/>;
-        const list = days.get(key) ?? [];
-        const photo = list.find(e=>e.contentType!=="text" && images.has(e.id));
-        const mood = list.find(e=>e.mood)?.mood;
-        const symbol=list.find(e=>e.specialConfig?.glyph)?.specialConfig?.glyph??(list.some(e=>e.eventType==="place")?"📍":"");
-        return <button key={key} data-day={key} aria-label={key+"，"+list.length+" 条记录"+(mood?"，"+mood.label:"")}
-          className="journal-day" aria-current={key===today?"date":undefined} aria-pressed={key===day} onClick={()=>show(key)}>
-          {photo?<img src={images.get(photo.id)?.[0]} alt="" loading="lazy"/>:studioPhotos.has(key)&&<img data-studio-photo src={studioPhotos.get(key)?.[0].url} alt="主题画布照片" loading="lazy"/>}
-          <span>{Number(key.slice(-2))}</span>
-          {list.length>1 && <small>{list.length}</small>}
-          {mood || symbol ? <b>{mood?.emoji||symbol}</b> : list.length>0 && <i/>}
-        </button>;
-      })}
-    </div>
+    <JournalCalendar today={today} selectedDate={day} days={days} images={images} studioPhotos={studioPhotos} onSelectDate={show}/>
     <div className="flex items-center justify-between gap-2">
-      <span className="text-xs text-muted-foreground" role="status">{status || "点日期记录 · 左右滑动换月"}</span>
+      <span className="text-xs text-muted-foreground" role="status">{status || "点日期记录 · 上下滑动浏览"}</span>
       <Button className="h-11" title={"记录 "+day} onClick={()=>show(day,false,true)}><Plus size={16}/>写一条</Button>
     </div>
 

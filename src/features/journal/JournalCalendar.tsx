@@ -1,0 +1,175 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CalendarRange, LocateFixed } from "lucide-react";
+import type { TimelineEvent } from "../../types";
+import {
+  CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, calendarMonthAtScroll, calendarMonthLabel,
+  calendarMonths, calendarVisibleWindow, monthCells, monthFromIndex, monthIndex,
+} from "../../lib/calendar";
+import { Button } from "../../components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
+
+type StudioPhoto = { board: string; name: string; url: string };
+interface Props {
+  today: string;
+  selectedDate: string;
+  days: Map<string, TimelineEvent[]>;
+  images: Map<string, string[]>;
+  studioPhotos: Map<string, StudioPhoto[]>;
+  onSelectDate: (date: string) => void;
+}
+
+const padMonth = (value: number) => String(value).padStart(2, "0");
+/**
+ * A real native scroll viewport over a fixed-height virtual month axis.
+ * Only the viewport window (plus one month on either side) is mounted, so
+ * dragging, inertia and touch gestures stay native while cross-year jumps
+ * never require loading all 101 years of day buttons.
+ */
+export function JournalCalendar({ today, selectedDate, days, images, studioPhotos, onSelectDate }: Props) {
+  const todayMonth = today.slice(0, 7);
+  const initialIndex = Math.max(0, monthIndex(todayMonth));
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<number | null>(null);
+  const [viewIndex, setViewIndex] = useState(initialIndex);
+  const [range, setRange] = useState(() => ({ start: Math.max(0, initialIndex - 1), end: Math.min(CALENDAR_TOTAL_MONTHS, initialIndex + 3) }));
+  const [trailingHeight, setTrailingHeight] = useState(0);
+  const [jumpOpen, setJumpOpen] = useState(false);
+  const initial = monthFromIndex(viewIndex).split("-").map(Number);
+  const [jumpYear, setJumpYear] = useState(initial[0]);
+  const [jumpMonth, setJumpMonth] = useState(initial[1]);
+  const currentMonth = monthFromIndex(viewIndex);
+  const months = useMemo(() => calendarMonths(range.start, range.end), [range]);
+
+  function syncFromScroll() {
+    const element = scrollRef.current;
+    if (!element) return;
+    const index = calendarMonthAtScroll(element.scrollTop, element.clientHeight, CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS);
+    setViewIndex(index);
+    const next = calendarVisibleWindow(element.scrollTop, element.clientHeight, CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, 1);
+    setRange(previous => previous.start === next.start && previous.end === next.end ? previous : next);
+  }
+  function handleScroll() {
+    if (frameRef.current !== null) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null;
+      syncFromScroll();
+    });
+  }
+  function revealTodayInMonth(index: number) {
+    const element = scrollRef.current;
+    if (!element) return;
+    const monthTop = index * CALENDAR_MONTH_HEIGHT;
+    // A full month already fits on normal viewports. On very short screens,
+    // nudge only within this month so the heading never drifts to a neighbour.
+    if (element.clientHeight >= CALENDAR_MONTH_HEIGHT) return;
+    const day = element.querySelector<HTMLElement>(`[data-day="${today}"]`);
+    if (!day) return;
+    const viewportRect = element.getBoundingClientRect();
+    const dayRect = day.getBoundingClientRect();
+    const centered = element.scrollTop + dayRect.top - viewportRect.top - Math.max(8, (element.clientHeight - dayRect.height) / 2);
+    element.scrollTop = Math.max(monthTop, Math.min(monthTop + CALENDAR_MONTH_HEIGHT - element.clientHeight, centered));
+    syncFromScroll();
+  }
+  function goToMonth(month: string, revealToday = false) {
+    const index = monthIndex(month);
+    const element = scrollRef.current;
+    if (index < 0 || !element) return;
+    const top = index * CALENDAR_MONTH_HEIGHT;
+    element.scrollTop = top;
+    setViewIndex(index);
+    setRange(calendarVisibleWindow(top, element.clientHeight || 600, CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, 1));
+    setTrailingHeight(Math.max(0, element.clientHeight - CALENDAR_MONTH_HEIGHT));
+    if (revealToday) requestAnimationFrame(() => revealTodayInMonth(index));
+  }
+  function openJump() {
+    const [year, number] = monthFromIndex(viewIndex).split("-").map(Number);
+    setJumpYear(year); setJumpMonth(number); setJumpOpen(true);
+  }
+  function confirmJump() {
+    goToMonth(`${jumpYear}-${padMonth(jumpMonth)}`);
+    setJumpOpen(false);
+  }
+
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const index = Math.max(0, monthIndex(today.slice(0, 7)));
+    const top = index * CALENDAR_MONTH_HEIGHT;
+    element.scrollTop = top;
+    setViewIndex(index);
+    setRange(calendarVisibleWindow(top, element.clientHeight || 600, CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, 1));
+    requestAnimationFrame(() => revealTodayInMonth(index));
+    return () => { if (frameRef.current !== null) cancelAnimationFrame(frameRef.current); };
+    // One-time native initial position; later today ticks must not yank a reader away from the month they browse.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      const next = calendarVisibleWindow(element.scrollTop, element.clientHeight, CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, 1);
+      setRange(previous => previous.start === next.start && previous.end === next.end ? previous : next);
+      setTrailingHeight(Math.max(0, element.clientHeight - CALENDAR_MONTH_HEIGHT));
+      syncFromScroll();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return <div className="journal-calendar" data-journal-calendar>
+    <div className="journal-calendar-toolbar">
+      <div className="min-w-0">
+        <span className="block text-[10px] font-medium tracking-wide text-muted-foreground">正在浏览</span>
+        <h2 data-calendar-current-month aria-live="polite" className="truncate text-lg font-semibold tracking-tight">{calendarMonthLabel(currentMonth)}</h2>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button type="button" data-calendar-today className="flex h-10 items-center gap-1.5 rounded-xl border bg-background px-3 text-xs font-medium text-primary hover:bg-secondary" onClick={() => goToMonth(today.slice(0, 7), true)}><LocateFixed size={15}/>今天</button>
+        <button type="button" data-calendar-jump-open className="flex h-10 items-center gap-1.5 rounded-xl border bg-background px-3 text-xs font-medium hover:bg-secondary" onClick={openJump}><CalendarRange size={15}/>年月跳转</button>
+      </div>
+    </div>
+    <div className="journal-calendar-weekdays" aria-hidden="true">{["日", "一", "二", "三", "四", "五", "六"].map(day => <span key={day}>周{day}</span>)}</div>
+    <div ref={scrollRef} data-calendar-scroll role="region" aria-label="纵向连续月历" tabIndex={0} onScroll={handleScroll} className="journal-calendar-scroll">
+      <div data-calendar-spacer className="relative" style={{ height: CALENDAR_TOTAL_MONTHS * CALENDAR_MONTH_HEIGHT + trailingHeight }}>
+        {months.map(({ index, month }) => {
+          const cells = monthCells(month);
+          const padded = cells.length === 42 ? cells : [...cells, ...Array.from({ length: 42 - cells.length }, () => "")];
+          return <section key={month} data-month={month} data-month-index={index} aria-label={calendarMonthLabel(month)} className="journal-calendar-month" style={{ top: index * CALENDAR_MONTH_HEIGHT, height: CALENDAR_MONTH_HEIGHT }}>
+            <div className="journal-calendar-month-heading" data-month-heading={month}><span>{calendarMonthLabel(month)}</span><span className="h-px min-w-4 flex-1 bg-border"/>{month === todayMonth && <small className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium text-accent-foreground">本月</small>}</div>
+            <div className="journal-month journal-calendar-grid">
+              {padded.map((key, position) => {
+                if (!key) return <span key={month + "-pad-" + position} aria-hidden="true"/>;
+                const list = days.get(key) ?? [];
+                const photo = list.find(event => event.contentType !== "text" && images.has(event.id));
+                const mood = list.find(event => event.mood)?.mood;
+                const symbol = list.find(event => event.specialConfig?.glyph)?.specialConfig?.glyph ?? (list.some(event => event.eventType === "place") ? "📍" : "");
+                return <button type="button" key={key} data-day={key} aria-label={key + "，" + list.length + " 条记录" + (mood ? "，" + mood.label : "")}
+                  className="journal-day" aria-current={key === today ? "date" : undefined} aria-pressed={key === selectedDate} onClick={() => onSelectDate(key)}>
+                  {photo ? <img src={images.get(photo.id)?.[0]} alt="" loading="lazy"/> : studioPhotos.has(key) && <img data-studio-photo src={studioPhotos.get(key)?.[0].url} alt="主题画布照片" loading="lazy"/>}
+                  <span>{Number(key.slice(-2))}</span>
+                  {list.length > 1 && <small>{list.length}</small>}
+                  {mood || symbol ? <b>{mood?.emoji || symbol}</b> : list.length > 0 && <i/>}
+                </button>;
+              })}
+            </div>
+          </section>;
+        })}
+      </div>
+    </div>
+    <Dialog open={jumpOpen} onOpenChange={setJumpOpen}>
+      <DialogContent data-calendar-jump className="w-[min(360px,calc(100vw-24px))]">
+        <DialogHeader>
+          <DialogTitle>跳转到年月</DialogTitle>
+          <DialogDescription>只移动日历到目标月份，不会修改已选日期或事件。</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-3 py-1">
+          <label className="grid gap-1.5 text-xs font-medium">年份<select data-calendar-jump-year value={jumpYear} onChange={event => setJumpYear(Number(event.target.value))} className="h-11 rounded-xl border bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-ring">{Array.from({ length: 101 }, (_, index) => 2000 + index).map(year => <option key={year} value={year}>{year}年</option>)}</select></label>
+          <label className="grid gap-1.5 text-xs font-medium">月份<select data-calendar-jump-month value={jumpMonth} onChange={event => setJumpMonth(Number(event.target.value))} className="h-11 rounded-xl border bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-ring">{Array.from({ length: 12 }, (_, index) => index + 1).map(number => <option key={number} value={number}>{number}月</option>)}</select></label>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="secondary" onClick={() => setJumpOpen(false)}>取消</Button>
+          <Button type="button" data-calendar-jump-go onClick={confirmJump}>前往 {jumpYear}年{jumpMonth}月</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </div>;
+}
