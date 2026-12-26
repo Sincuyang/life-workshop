@@ -71,3 +71,8 @@
 - `src/pages/Studio.tsx` 用现有 Dexie `liveQuery` 监听当前栏目 `studio.v1.*`，检测外部/同步写入后重载最新作品、清空过期 undo/选择并提示；本地 `save` 经 `pending` 串行，在读写事务内比较实际存储与保存前快照，过期则拒绝覆盖并重载最新值、提示本次未保存。保留 K11 上限校验和 K13 素材规则，不改 Worker、同步协议、schema、依赖或视觉。
 - 新增 `scripts/studio-sync-smoke.cjs`（临时 Edge profile、真实 IndexedDB）；严格模式验证 `npm test`、`npm run typecheck`、隔离构建 `artifacts/context/k14-build`（1835 模块，主 JS 1,163.37 kB / gzip 365.16 kB，仅 >500 kB 警告）、标准 `studio-smoke` 及新检查 `STUDIO_SYNC_REFRESH_CHECK_PASSED` 全部通过。定向场景证实外部改名/新增卡后自动刷新并提示，随后本地编辑保存仍保留远端新卡。
 - 回写 K14 状态/记录、K09 未关闭、DATA_MODEL、INTERACTION、FEATURES、TESTING、CURRENT_STATE、HANDOFF。K14 关闭；未真实连接生产 Worker 或两台真机，K04/K06、K09/K10 与 K11 端到端验证仍保留。
+
+## 2026-12-26 · K07 删除栏目/工作空间清理归属设置 · dev/deepseek
+
+- 新增纯 `src/lib/collectionSettings.ts`；`src/store.ts` 的 `deleteCollection` 与 `deleteWorkspace` 在既有删除事务中同步移除被删栏目的 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*`，保留其它栏目与全局素材/模板/分类/市场/偏好（D11）。修复孤立设置残留并继续备份/同步的问题；不新增素材自动清理策略。
+- 验证：`npm test` 新增四类键断言并通过，`npm run typecheck` 通过；真实隔离浏览器 `studio-links-smoke.cjs` 追加 `COLLECTION_DELETE_BROWSER_CHECK_PASSED`，证实删栏目/工作空间后四类 settings、对应事件/容器消失，原栏目 `studio.v1.*` 保留，K12/K13 断言仍通过。未重复构建/Studio 全流程/备份浏览器（不影响）。K07 关闭；未使用素材保留策略按 D11，后续可由产品另定清理流程。

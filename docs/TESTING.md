@@ -49,7 +49,7 @@
 
 本地 Vite 在 127.0.0.1:5173 时，执行 `node --experimental-websocket scripts/restore-browser-smoke.cjs`（可用 `EDGE_PATH` 指定 Edge）。它新建随机调试端口和临时浏览器配置，不读取日常浏览器数据；通过应用真实的 Dexie 数据库与 `restoreBackup` 执行 merge，检查新栏目/事件/人物/画布/艺术方案/市场副本，再实际打开恢复的画布断言 6 张卡渲染且无运行时异常，通过时输出 `REAL_BROWSER_RESTORE_CHECK_PASSED`。当前合成备份的素材只有元数据、没有 Blob；没有点击备份页的文件导入，也未覆盖含真实媒体的导出文件、连续两次 merge、大数据或中断。需要发布级确认时，用全新隔离配置按 UI 导入实际导出文件并复核，禁止使用日常配置或真实用户库。
 
-`node --experimental-websocket scripts/studio-links-smoke.cjs` 同样需要本地 5173 与临时 Edge。它经真实 store/Dexie 建画布摘要并复制，检查原/副本关联、第二入口拒绝、解除后重新关联与最终单入口；通过输出 `STUDIO_LINKS_BROWSER_CHECK_PASSED`。随后同一脚本验证 K13：被 `studio.v1.*` 画布卡片/附件或 `axis.art.v1.*` 背景/节点引用的素材不能 `deleteAsset`，库/Blob 仍存在；无引用素材可删；`deleteEvent` 不清理 settings 仍引用的孤立素材；访问图库页断言显示具体引用来源且删除按钮禁用。通过输出 `ASSET_USAGE_BROWSER_CHECK_PASSED`。这是针对数据/状态的隔离浏览器检查，未覆盖所有视觉或旧重复摘要数据迁移。
+`node --experimental-websocket scripts/studio-links-smoke.cjs` 同样需要本地 5173 与临时 Edge。它经真实 store/Dexie 建画布摘要并复制，检查原/副本关联、第二入口拒绝、解除后重新关联与最终单入口；通过输出 `STUDIO_LINKS_BROWSER_CHECK_PASSED`。随后同一脚本验证 K13：被 `studio.v1.*` 画布卡片/附件或 `axis.art.v1.*` 背景/节点引用的素材不能 `deleteAsset`，库/Blob 仍存在；无引用素材可删；`deleteEvent` 不清理 settings 仍引用的孤立素材；访问图库页断言显示具体引用来源且删除按钮禁用。通过输出 `ASSET_USAGE_BROWSER_CHECK_PASSED`。最后验证 K07：新建工作空间/栏目及事件、四类栏目 settings 后删除栏目/工作空间，断言四个键与事件/容器消失且其它栏目 settings 保留，输出 `COLLECTION_DELETE_BROWSER_CHECK_PASSED`。这是针对数据/状态的隔离浏览器检查，未覆盖所有视觉或旧重复摘要数据迁移。
 
 `node --experimental-websocket scripts/studio-sync-smoke.cjs` 是 K14 的定向严格检查：独立 Edge profile/IndexedDB 打开画布后直接更新同一 settings 行模拟同步落库，等待编辑器自动采用远端改名/新卡并显示提示，再通过真实受控输入保存本地改名，确认最终本机名称与远端新增卡同时存在，输出 `STUDIO_SYNC_REFRESH_CHECK_PASSED`。它不等同于真实 Worker/两设备端到端，但覆盖 Studio 对同一 IndexedDB 外部写入的刷新与不再用旧数组覆盖；K14 改动触及 Studio 运行路径，另跑标准 `studio-smoke` 检查保存、编辑和媒体回归。
 

@@ -2,7 +2,7 @@
 
 本文件面向下一次接手，记录项目事实、证据与待办，不依赖任何模型的聊天历史。当前可操作摘要见 [CURRENT_STATE](CURRENT_STATE.md)，问题编号见 [KNOWN_ISSUES](KNOWN_ISSUES.md)，长期取舍见 [DECISIONS](DECISIONS.md)。
 
-> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K12、K13、K14 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。分别见第 13–18 节，其余状态见最新测试与问题表。
+> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K12、K13、K14、K07 已修复并经隔离/真实浏览器验证，K15–K19 按标准模式合并修复并通过纯逻辑与类型检查。分别见第 13–19 节，其余状态见最新测试与问题表。
 
 **用户阶段约束（2026-12-26）：** 当前优先功能完整、业务逻辑正确、数据与系统稳定。界面只需整洁可操作，不投入视觉美化；遵循现有架构/文档，业务逻辑、数据模型、状态和 UI 解耦，尽可能复用现有实现，不硬编码、不新增框架/依赖/复杂架构、不擅改核心交互或删除既有功能。核心架构或复杂交互的取舍要记录备选并等待确认；高级 UI、复杂交互与架构审查留给后续更强模型。每个任务完成都需回写实际完成内容、文件、数据结构变化、测试、未决问题、技术债与需高级模型优化项。
 
@@ -93,7 +93,7 @@
 - **高风险：**
   - K11：接管时静态确认一个栏目的全部作品是一条 `studio.v1.*` settings 行，可超过 Worker 5,000,000 字符硬限并阻断整库同步。DeepSeek 已实现客户端写入防护、同步前拒绝与自动回归（第 13 节）；仍待真实 Worker/设备端到端复验，**状态为已缓解未关闭**。
   - K02：接管时 merge 只写三个活动设置，主题作品（含 `axis.art.v1.*`）、人物/档案/市场设置不迁移，复制事件的 `studioId` 保留且悬空。DeepSeek 已实现 merge 设置复制、引用/市场安装重映射和回归，并在真实隔离浏览器 IndexedDB 验证且实际打开恢复画布（第 14 节）；**已修复**，剩余 Blob 文件导入/连续 merge 为补充覆盖。
-- **中/中低：** K05（StudioBox 副本仅取部分字段，有 `coverAssetId` 的图可能副本不带媒体）；K07（删除栏目/工作空间未清理相关设置）仍待修。K12、K13、K15–K19 已修复，见第 15–17 节。
+- **中/中低：** K05（StudioBox 副本仅取部分字段，有 `coverAssetId` 的图可能副本不带媒体）仍待修。K12、K13、K15–K19、K07 已修复，见第 15–17、19 节。
 - **既有测试漂移/测试可靠性，代码或运行确认：** K01（旧 UI 脚本依赖旧选择器/线宽）、K03（Service Worker activate 清理所有其它 cache 名）、K09（一次 `spaces` CDP 截图超时，第二次通过，根因未知）、K10（独立测试模块直接运行空跑返回 0）。
 - **待双端/实测或需求确认：** K14 已修复并用同一 IndexedDB 外部更新模拟验证（第 18 节，仍非真双设备）；K04（窄屏与触控判定差异）、K06（发布/真机/同步环境未验）。
 
@@ -119,7 +119,7 @@
 ## 10. 建议下一位接手者的顺序
 
 1. 读 [AGENTS](../AGENTS.md)、本文件和 [CURRENT_STATE](CURRENT_STATE.md)，确认 `git rev-parse --show-toplevel`、`git status --short --branch`、`git log -1`；不要清理用户数据或无视已有工作树改动。
-2. K02/K12/K13/K14 已修复并关闭；K11（第 13 节，D06）仍待真实部署/设备阶段复验，勿把修复扩成未经授权的媒体架构或备份协议迁移。下一优先是 K05/K07 的数据保留与删除策略确认/修复。
+2. K02/K07/K12/K13/K14 已修复并关闭；K11（第 13 节，D06）仍待真实部署/设备阶段复验，勿把修复扩成未经授权的媒体架构或备份协议迁移。下一优先是 K05 的副本完整边界。
 3. K16–K19 已按低风险批量修复、与 K15 同批验证提交（第 17 节）；K09/K10 测试可靠性按需穿插。K12/K13 已分别见第 15、16 节。
 4. 处理或隔离 K09/K10 测试可靠性，再相信浏览器通过结果；K01 的旧脚本先复现选择器漂移再单独修正脚本，不能删断言换绿。K08 的兼容/大媒体容量和 K04 跨端触控需要更重环境，按风险排序。
 5. 保留 `main` 的交接快照；不 force push，不重置公共历史，不提交密钥、环境变量、私人照片或真实备份。
@@ -206,3 +206,9 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 - **问题与范围：** K14 为 Studio 只读取一次 settings、同步拉取更新后仍用旧内存数组整体保存，可能覆盖其它设备内容。修改限定于 `src/pages/Studio.tsx`、新增真实浏览器测试 `scripts/studio-sync-smoke.cjs` 与文档；遵循现有 Dexie/Zustand 架构，不改同步协议、Worker、schema、依赖、视觉。
 - **实现：** 导入 Dexie `liveQuery` 订阅当前 `studio.v1.*`，等当前 `pending` 保存链稳定且无更新写入时重读；与实际保存快照 `savedRaw` 不同的外部值会替换 `projects/savedProjects/savedChars/savedRaw`、清空旧 undo/选择/面板并提示重新确认。`save` 通过 `pending` 串行，读写事务内比较实际存储序列化值与保存前快照，不一致则内部冲突，不写覆盖、重新载入最新行并提示“本次改动未保存”。自身写入回声以快照去重；保留 K11 上限检查与 K13 引用逻辑。
 - **验证：** 新增定向严格检查 `node --experimental-websocket scripts/studio-sync-smoke.cjs`：真实临时 Edge/IndexedDB 中打开画布，外部直接写入改名“远端更新画布”并新增 `remote-card`，等编辑器自动显示并提示，再经受控输入保存“本机继续编辑”；最终数据库保留本地名称且两张卡 `local-card`/`remote-card` 都在，输出 `STUDIO_SYNC_REFRESH_CHECK_PASSED`。完整 `npm test` 退出 0；`npm run typecheck` 退出 0；隔离 `npm run build -- --outDir artifacts/context/k14-build` 退出 0（1835 模块，主 JS 1,163.37 kB / gzip 365.16 kB，CSS 108.46 kB，仅 >500 kB 提示）；受影响的标准 `studio-smoke` 退出 0（包含保存上限断言）。未连接真实 Worker/真双设备；外部直接写同一 IndexedDB 与 CloudSync apply 后 `initialize` 的落库效果等价，仍非端到端生产验收。文档回写 K14/K09、DATA_MODEL、INTERACTION、FEATURES、TESTING、CURRENT_STATE、CHANGELOG；无 schema/备份/同步协议变化。K14 关闭，K11 真 Worker/设备、K04/K06 仍保留。
+
+## 19. 后续开发任务：K07 删除栏目/工作空间清理归属设置 · 2026-12-26
+
+- **策略/约束（D11）：** 删除栏目/工作空间是删除其业务内容，应同步清理 `studio.v1.<id>`、`axis.art.v1.<id>`、`people:<id>`、`profile:<id>`，但保留其它栏目、全局模板/分类/市场/偏好与图库素材；不新增自动清理素材策略，避免误删共享素材。遵循用户当前阶段数据可靠、最小改动、无新架构依赖，按标准偏严格：完整 `npm test`、类型检查与受影响的真实浏览器数据脚本；不需重跑构建、Studio 全交互或备份浏览器。
+- **文件：** 新增纯 `src/lib/collectionSettings.ts` 返回四类键；`src/store.ts` 的 `deleteWorkspace` 在事务内批量删除被删工作空间所有栏目键，`deleteCollection` 删除该栏目键；两个事务均包含 `db.settings`。`scripts/regression.cjs` 新增键集合断言；`scripts/studio-links-smoke.cjs` 末尾追加真实 IndexedDB 删除场景，输出 `COLLECTION_DELETE_BROWSER_CHECK_PASSED`：删除后四类设置/事件/容器消失，原栏目 `studio.v1.*` 保留，工作空间删除同样清理剩余栏目键。文档同步 K07、D11、DATA_MODEL、INTERACTION、FEATURES、TESTING、CURRENT_STATE、CHANGELOG、本文件。
+- **测试：** `npm test` 退出 0（新增输出 `Collection deletion removes only its four scoped settings keys`）；`npm run typecheck` 退出 0；`node --experimental-websocket scripts/studio-links-smoke.cjs` 退出 0，K12/K13 既有断言仍全部通过并新增 K07 输出。最终 context check/audit 见 CURRENT_STATE。未修改 schema/备份/同步/依赖；素材库中只被已删除 settings 引用的素材可能成为未使用项，按 D11 保留由用户管理，这是已记录策略而非残留 bug。K07 关闭；下一优先 K05，K04/K06/K09/K10/K11 端到端仍保留。

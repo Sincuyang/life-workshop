@@ -40,6 +40,7 @@ import { AXIS, FIXED_CARD_SCREEN_SCALE, dateToAxisX } from "./features/timeline/
 import { randomCardTint } from "./features/timeline/cardTints";
 import { buildDuplicateEvent, findStudioSummaryConflict, STUDIO_SUMMARY_CONFLICT_MESSAGE } from "./lib/studioLinks";
 import { findSettingsAssetUsage } from "./lib/assetUsage";
+import { collectionSettingKeys } from "./lib/collectionSettings";
 
 interface EventPatch {
   personId?:string;
@@ -1047,9 +1048,10 @@ export const useAppStore = create<AppState>((set, get) => {
       for (const eventId of eventIds) await get().deleteEvent(eventId);
       const collectionIds = get().collections.filter((item) => item.workspaceId === id).map((item) => item.id);
       const relationIds = get().contentRelations.filter((relation) => relation.targetType === "collection" && collectionIds.includes(relation.targetId)).map((relation) => relation.id);
-      await db.transaction("rw", db.workspaces, db.collections, db.contentRelations, async () => {
+      await db.transaction("rw", db.workspaces, db.collections, db.contentRelations, db.settings, async () => {
         await db.collections.bulkDelete(collectionIds);
         await db.contentRelations.bulkDelete(relationIds);
+        await db.settings.bulkDelete(collectionIds.flatMap(collectionSettingKeys));
         await db.workspaces.delete(id);
       });
       const next = get().workspaces.find((item) => item.id !== id)!;
@@ -1081,9 +1083,10 @@ export const useAppStore = create<AppState>((set, get) => {
       const eventIds = get().events.filter((event) => event.collectionId === id).map((event) => event.id);
       for (const eventId of eventIds) await get().deleteEvent(eventId);
       const relationIds = get().contentRelations.filter((relation) => relation.targetType === "collection" && relation.targetId === id).map((relation) => relation.id);
-      await db.transaction("rw", db.collections, db.contentRelations, async () => {
+      await db.transaction("rw", db.collections, db.contentRelations, db.settings, async () => {
         await db.collections.delete(id);
         await db.contentRelations.bulkDelete(relationIds);
+        await db.settings.bulkDelete(collectionSettingKeys(id));
       });
       const next = get().collections.find((item) => item.workspaceId === target.workspaceId && item.id !== id)!;
       await db.settings.put({ key: "activeCollectionId", value: next.id });

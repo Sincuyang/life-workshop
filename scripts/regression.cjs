@@ -453,6 +453,13 @@ console.log("Catalog category binding, draft exclusion and published versions pa
 }
 
 {
+ const {collectionSettingKeys}=load("lib/collectionSettings");
+ assert.deepEqual(collectionSettingKeys("col-x"),["studio.v1.col-x","axis.art.v1.col-x","people:col-x","profile:col-x"]);
+ assert.equal(new Set(collectionSettingKeys("col-x")).size,4);
+ console.log("Collection deletion removes only its four scoped settings keys");
+}
+
+{
  const {photoSize,resizePhoto}=load("features/timeline/photoSize");
  for(const [w,h] of [[1600,900],[900,1600],[512,512],[400,4200],[6000,680]]){
  const a=photoSize(w,h,320);

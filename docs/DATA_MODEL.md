@@ -14,6 +14,8 @@
 
 `studio.v1.*` 是单条并发写入单元（K14）：Studio 用 Dexie `liveQuery` 监听本栏目行，外部/同步写入与已保存快照不同时重载内存并清空旧 undo；本地保存串行化，在读写事务内比较实际存储与保存前快照，不一致时拒绝覆盖并重载最新值。该保护不改变行结构或同步冲突协议。
 
+栏目归属设置的删除遵循 D11：删除栏目时移除该 ID 的 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*`；删除工作空间时清理其下所有栏目的这些键。素材库和全局模板/分类/偏好不在此清理范围，素材仍按图库引用规则管理（K07/K13）。
+
 ## 导出与传输
 
 - 完整备份格式 life-workshop.full-backup。inspectBackupText 检查版本 1–5、必要数组、附件和校验和；缺少的部分旧表补空。replace 会清表并恢复原 ID 与 settings；merge 为工作空间/栏目/事件/素材/人物/重要事件等创建新 ID（画布 ID 仅栏目内使用故保留）并重映射引用。merge 将每个恢复栏目的 `studio.v1.*`、`axis.art.v1.*`、`people:*`、`profile:*` 复制到新栏目键：卡片 `source`、`fileIds`、事件 `personId`/`studioId`、艺术方案 `photo`/节点 `asset`/`overrides` 指向恢复副本；失效的个人引用不保留旧 ID。`life.market.v1` 追加为安装副本并重映射分类/模板/图标引用，收藏按名称去重；`lifeBirthday` 仅在当前库没有时采用备份值；主题、相机等设备偏好不导入。详见 [D07](DECISIONS.md) 与 [K02](KNOWN_ISSUES.md)。校验不等于加密，备份可能含照片和私人资料。
