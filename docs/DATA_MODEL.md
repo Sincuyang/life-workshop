@@ -22,7 +22,7 @@
 
 - 作品仍在当前栏目 `studio.v1.<collectionId>` 的作品数组。Board 可带 topic、start、end、axisLabel、ticks、background 和 wires。无值沿用旧布局，刻度默认显示。自定义轴沿用数组顺序，图层顺序独立。单幅最多 500 个元素，手动连线最多 2000 条，只允许同幅作品内两个不同的有效节点。删除节点移除其手动连线，子节点重新挂到仍保留的上级。
 - Card 新增可选的 kind、rotation、opacity、layer、locked、group、crop、video、points 和 color。旧卡默认无旋转、不透明、未锁定。裁剪存四边百分比，照片和背景写入缩放后的图片数据，视频内嵌 MP4、WebM 或 Ogg，单个上限 8 MiB。画布蓝图沿用 v1 和 24,000,000 字节上限，分享前检查隐私。旧客户端可能忽略新属性或不识别自定义轴。整幅复制、导入、助手另存均生成新作品 ID，剪贴板副本重映射组、父子及内部连线。
-- 通过 store.createEvent 生成普通时间线摘要，事件可选 studioId 指向同一栏目作品，摘要标题和内容是放置时的快照。页面使用 `/timeline?studioCard=<事件ID>` 定位，`/studio?board=<作品ID>` 打开，均受当前栏目约束。删除摘要不删除作品，删除作品不级联删除事件，缺失时提示并回到事件详情。StudioBox 仍复制部分信息。
+- 通过 store.createEvent 生成普通时间线摘要，事件可选 studioId 指向同一栏目作品，摘要标题和内容是放置时的快照。同一栏目的一幅作品最多有一个摘要入口：`linkStudioEvent` 事务内拒绝第二入口，`duplicateEvent` 复制的普通事件会移除 studioId 而保持独立。页面使用 `/timeline?studioCard=<事件ID>` 定位，`/studio?board=<作品ID>` 打开，均受当前栏目约束。删除摘要不删除作品，删除作品不级联删除事件，缺失时提示并回到事件详情。StudioBox 仍复制部分信息。
 - 不改 Dexie 表、备份版本和同步协议。设置仍随全量备份与现有同步路径传输。追加恢复可能缺少作品，详见 K02。相关跨设备恢复未验，不能依赖时间线摘要恢复画布。
 
 ## 任何持久化变更前

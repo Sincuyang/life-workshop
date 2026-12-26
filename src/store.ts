@@ -38,6 +38,7 @@ import type {
 } from "./types";
 import { AXIS, FIXED_CARD_SCREEN_SCALE, dateToAxisX } from "./features/timeline/coords";
 import { randomCardTint } from "./features/timeline/cardTints";
+import { buildDuplicateEvent, findStudioSummaryConflict, STUDIO_SUMMARY_CONFLICT_MESSAGE } from "./lib/studioLinks";
 
 interface EventPatch {
   personId?:string;
@@ -555,6 +556,10 @@ export const useAppStore = create<AppState>((set, get) => {
         const projects=(await db.settings.get("studio.v1."+collectionId))?.value;
         if(!item||item.collectionId!==collectionId||!Array.isArray(projects)||!projects.some(p=>p.id===boardId))throw Error("事件或作品已变更，请重新打开");
         if(detach?item.studioId!==boardId:!!item.studioId&&item.studioId!==boardId)throw Error("事件已关联其他作品");
+        if(!detach){
+          const siblings=await db.events.where("collectionId").equals(collectionId).toArray();
+          if(findStudioSummaryConflict(siblings,eventId,boardId,collectionId))throw Error(STUDIO_SUMMARY_CONFLICT_MESSAGE);
+        }
         const next={...item,studioId:detach?undefined:boardId,updatedAt:new Date().toISOString()};
         await db.events.put(next);
         return next;
@@ -889,16 +894,7 @@ export const useAppStore = create<AppState>((set, get) => {
       }));
       const copiedBlocks = get().contentBlocks.filter((block) => block.eventId === id).map((block) => ({ ...block, id: createId("blk"), eventId: copyId, createdAt: now, updatedAt: now }));
       const copiedIntervals = get().activityIntervals.filter((interval) => interval.eventId === id).map((interval) => ({ ...interval, id: createId("interval"), eventId: copyId, createdAt: now, updatedAt: now }));
-      const copy: TimelineEvent = {
-        ...source,
-        id: copyId,
-        title: `${source.title.slice(0, 52)} · 副本`,
-        x: Math.min(3400 - source.width, source.x + 36),
-        y: Math.min(1500 - source.height, source.y + 36),
-        coverAssetId: source.coverAssetId,
-        createdAt: now,
-        updatedAt: now,
-      };
+      const copy = buildDuplicateEvent(source, copyId, now);
       await db.transaction("rw", db.events, db.assetRefs, db.contentBlocks, db.eventContentNodes, db.activityIntervals, async () => {
         await db.events.put(copy);
         await db.assetRefs.bulkPut(copiedRefs);

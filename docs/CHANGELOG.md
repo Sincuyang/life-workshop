@@ -48,3 +48,8 @@
 - 回归：`npm test`（原 `regression.cjs` + 新 `restore-regression.cjs`）退出 0，`npm run typecheck` 退出 0，隔离 `npm run build -- --outDir artifacts/context/k02-build` 退出 0（1833 模块，主 JS 1,158.62 kB / gzip 363.53 kB，CSS 108.44 kB，仅 >500 kB 警告）。新回归覆盖 merge/replace、现有数据保留、完整引用映射、安装历史、生日优先级与孤儿设置不落库。
 - 真实隔离浏览器补充验证：新增 `scripts/restore-browser-smoke.cjs`，在临时 Edge profile 的真实 IndexedDB 上执行 merge，起始 1 栏目/6 事件恢复为 2 栏目/7 事件，画布 2 幅、引用/艺术方案/人物/市场副本正确；实际打开恢复画布渲染 6 张卡且无运行时异常，输出 `REAL_BROWSER_RESTORE_CHECK_PASSED`。`restore-regression.cjs` 导出合成数据供其复用。
 - 同步更新 [已知问题](KNOWN_ISSUES.md) K02、[数据合同](DATA_MODEL.md)、[交互](INTERACTION.md)、[能力](FEATURES.md)、[测试](TESTING.md)、[决策 D07](DECISIONS.md)、[当前状态](CURRENT_STATE.md) 与 [交接](HANDOFF.md)。**K02 已修复并验证**；仍待非阻断的补充覆盖（含真实 Blob 的导出文件从备份页导入、连续两次 merge、大数据/中断）。未改备份 v5、Dexie schema、导出逻辑或 Worker，未部署/发布。
+
+## 2026-12-26 · K12 主题画布摘要入口唯一性 · dev/deepseek
+
+- 新增纯逻辑 `src/lib/studioLinks.ts` 与浏览器回归 `scripts/studio-links-smoke.cjs`；`src/store.ts` 的 `duplicateEvent` 复制时移除 `studioId` 得到独立事件，`linkStudioEvent` 在事务内同栏目/同画板发现其它入口即拒绝，解除仍允许。保持 PinBoard 原有单入口交互；无新依赖、无界面样式修改、无数据结构/表/备份/同步协议变更。
+- 验证：`npm test` 通过并新增摘要链接纯逻辑断言；`npm run typecheck` 通过；真实隔离 Edge profile 的 `STUDIO_LINKS_BROWSER_CHECK_PASSED` 证明副本/数据库无 `studioId`、原摘要仍关联、第二入口被拒、解除后可重新关联且最终仅一条。更新 K12 状态/修复记录、DATA_MODEL、INTERACTION、FEATURES、TESTING、CURRENT_STATE、HANDOFF；K12 关闭。历史重复入口未自动迁移，仍由 PinBoard 逐条解除；不擅动用户数据。

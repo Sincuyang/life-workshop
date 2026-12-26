@@ -2,7 +2,9 @@
 
 本文件面向下一次接手，记录项目事实、证据与待办，不依赖任何模型的聊天历史。当前可操作摘要见 [CURRENT_STATE](CURRENT_STATE.md)，问题编号见 [KNOWN_ISSUES](KNOWN_ISSUES.md)，长期取舍见 [DECISIONS](DECISIONS.md)。
 
-> **2026-12-26 后续进展：** K11 已实现客户端修复、自动化回归和文档回写，仍待真实 Worker/设备端到端复验；K02 已修复，并经内存替身回归、真实隔离浏览器 IndexedDB merge 与实际画布渲染验证。分别见第 13、14 节，其余状态见最新测试与问题表。
+> **2026-12-26 后续进展：** K11 客户端防护已实现，仍待真实 Worker/设备端到端复验；K02、K12 已修复，并经内存替身/纯逻辑与真实隔离浏览器验证。分别见第 13–15 节，其余状态见最新测试与问题表。
+
+**用户阶段约束（2026-12-26）：** 当前优先功能完整、业务逻辑正确、数据与系统稳定。界面只需整洁可操作，不投入视觉美化；遵循现有架构/文档，业务逻辑、数据模型、状态和 UI 解耦，尽可能复用现有实现，不硬编码、不新增框架/依赖/复杂架构、不擅改核心交互或删除既有功能。核心架构或复杂交互的取舍要记录备选并等待确认；高级 UI、复杂交互与架构审查留给后续更强模型。每个任务完成都需回写实际完成内容、文件、数据结构变化、测试、未决问题、技术债与需高级模型优化项。
 
 ## 1. 角色与 Git 基线
 
@@ -34,7 +36,7 @@
 ## 4. 未完成、未验证与边界
 
 - GPT 的最后一批改动没有独立可追溯的小提交，DeepSeek 只能保存为一个模型交接快照，无法在历史中还原 GPT 每一步意图。后续修复不要假设快照内每个新功能都已由用户验收。
-- 接管时的 K01–K08 中 **K02 已由 DeepSeek 修复并关闭**；其余未关闭。接管时新增 K09（浏览器回归间歇失败，根因未知）、K10（直接运行 `creative-checks.cjs` 会空跑返回 0），以及静态审查记录的 K11–K19；后续 K11 已实现客户端修复与回归但待真实 Worker/设备复验，仍不关闭。详见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。
+- 接管时的 K01–K08 中 **K02 已由 DeepSeek 修复并关闭**；其余未关闭。接管时新增 K09（浏览器回归间歇失败，根因未知）、K10（直接运行 `creative-checks.cjs` 会空跑返回 0），以及静态审查记录的 K11–K19；后续 K11 已实现客户端修复与回归但待真实 Worker/设备复验，仍不关闭；K12 已修复并关闭（第 15 节）。详见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。
 - 未执行 Android Gradle/APK 构建、安装/升级/离线启动、真机触控、软件键盘与安全区验证，未操作真实用户库、真实媒体或生产同步端点，未部署 Worker/PWA/APK，也未做亮暗截图的自动像素差分。
 - 已存在的 `dist/` 是工件而非源码，且时间早于最后一批源码修改；DeepSeek 的验证构建写到忽略目录 `artifacts/context/deepseek-baseline`，没有刷新 `dist/`。不能把当前 `dist/` 当作已验证发布。
 - 接管检查时已有开发服务监听 `127.0.0.1:5173`（Node PID 24284，创建于 19:57:56，命令为项目 `node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort`），早于本次 DeepSeek 接管会话，具体启动者未知。最初复用且未终止；K11 验证出现多次浏览器抖动后，DeepSeek 在核对命令行与端口归属后停止旧 PID，并启动新的隔离测试用 Vite 进程（检查时 PID 28012）。这是测试基础设施进程，不是用户数据；后续接手仍需重新核对实际 PID/归属并自行清理。浏览器检查各自使用独立临时 Edge 配置并自行关闭；原 GPT 截图证据已复制到忽略目录中的 `*-gpt-handoff` 副本后再写新运行结果。
@@ -107,7 +109,7 @@
 ## 9. 尚未确定的设计决策
 
 - K02：已由 D07 选定并实现“栏目内画布/方案 ID 保留、跨记录 ID/引用重映射、市场安装追加副本、生日当前优先、设备偏好不导入”；内存回归与真实隔离浏览器画布渲染已通过，含 Blob 的整份导出文件导入与连续 merge 仍属补充测试。
-- K12/K13：一幅作品是否只允许一个摘要入口；被画布/艺术视图引用的图库素材，其删除应从引用注册或统一扫描阻止/提示，还是允许断链？当前界面分别隐含“一入口”和“仅事件引用才阻止删除”，需以数据合同决定。
+  - K12 已按现有 PinBoard 单入口交互修复（副本独立、store 阻止第二入口）；K13 尚未决定是补引用登记还是删除前统一扫描阻止/提示，当前界面“仅事件引用才阻止删除”与画布/艺术引用现状不符，需在实现时记录并保持 store 与 UI 一致。
 - K05/K07：事件/栏目复制的完整性与删除后的保留策略未确定；需先决定隐私、媒体体积及引用语义，再修。
 - K08：画布视频嵌入上限、蓝图 24 MB 上限与旧客户端缺字段时的降级策略是否接受，尚无完整跨版本结论；不擅自改数据协议。
 - D06 已决定 K11 采用“客户端前置校验 + 旧超限数据仅允许缩小 + 同步前拒绝”，不迁移媒体存储架构；D07 已决定 K02 的追加恢复副本/引用/安装语义，代价与边界见 [DECISIONS](DECISIONS.md)。K05/K07/K08 等待决问题仍在。D01–D07 之外，复杂 UI 重构、时间轴交互重设计、移动端体验体系与架构大改由用户留给 GPT，DeepSeek 本阶段不自行扩展范围。
@@ -116,7 +118,7 @@
 
 1. 读 [AGENTS](../AGENTS.md)、本文件和 [CURRENT_STATE](CURRENT_STATE.md)，确认 `git rev-parse --show-toplevel`、`git status --short --branch`、`git log -1`；不要清理用户数据或无视已有工作树改动。
 2. K02（第 14 节，D07）已修复并关闭；K11（第 13 节，D06）的最小修复、自动回归和文档已完成并独立提交，后续在真实部署/设备阶段复验。勿把修复扩成未经授权的媒体架构或备份协议迁移。下一高优先是 **K12/K13** 的数据关系和删除保护。
-3. 其次修可在纯逻辑/组件层安全覆盖的问题：K12 摘要唯一性/管理语义、K13 素材删除保护、K16–K19 人生树/艺术控件状态，逐项先写失败用例；K14 用两个隔离 profile 尝试复现，未复现时保持未知，不以猜测改核心同步。
+3. 其次修可在纯逻辑/组件层安全覆盖的问题：K13 素材删除保护、K16–K19 人生树/艺术控件状态，逐项先写失败用例；K14 用两个隔离 profile 尝试复现，未复现时保持未知，不以猜测改核心同步。K12 已修复，见第 15 节。
 4. 处理或隔离 K09/K10 测试可靠性，再相信浏览器通过结果；K01 的旧脚本先复现选择器漂移再单独修正脚本，不能删断言换绿。K08 的兼容/大媒体容量和 K04 跨端触控需要更重环境，按风险排序。
 5. 保留 `main` 的交接快照；不 force push，不重置公共历史，不提交密钥、环境变量、私人照片或真实备份。
 
@@ -172,3 +174,10 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
   - 文档：`KNOWN_ISSUES` K02 修复记录/状态、`DECISIONS` D07、`DATA_MODEL` 的 merge 合同、`INTERACTION` 的追加恢复行为、`FEATURES`、`TESTING`、`CURRENT_STATE`、`CHANGELOG` 与本文件。
 - **验证结果：** `npm test` 退出 0（原 16 条逻辑通过信息 + `Backup merge settings, reference remapping and replace regression passed`），`npm run typecheck` 退出 0；`npm run build -- --outDir artifacts/context/k02-build` 退出 0，1833 模块，主 JS 1,158.62 kB（gzip 363.53 kB），CSS 108.44 kB（gzip 22.91 kB），仅 >500 kB 警告。最终 `context check` 为 `21 files, local links, 7 skills, 14 named routes and schema markers OK`；`audit` 为 `files:200, lines:23009, src:122, staticReach:122, review:[]`、仅 `possibleStaleHooks:['data-tick']`。
 - **验证补充与遗留：** 真实隔离浏览器验证已通过（起始 1 栏目/6 事件，merge 后 2 栏目/7 事件；恢复 2 幅画布，事件 `studioId` 与卡片引用正确，艺术照片/override、人物/市场副本正确；页面渲染 6 张卡且无异常）。但素材夹具只有元数据，无真实 Blob；没有从备份页点击导入含实际媒体文件的导出包，也未连续两次 merge、巨大备份、Dexie 事务回滚/配额失败。没有操作真实用户库。K02 的已证缺陷已修复并关闭，这些剩余项是补充测试范围；修复方案/代价按 D07，不把画布 ID 改成全局新 ID 再增加不必要的内部引用重写。下一优先 K12/K13。
+
+## 15. 后续开发任务：K12 主题画布摘要入口唯一性 · 2026-12-26
+
+- **目标与约束：** DeepSeek 依据用户“业务逻辑/数据/状态/UI 解耦”的要求和 K12，沿用 PinBoard 原本的单入口交互，不改 UI 设计、不新增依赖。原问题是复制带 `studioId` 的摘要产生第二入口，`StudioTools` 的 `find` 只认一条导致另一条无法管理。
+- **变更文件：** 新增纯逻辑 `src/lib/studioLinks.ts`：`buildDuplicateEvent` 从复制源移除 `studioId`，保留原标题/正文/封面/时间等；`findStudioSummaryConflict` 只在同栏目同画板寻找**其它**事件。`src/store.ts` 引用两函数：`duplicateEvent` 用纯函数生成独立副本；`linkStudioEvent` 事务内存在第二入口时抛 `STUDIO_SUMMARY_CONFLICT_MESSAGE`，解除操作仍允许。新增浏览器验证 `scripts/studio-links-smoke.cjs`（临时 Edge profile，需本地 5173），`scripts/regression.cjs` 增纯逻辑断言；更新 `KNOWN_ISSUES`、`CURRENT_STATE`、`TESTING`、`CHANGELOG` 等。无数据结构、表、备份或同步协议变化；`studioId` 仍为事件可选字段。
+- **测试结果：** `npm test` 退出 0，新增输出 `Studio summary links: duplicate is independent and conflicts are scoped to one collection and board`；`npm run typecheck` 退出 0。`node --experimental-websocket scripts/studio-links-smoke.cjs` 退出 0，输出最终 `STUDIO_LINKS_BROWSER_CHECK_PASSED`：原摘要仍指向画板；副本对象与原库均无 `studioId`；给另一事件直接关联同画板得到“这幅作品已有人生时间线入口，请先解除现有入口。”且仍无关联；解除原入口后另一事件可关联，最终仅一条。构建/context 最终数字见 CURRENT_STATE。
+- **未决/技术债：** 未改变 PinBoard 的 `find` 呈现方式；旧数据若已存在重复入口，仍需用户从 PinBoard 逐一解除第一条后管理下一条（新增入口已被 store 拦截），没有自动数据清理迁移（避免擅动用户数据）。没有实体设备/视觉回归，因为本任务未改 JSX/CSS；后续高级模型若将单入口升级为多入口管理，属于核心交互决策，需先确认并同时改 store/UI/契约。

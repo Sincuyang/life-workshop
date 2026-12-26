@@ -393,6 +393,25 @@ console.log("Catalog category binding, draft exclusion and published versions pa
 }
 
 {
+ const {buildDuplicateEvent,findStudioSummaryConflict}=load("lib/studioLinks");
+ const original={id:"ev-original",title:"长".repeat(60),description:"摘要正文",date:"2026-12-26",category:"未分类",tags:[],x:3390,y:1490,width:320,height:200,coverAssetId:"asset-1",studioId:"board-1",collectionId:"col-1",createdAt:"2026-01-01T00:00:00.000Z",updatedAt:"2026-01-01T00:00:00.000Z"};
+ const copy=buildDuplicateEvent(original,"ev-copy","2026-12-26T00:00:00.000Z");
+ assert.equal(Object.hasOwn(copy,"studioId"),false);
+ assert.equal(original.studioId,"board-1");
+ assert.equal(copy.id,"ev-copy");
+ assert.equal(copy.title,"长".repeat(52)+" · 副本");
+ assert.equal(copy.x,3080);
+ assert.equal(copy.y,1300);
+ assert.equal(copy.coverAssetId,"asset-1");
+ assert.equal(copy.createdAt,"2026-12-26T00:00:00.000Z");
+ assert.equal(findStudioSummaryConflict([original,{...original,id:"ev-other",studioId:"board-2"}], "ev-new", "board-1", "col-1").id,"ev-original");
+ assert.equal(findStudioSummaryConflict([original], "ev-original", "board-1", "col-1"), undefined);
+ assert.equal(findStudioSummaryConflict([original,{...original,id:"ev-other",collectionId:"col-2"}], "ev-new", "board-1", "col-1").id,"ev-original");
+ assert.equal(findStudioSummaryConflict([{...original,studioId:"board-2"}], "ev-new", "board-1", "col-1"), undefined);
+ console.log("Studio summary links: duplicate is independent and conflicts are scoped to one collection and board");
+}
+
+{
  const {photoSize,resizePhoto}=load("features/timeline/photoSize");
  for(const [w,h] of [[1600,900],[900,1600],[512,512],[400,4200],[6000,680]]){
  const a=photoSize(w,h,320);
