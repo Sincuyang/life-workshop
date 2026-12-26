@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "updatedAt": "2026-12-26",
   "updatedBy": "deepseek",
   "documents": {
@@ -14,14 +14,17 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "taskId": null,
-    "summary": "v0.4.0 Android APK 已发行；交接修复与管理工作已完成，等待新需求或从 nextTaskIds 继续。",
+    "activeTaskIds": [],
+    "summary": "统一任务池已迁移到 v2；当前无进行中任务，等待新需求或从 nextTaskIds 认领。",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
       "K04/K08：需要真实多设备交互验证或高级模型评审。"
     ],
-    "nextTaskIds": ["K01", "K09"]
+    "nextTaskIds": [
+      "K01",
+      "K09"
+    ]
   },
   "latestRelease": {
     "version": "v0.4.0",
@@ -39,90 +42,187 @@
       "name": "时间线、记录与洞察",
       "status": "partial",
       "summary": "记录、横竖时间线、日历、筛选、定位和洞察已实现并运行；跨端触控/尺寸组合真实验证不足。",
-      "entrypoints": ["src/pages/TimelinePage.tsx", "src/pages/JournalPage.tsx", "src/pages/InsightsPage.tsx", "src/features/timeline/TimelineCanvas.tsx"],
-      "modules": ["M-TIMELINE", "M-CONTENT"],
-      "issues": ["K01", "K04"],
-      "tests": ["scripts/timeline-contracts.cjs", "scripts/studio-smoke.cjs"]
+      "entrypoints": [
+        "src/pages/TimelinePage.tsx",
+        "src/pages/JournalPage.tsx",
+        "src/pages/InsightsPage.tsx",
+        "src/features/timeline/TimelineCanvas.tsx"
+      ],
+      "modules": [
+        "M-TIMELINE",
+        "M-CONTENT"
+      ],
+      "issues": [
+        "K01",
+        "K04"
+      ],
+      "tests": [
+        "scripts/timeline-contracts.cjs",
+        "scripts/studio-smoke.cjs"
+      ]
     },
     {
       "id": "F-STUDIO",
       "name": "主题画布与媒体创作",
       "status": "partial",
       "summary": "12 类主题、自由画布、图层/连线/媒体/蓝图/摘要入口/并发刷新与保存保护有实现及多层验证；媒体容量、跨版本兼容与真机交互仍未穷尽。",
-      "entrypoints": ["src/pages/Studio.tsx", "src/pages/StudioTools.tsx", "src/pages/TopicCreator.tsx", "src/lib/studio.ts"],
-      "modules": ["M-STUDIO"],
-      "issues": ["K08"],
-      "tests": ["scripts/studio-smoke.cjs", "scripts/studio-sync-smoke.cjs", "scripts/studio-links-smoke.cjs"]
+      "entrypoints": [
+        "src/pages/Studio.tsx",
+        "src/pages/StudioTools.tsx",
+        "src/pages/TopicCreator.tsx",
+        "src/lib/studio.ts"
+      ],
+      "modules": [
+        "M-STUDIO"
+      ],
+      "issues": [
+        "K08"
+      ],
+      "tests": [
+        "scripts/studio-smoke.cjs",
+        "scripts/studio-sync-smoke.cjs",
+        "scripts/studio-links-smoke.cjs"
+      ]
     },
     {
       "id": "F-CREATIVE-SPACES",
       "name": "人生树、其他创作空间与时间轴设计",
       "status": "partial",
       "summary": "人生树、空间模板、引用关系、时间轴艺术方案及艺术视图已有实现；复杂交互、大面积媒体和移动端真机体验仍待高级模型优化。",
-      "entrypoints": ["src/pages/CreativeSpaces.tsx", "src/pages/LifeTree.tsx", "src/components/ArtDesk.tsx", "src/components/ArtScene.tsx"],
-      "modules": ["M-SPACES"],
-      "issues": ["K08", "K09"],
-      "tests": ["scripts/studio-smoke.cjs"]
+      "entrypoints": [
+        "src/pages/CreativeSpaces.tsx",
+        "src/pages/LifeTree.tsx",
+        "src/components/ArtDesk.tsx",
+        "src/components/ArtScene.tsx"
+      ],
+      "modules": [
+        "M-SPACES"
+      ],
+      "issues": [
+        "K08",
+        "K09"
+      ],
+      "tests": [
+        "scripts/studio-smoke.cjs"
+      ]
     },
     {
       "id": "F-LIBRARY",
       "name": "图库素材与引用保护",
       "status": "implemented",
       "summary": "素材导入、检索、元信息、事件关联与删除保护已实现；能识别画布/附件/时间轴设计引用，删除素材与孤立清理均保留被引用资产。",
-      "entrypoints": ["src/pages/AssetLibraryPage.tsx", "src/lib/assetUsage.ts"],
-      "modules": ["M-CONTENT"],
+      "entrypoints": [
+        "src/pages/AssetLibraryPage.tsx",
+        "src/lib/assetUsage.ts"
+      ],
+      "modules": [
+        "M-CONTENT"
+      ],
       "issues": [],
-      "tests": ["scripts/regression.cjs", "scripts/studio-links-smoke.cjs"]
+      "tests": [
+        "scripts/regression.cjs",
+        "scripts/studio-links-smoke.cjs"
+      ]
     },
     {
       "id": "F-MATERIALS-MARKET",
       "name": "素材分类、内容库、模板与本地市场",
       "status": "implemented",
       "summary": "分类、模板发布/版本、本地市场安装、内容库及蓝图往返已有实现和逻辑验证；未宣称公开社区交易或付费模型。",
-      "entrypoints": ["src/pages/MaterialsPage.tsx", "src/pages/Market.tsx", "src/pages/ContentLibraryPage.tsx", "src/lib/market.ts"],
-      "modules": ["M-CONTENT"],
+      "entrypoints": [
+        "src/pages/MaterialsPage.tsx",
+        "src/pages/Market.tsx",
+        "src/pages/ContentLibraryPage.tsx",
+        "src/lib/market.ts"
+      ],
+      "modules": [
+        "M-CONTENT"
+      ],
       "issues": [],
-      "tests": ["scripts/regression.cjs"]
+      "tests": [
+        "scripts/regression.cjs"
+      ]
     },
     {
       "id": "F-BACKUP",
       "name": "完整备份、覆盖恢复与追加恢复",
       "status": "implemented",
       "summary": "导出/校验/覆盖和追加恢复有实现；追加恢复已验证保留画布、艺术、人物、档案、市场安装并重映射引用。含真实 Blob 文件导入和连续两次 merge 尚未自动覆盖。",
-      "entrypoints": ["src/pages/BackupPage.tsx", "src/backup.ts", "src/lib/mergeSettings.ts"],
-      "modules": ["M-BACKUP"],
+      "entrypoints": [
+        "src/pages/BackupPage.tsx",
+        "src/backup.ts",
+        "src/lib/mergeSettings.ts"
+      ],
+      "modules": [
+        "M-BACKUP"
+      ],
       "issues": [],
-      "tests": ["scripts/restore-regression.cjs", "scripts/restore-browser-smoke.cjs"]
+      "tests": [
+        "scripts/restore-regression.cjs",
+        "scripts/restore-browser-smoke.cjs"
+      ]
     },
     {
       "id": "F-SYNC",
       "name": "Cloudflare 多设备同步",
       "status": "partial",
       "summary": "Dexie→Worker 同步、冲突处理、媒体 Blob 通道和 Studio 并发保护有实现/模拟验证；真实生产 Worker 端到端与部署验证未完成。",
-      "entrypoints": ["src/sync/cloudflare.ts", "src/sync/payload.ts", "src/sync/CloudSyncRuntime.tsx", "cloudflare-sync/src/index.js"],
-      "modules": ["M-SYNC"],
-      "issues": ["K11"],
-      "tests": ["scripts/regression.cjs", "scripts/studio-sync-smoke.cjs"]
+      "entrypoints": [
+        "src/sync/cloudflare.ts",
+        "src/sync/payload.ts",
+        "src/sync/CloudSyncRuntime.tsx",
+        "cloudflare-sync/src/index.js"
+      ],
+      "modules": [
+        "M-SYNC"
+      ],
+      "issues": [
+        "K11"
+      ],
+      "tests": [
+        "scripts/regression.cjs",
+        "scripts/studio-sync-smoke.cjs"
+      ]
     },
     {
       "id": "F-ASSISTANT",
       "name": "本地解析的手动 AI 助手",
       "status": "implemented",
       "summary": "外部生成文本的提示词、复制、解析、预览和另存/套用流程有实现与逻辑测试；不包含自动付费模型调用。",
-      "entrypoints": ["src/pages/Assistant.tsx", "src/lib/assistant.ts", "src/lib/blueprint.ts"],
-      "modules": ["M-AI"],
+      "entrypoints": [
+        "src/pages/Assistant.tsx",
+        "src/lib/assistant.ts",
+        "src/lib/blueprint.ts"
+      ],
+      "modules": [
+        "M-AI"
+      ],
       "issues": [],
-      "tests": ["scripts/regression.cjs"]
+      "tests": [
+        "scripts/regression.cjs"
+      ]
     },
     {
       "id": "F-PWA-ANDROID",
       "name": "PWA、下载中心与 Android 安装包",
       "status": "partial",
       "summary": "PWA 壳、Service Worker、下载中心和 Android debug 签名 APK 已实现；v0.4.0 已实际构建并上传 GitHub。真机安装、旧版覆盖升级、离线启动与商店签名未验证。",
-      "entrypoints": ["src/pages/DownloadPage.tsx", "public/service-worker.js", "android/app/build.gradle"],
-      "modules": ["M-PWA-ANDROID"],
-      "issues": ["K03", "K06"],
-      "tests": ["scripts/regression.cjs", "npm run android:debug"]
+      "entrypoints": [
+        "src/pages/DownloadPage.tsx",
+        "public/service-worker.js",
+        "android/app/build.gradle"
+      ],
+      "modules": [
+        "M-PWA-ANDROID"
+      ],
+      "issues": [
+        "K03",
+        "K06"
+      ],
+      "tests": [
+        "scripts/regression.cjs",
+        "npm run android:debug"
+      ]
     },
     {
       "id": "F-COMMUNITY-TEAM",
@@ -139,155 +239,367 @@
     {
       "id": "M-APP",
       "name": "应用入口与全局壳",
-      "entrypoints": ["src/main.tsx", "src/App.tsx", "src/components/AppShell.tsx"],
-      "responsibilities": ["初始化 PWA", "路由与页面挂载", "主题/导航/全局弹窗"],
-      "dependsOn": ["M-STORE", "M-PWA-ANDROID"],
-      "docs": ["docs/ARCHITECTURE.md"]
+      "entrypoints": [
+        "src/main.tsx",
+        "src/App.tsx",
+        "src/components/AppShell.tsx"
+      ],
+      "responsibilities": [
+        "初始化 PWA",
+        "路由与页面挂载",
+        "主题/导航/全局弹窗"
+      ],
+      "dependsOn": [
+        "M-STORE",
+        "M-PWA-ANDROID"
+      ],
+      "docs": [
+        "docs/ARCHITECTURE.md"
+      ]
     },
     {
       "id": "M-STORE",
       "name": "状态管理与业务动作",
-      "entrypoints": ["src/store.ts", "src/types.ts"],
-      "responsibilities": ["Zustand 状态", "事件/画布/归档/删除等事务动作", "驱动 Dexie refresh"],
-      "dependsOn": ["M-DB", "M-TIMELINE", "M-STUDIO", "M-SPACES", "M-CONTENT"],
-      "docs": ["docs/ARCHITECTURE.md", "docs/DATA_MODEL.md"]
+      "entrypoints": [
+        "src/store.ts",
+        "src/types.ts"
+      ],
+      "responsibilities": [
+        "Zustand 状态",
+        "事件/画布/归档/删除等事务动作",
+        "驱动 Dexie refresh"
+      ],
+      "dependsOn": [
+        "M-DB",
+        "M-TIMELINE",
+        "M-STUDIO",
+        "M-SPACES",
+        "M-CONTENT"
+      ],
+      "docs": [
+        "docs/ARCHITECTURE.md",
+        "docs/DATA_MODEL.md"
+      ]
     },
     {
       "id": "M-DB",
       "name": "Dexie 本地数据库与约束",
-      "entrypoints": ["src/db.ts", "src/types.ts"],
-      "responsibilities": ["Dexie v10 schema", "初始化种子", "主键/索引与共享记录类型"],
+      "entrypoints": [
+        "src/db.ts",
+        "src/types.ts"
+      ],
+      "responsibilities": [
+        "Dexie v10 schema",
+        "初始化种子",
+        "主键/索引与共享记录类型"
+      ],
       "dependsOn": [],
-      "docs": ["docs/DATA_MODEL.md"]
+      "docs": [
+        "docs/DATA_MODEL.md"
+      ]
     },
     {
       "id": "M-BACKUP",
       "name": "完整备份与恢复",
-      "entrypoints": ["src/backup.ts", "src/lib/mergeSettings.ts", "src/pages/BackupPage.tsx"],
-      "responsibilities": ["导出 v5 校验包", "replace 还原", "merge 副本/引用/设置重映射"],
-      "dependsOn": ["M-DB", "M-STUDIO", "M-SPACES", "M-CONTENT"],
-      "docs": ["docs/DATA_MODEL.md", "docs/DECISIONS.md"]
+      "entrypoints": [
+        "src/backup.ts",
+        "src/lib/mergeSettings.ts",
+        "src/pages/BackupPage.tsx"
+      ],
+      "responsibilities": [
+        "导出 v5 校验包",
+        "replace 还原",
+        "merge 副本/引用/设置重映射"
+      ],
+      "dependsOn": [
+        "M-DB",
+        "M-STUDIO",
+        "M-SPACES",
+        "M-CONTENT"
+      ],
+      "docs": [
+        "docs/DATA_MODEL.md",
+        "docs/DECISIONS.md"
+      ]
     },
     {
       "id": "M-SYNC",
       "name": "Cloudflare 多设备同步",
-      "entrypoints": ["src/sync/cloudflare.ts", "src/sync/payload.ts", "src/sync/CloudSyncRuntime.tsx", "cloudflare-sync/src/index.js"],
-      "responsibilities": ["增量推送/拉取", "冲突检测", "Blob 上传下载", "单条记录负载上限"],
-      "dependsOn": ["M-DB", "M-STORE"],
-      "docs": ["docs/DATA_MODEL.md", "docs/DECISIONS.md"]
+      "entrypoints": [
+        "src/sync/cloudflare.ts",
+        "src/sync/payload.ts",
+        "src/sync/CloudSyncRuntime.tsx",
+        "cloudflare-sync/src/index.js"
+      ],
+      "responsibilities": [
+        "增量推送/拉取",
+        "冲突检测",
+        "Blob 上传下载",
+        "单条记录负载上限"
+      ],
+      "dependsOn": [
+        "M-DB",
+        "M-STORE"
+      ],
+      "docs": [
+        "docs/DATA_MODEL.md",
+        "docs/DECISIONS.md"
+      ]
     },
     {
       "id": "M-STUDIO",
       "name": "主题画布与素材箱",
-      "entrypoints": ["src/pages/Studio.tsx", "src/pages/StudioTools.tsx", "src/pages/TopicCreator.tsx", "src/lib/studio.ts", "src/lib/studioLinks.ts", "src/lib/eventSnapshot.ts"],
-      "responsibilities": ["画布/相机/蓝图", "媒体插入与编辑工具", "保存并发保护", "摘要入口与事件快照规则"],
-      "dependsOn": ["M-STORE", "M-DB"],
-      "docs": ["docs/FEATURES.md", "docs/INTERACTION.md", "docs/DECISIONS.md"]
+      "entrypoints": [
+        "src/pages/Studio.tsx",
+        "src/pages/StudioTools.tsx",
+        "src/pages/TopicCreator.tsx",
+        "src/lib/studio.ts",
+        "src/lib/studioLinks.ts",
+        "src/lib/eventSnapshot.ts"
+      ],
+      "responsibilities": [
+        "画布/相机/蓝图",
+        "媒体插入与编辑工具",
+        "保存并发保护",
+        "摘要入口与事件快照规则"
+      ],
+      "dependsOn": [
+        "M-STORE",
+        "M-DB"
+      ],
+      "docs": [
+        "docs/FEATURES.md",
+        "docs/INTERACTION.md",
+        "docs/DECISIONS.md"
+      ]
     },
     {
       "id": "M-SPACES",
       "name": "人生树、空间模板与时间轴设计",
-      "entrypoints": ["src/pages/CreativeSpaces.tsx", "src/pages/LifeTree.tsx", "src/lib/lifeTree.ts", "src/components/ArtDesk.tsx", "src/components/ArtScene.tsx", "src/lib/axisArt.ts"],
-      "responsibilities": ["树布局/引用", "其他创作空间入口", "艺术方案/配色/材质/播放"],
-      "dependsOn": ["M-STORE", "M-STUDIO", "M-DB"],
-      "docs": ["docs/FEATURES.md", "docs/INTERACTION.md"]
+      "entrypoints": [
+        "src/pages/CreativeSpaces.tsx",
+        "src/pages/LifeTree.tsx",
+        "src/lib/lifeTree.ts",
+        "src/components/ArtDesk.tsx",
+        "src/components/ArtScene.tsx",
+        "src/lib/axisArt.ts"
+      ],
+      "responsibilities": [
+        "树布局/引用",
+        "其他创作空间入口",
+        "艺术方案/配色/材质/播放"
+      ],
+      "dependsOn": [
+        "M-STORE",
+        "M-STUDIO",
+        "M-DB"
+      ],
+      "docs": [
+        "docs/FEATURES.md",
+        "docs/INTERACTION.md"
+      ]
     },
     {
       "id": "M-TIMELINE",
       "name": "横竖时间线与卡片",
-      "entrypoints": ["src/features/timeline/TimelineCanvas.tsx", "src/features/timeline/VerticalTimeline.tsx", "src/features/timeline/coords.ts", "src/features/timeline/CardLinks.tsx"],
-      "responsibilities": ["日期坐标/缩放/命中", "卡片布局与拖动", "横竖视图/固定尺寸/重要事件"],
-      "dependsOn": ["M-STORE", "M-DB"],
-      "docs": ["docs/INTERACTION.md", "docs/ARCHITECTURE.md"]
+      "entrypoints": [
+        "src/features/timeline/TimelineCanvas.tsx",
+        "src/features/timeline/VerticalTimeline.tsx",
+        "src/features/timeline/coords.ts",
+        "src/features/timeline/CardLinks.tsx"
+      ],
+      "responsibilities": [
+        "日期坐标/缩放/命中",
+        "卡片布局与拖动",
+        "横竖视图/固定尺寸/重要事件"
+      ],
+      "dependsOn": [
+        "M-STORE",
+        "M-DB"
+      ],
+      "docs": [
+        "docs/INTERACTION.md",
+        "docs/ARCHITECTURE.md"
+      ]
     },
     {
       "id": "M-CONTENT",
       "name": "记录、图库、内容库与市场",
-      "entrypoints": ["src/pages/JournalPage.tsx", "src/pages/AssetLibraryPage.tsx", "src/pages/MaterialsPage.tsx", "src/pages/Market.tsx", "src/lib/assetUsage.ts", "src/lib/market.ts"],
-      "responsibilities": ["日记/日历", "素材导入与引用保护", "模板/内容库/市场安装"],
-      "dependsOn": ["M-STORE", "M-DB"],
-      "docs": ["docs/FEATURES.md"]
+      "entrypoints": [
+        "src/pages/JournalPage.tsx",
+        "src/pages/AssetLibraryPage.tsx",
+        "src/pages/MaterialsPage.tsx",
+        "src/pages/Market.tsx",
+        "src/lib/assetUsage.ts",
+        "src/lib/market.ts"
+      ],
+      "responsibilities": [
+        "日记/日历",
+        "素材导入与引用保护",
+        "模板/内容库/市场安装"
+      ],
+      "dependsOn": [
+        "M-STORE",
+        "M-DB"
+      ],
+      "docs": [
+        "docs/FEATURES.md"
+      ]
     },
     {
       "id": "M-AI",
       "name": "手动 AI 提示与蓝图解析",
-      "entrypoints": ["src/pages/Assistant.tsx", "src/lib/assistant.ts", "src/lib/blueprint.ts"],
-      "responsibilities": ["提示词/摘要", "本地解析回复", "蓝图校验与预览"],
-      "dependsOn": ["M-STUDIO", "M-DB"],
-      "docs": ["docs/FEATURES.md", "docs/DECISIONS.md"]
+      "entrypoints": [
+        "src/pages/Assistant.tsx",
+        "src/lib/assistant.ts",
+        "src/lib/blueprint.ts"
+      ],
+      "responsibilities": [
+        "提示词/摘要",
+        "本地解析回复",
+        "蓝图校验与预览"
+      ],
+      "dependsOn": [
+        "M-STUDIO",
+        "M-DB"
+      ],
+      "docs": [
+        "docs/FEATURES.md",
+        "docs/DECISIONS.md"
+      ]
     },
     {
       "id": "M-PWA-ANDROID",
       "name": "PWA 与 Android 壳",
-      "entrypoints": ["public/service-worker.js", "src/pwa.ts", "android/app/build.gradle", "src/pages/DownloadPage.tsx"],
-      "responsibilities": ["离线壳缓存", "安装/更新入口", "Capacitor Android debug 构建"],
-      "dependsOn": ["M-APP"],
-      "docs": ["docs/DECISIONS.md", "docs/TESTING.md"]
+      "entrypoints": [
+        "public/service-worker.js",
+        "src/pwa.ts",
+        "android/app/build.gradle",
+        "src/pages/DownloadPage.tsx"
+      ],
+      "responsibilities": [
+        "离线壳缓存",
+        "安装/更新入口",
+        "Capacitor Android debug 构建"
+      ],
+      "dependsOn": [
+        "M-APP"
+      ],
+      "docs": [
+        "docs/DECISIONS.md",
+        "docs/TESTING.md"
+      ]
     },
     {
       "id": "M-PROJECT-MGMT",
       "name": "项目管理与协作工具链",
-      "entrypoints": ["AGENTS.md", "docs/project-state.json", "scripts/project-state.cjs", "scripts/context.cjs"],
-      "responsibilities": ["功能/模块/任务状态查询", "任务认领/释放", "文档结构与状态一致性检查", "按需上下文路由"],
+      "entrypoints": [
+        "AGENTS.md",
+        "docs/project-state.json",
+        "scripts/project-state.cjs",
+        "scripts/context.cjs"
+      ],
+      "responsibilities": [
+        "功能/模块/任务状态查询",
+        "任务认领/释放",
+        "文档结构与状态一致性检查",
+        "按需上下文路由"
+      ],
       "dependsOn": [],
-      "docs": ["AGENTS.md", "docs/CURRENT_STATE.md", "docs/HANDOFF.md"]
+      "docs": [
+        "AGENTS.md",
+        "docs/CURRENT_STATE.md",
+        "docs/HANDOFF.md"
+      ]
     }
   ],
   "tasks": [
     {
       "id": "K01",
       "title": "旧 PowerShell UI 回归脚本的定位器/线宽假设漂移",
-      "status": "open",
+      "status": "pending_claim",
       "model": "deepseek",
       "risk": "high",
       "dependsOn": [],
       "acceptance": "在隔离数据上复现旧脚本失败点，按当前 data-screen-tick、TodayControl、CardLinks 屏幕像素线宽更新脚本；不可删断言换通过。",
       "commits": [],
-      "files": ["scripts/smoke.ps1", "scripts/zoom-visibility-smoke.ps1"]
+      "files": [
+        "scripts/smoke.ps1",
+        "scripts/zoom-visibility-smoke.ps1"
+      ],
+      "complexity": "high",
+      "instructions": "按验收标准执行；重要节点用 progress 记录，完成前保持真实测试证据并提交。"
     },
     {
       "id": "K02",
       "title": "追加恢复丢失画布、艺术方案、人物、档案与安装历史",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "high",
       "dependsOn": [],
       "acceptance": "隔离合成库验证 merge 设置/引用/安装副本、原库保留与 replace；真实隔离浏览器打开恢复画布。",
-      "commits": ["f2358f4", "8c1f46f"],
-      "files": ["src/backup.ts", "src/lib/mergeSettings.ts", "scripts/restore-regression.cjs", "scripts/restore-browser-smoke.cjs"]
+      "commits": [
+        "f2358f4",
+        "8c1f46f"
+      ],
+      "files": [
+        "src/backup.ts",
+        "src/lib/mergeSettings.ts",
+        "scripts/restore-regression.cjs",
+        "scripts/restore-browser-smoke.cjs"
+      ],
+      "complexity": "high"
     },
     {
       "id": "K03",
       "title": "Service Worker 误删同源其它应用缓存",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "medium",
       "dependsOn": [],
       "acceptance": "真实 service-worker 源码在 VM 触发 activate，只删除 life-workshop- 前缀旧缓存，当前与无关缓存保留。",
-      "commits": ["64ac9d9"],
-      "files": ["public/service-worker.js", "scripts/regression.cjs"]
+      "commits": [
+        "64ac9d9"
+      ],
+      "files": [
+        "public/service-worker.js",
+        "scripts/regression.cjs"
+      ],
+      "complexity": "medium"
     },
     {
       "id": "K04",
       "title": "窄屏/宽触控/旋转后的时间轴交互跨端验证",
-      "status": "waiting_model",
+      "status": "paused",
       "model": "gpt",
       "risk": "medium",
       "dependsOn": [],
       "acceptance": "覆盖 767/768、粗指针、宽屏触控与旋转，核对 AppShell/TimelineCanvas 判定、工具可达性、焦点和遮挡。",
       "commits": [],
-      "files": ["src/components/AppShell.tsx", "src/features/timeline/TimelineCanvas.tsx"]
+      "files": [
+        "src/components/AppShell.tsx",
+        "src/features/timeline/TimelineCanvas.tsx"
+      ],
+      "complexity": "medium",
+      "instructions": "按验收标准执行；重要节点用 progress 记录，完成前保持真实测试证据并提交。"
     },
     {
       "id": "K05",
       "title": "事件独立副本缺图库封面且快照内容不完整",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "medium",
       "dependsOn": [],
       "acceptance": "纯回归与真实 UI：副本含标题/图标/正文/日期/结构化字段/内嵌图库封面，无 source，加载中禁用。",
-      "commits": ["0f3c4cf"],
-      "files": ["src/lib/eventSnapshot.ts", "src/pages/StudioBox.tsx", "scripts/studio-links-smoke.cjs"]
+      "commits": [
+        "0f3c4cf"
+      ],
+      "files": [
+        "src/lib/eventSnapshot.ts",
+        "src/pages/StudioBox.tsx",
+        "scripts/studio-links-smoke.cjs"
+      ],
+      "complexity": "medium"
     },
     {
       "id": "K06",
@@ -296,168 +608,328 @@
       "model": "unassigned",
       "risk": "medium",
       "dependsOn": [],
-      "blockers": ["当前 adb 无设备；旧版 v0.3.0 资产下载失败，未核对升级签名一致性。"],
+      "blockers": [
+        "当前 adb 无设备；旧版 v0.3.0 资产下载失败，未核对升级签名一致性。"
+      ],
       "acceptance": "在隔离 Android 设备/模拟器验证新装、旧版覆盖、离线启动与缓存更新；记录版本/签名/失败证据。",
-      "commits": ["0879454"],
-      "files": ["android/app/build.gradle", "src/pages/DownloadPage.tsx", "docs/HANDOFF.md"]
+      "commits": [
+        "0879454"
+      ],
+      "files": [
+        "android/app/build.gradle",
+        "src/pages/DownloadPage.tsx",
+        "docs/HANDOFF.md"
+      ],
+      "complexity": "medium"
     },
     {
       "id": "K07",
       "title": "删除栏目/工作空间残留画布、艺术、人物、档案设置",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "medium",
       "dependsOn": [],
       "acceptance": "隔离真实 IndexedDB 删除栏目/空间后四类归属设置与事件消失，其它栏目和全局数据保留；D11 明示素材保留策略。",
-      "commits": ["307f418"],
-      "files": ["src/lib/collectionSettings.ts", "src/store.ts", "scripts/studio-links-smoke.cjs"]
+      "commits": [
+        "307f418"
+      ],
+      "files": [
+        "src/lib/collectionSettings.ts",
+        "src/store.ts",
+        "scripts/studio-links-smoke.cjs"
+      ],
+      "complexity": "medium"
     },
     {
       "id": "K08",
       "title": "主题媒体容量、Worker 逻辑负载上限与旧版兼容",
-      "status": "waiting_model",
+      "status": "paused",
       "model": "gpt",
       "risk": "medium",
       "dependsOn": [],
       "acceptance": "用近上限合成媒体验证播放、导入、内存、同步和恢复；明确是否改用 assets/blobs 等存储方案后再改协议。",
       "commits": [],
-      "files": ["src/lib/studio.ts", "src/pages/StudioTools.tsx", "src/sync/cloudflare.ts"]
+      "files": [
+        "src/lib/studio.ts",
+        "src/pages/StudioTools.tsx",
+        "src/sync/cloudflare.ts"
+      ],
+      "complexity": "medium",
+      "instructions": "按验收标准执行；重要节点用 progress 记录，完成前保持真实测试证据并提交。"
     },
     {
       "id": "K09",
       "title": "浏览器自动化间歇性失败根因与稳定性",
-      "status": "open",
+      "status": "pending_claim",
       "model": "deepseek",
       "risk": "medium",
       "dependsOn": [],
       "acceptance": "按阶段计时/失败位置定位截图、媒体 readyState 或拖动节拍根因；保留失败证据，不用无条件重试或删断言。已增强条件等待/让帧/错误信息，未关闭。",
-      "commits": ["664a654"],
-      "files": ["scripts/studio-smoke.cjs", "scripts/creative-checks.cjs"]
+      "commits": [
+        "664a654"
+      ],
+      "files": [
+        "scripts/studio-smoke.cjs",
+        "scripts/creative-checks.cjs"
+      ],
+      "complexity": "medium",
+      "instructions": "按验收标准执行；重要节点用 progress 记录，完成前保持真实测试证据并提交。"
     },
     {
       "id": "K10",
       "title": "creative-checks.cjs 直接运行空跑并退出 0",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "low",
       "dependsOn": [],
       "acceptance": "直接运行打印正确入口并退出 2；由 studio-smoke spaces require 时照常执行。",
-      "commits": ["664a654"],
-      "files": ["scripts/creative-checks.cjs", "docs/TESTING.md"]
+      "commits": [
+        "664a654"
+      ],
+      "files": [
+        "scripts/creative-checks.cjs",
+        "docs/TESTING.md"
+      ],
+      "complexity": "low"
     },
     {
       "id": "K11",
       "title": "超大主题画布阻断整库云同步",
-      "status": "mitigated",
+      "status": "waiting_review",
       "model": "deepseek",
       "risk": "high",
       "dependsOn": [],
       "acceptance": "客户端前置上限、Studio 保存拦截/旧超限精简、同步预检与 mock/浏览器回归已通过；真实 Worker/设备端到端仍待验证。",
-      "commits": ["23822a7"],
-      "files": ["src/sync/payload.ts", "src/sync/cloudflare.ts", "src/pages/Studio.tsx", "scripts/studio-smoke.cjs"]
+      "commits": [
+        "23822a7"
+      ],
+      "files": [
+        "src/sync/payload.ts",
+        "src/sync/cloudflare.ts",
+        "src/pages/Studio.tsx",
+        "scripts/studio-smoke.cjs"
+      ],
+      "complexity": "high"
     },
     {
       "id": "K12",
       "title": "复制主题画布摘要产生同作品重复入口",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "medium",
       "dependsOn": [],
       "acceptance": "复制事件移除 studioId；事务拒绝同栏目/同画板第二入口；隔离浏览器验证解除后可重关联且最终唯一。",
-      "commits": ["8f51062"],
-      "files": ["src/lib/studioLinks.ts", "src/store.ts", "scripts/studio-links-smoke.cjs"]
+      "commits": [
+        "8f51062"
+      ],
+      "files": [
+        "src/lib/studioLinks.ts",
+        "src/store.ts",
+        "scripts/studio-links-smoke.cjs"
+      ],
+      "complexity": "medium"
     },
     {
       "id": "K13",
       "title": "图库删除未识别画布/附件/艺术方案素材引用",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "medium",
       "dependsOn": [],
       "acceptance": "统一派生扫描 settings 引用，删除素材/事件孤立清理与图库 UI 共用；隔离浏览器验证保护与提示。",
-      "commits": ["710fe80"],
-      "files": ["src/lib/assetUsage.ts", "src/store.ts", "src/pages/AssetLibraryPage.tsx", "scripts/studio-links-smoke.cjs"]
+      "commits": [
+        "710fe80"
+      ],
+      "files": [
+        "src/lib/assetUsage.ts",
+        "src/store.ts",
+        "src/pages/AssetLibraryPage.tsx",
+        "scripts/studio-links-smoke.cjs"
+      ],
+      "complexity": "medium"
     },
     {
       "id": "K14",
       "title": "Studio 外部/同步更新后旧内存快照覆盖新内容",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "high",
       "dependsOn": [],
       "acceptance": "liveQuery 自动重载外部写入，保存串行且事务校验快照；隔离浏览器验证本地保存保留远端新增卡。",
-      "commits": ["c0a97ad"],
-      "files": ["src/pages/Studio.tsx", "scripts/studio-sync-smoke.cjs"]
+      "commits": [
+        "c0a97ad"
+      ],
+      "files": [
+        "src/pages/Studio.tsx",
+        "scripts/studio-sync-smoke.cjs"
+      ],
+      "complexity": "high"
     },
     {
       "id": "K15",
       "title": "PinBoard 默认日期可超出输入 min/max",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "low",
       "dependsOn": [],
       "acceptance": "pinDateValue 将日期夹在 2000-01-01..2100-12-31，常量复用于输入与纯回归。",
-      "commits": ["ae45f96"],
-      "files": ["src/lib/studio.ts", "src/pages/StudioTools.tsx", "scripts/regression.cjs"]
+      "commits": [
+        "ae45f96"
+      ],
+      "files": [
+        "src/lib/studio.ts",
+        "src/pages/StudioTools.tsx",
+        "scripts/regression.cjs"
+      ],
+      "complexity": "low"
     },
     {
       "id": "K16",
       "title": "人生树可把装饰元素设为节点上级导致孤立",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "low",
       "dependsOn": [],
       "acceptance": "parentsFor 只返回 isNode 候选；纯回归确认贴纸不入候选。",
-      "commits": ["ae45f96"],
-      "files": ["src/lib/lifeTree.ts", "scripts/regression.cjs"]
+      "commits": [
+        "ae45f96"
+      ],
+      "files": [
+        "src/lib/lifeTree.ts",
+        "scripts/regression.cjs"
+      ],
+      "complexity": "low"
     },
     {
       "id": "K17",
       "title": "动态色彩模式下全局节点颜色控件无效",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "low",
       "dependsOn": [],
       "acceptance": "ArtDesk/ArtScene 共用 usesDynamicNodeColors；动态色时禁用全局节点颜色并说明选择当前事件可覆盖，阈值有纯回归。",
-      "commits": ["ae45f96"],
-      "files": ["src/lib/axisArt.ts", "src/components/ArtDesk.tsx", "src/components/ArtScene.tsx"]
+      "commits": [
+        "ae45f96"
+      ],
+      "files": [
+        "src/lib/axisArt.ts",
+        "src/components/ArtDesk.tsx",
+        "src/components/ArtScene.tsx"
+      ],
+      "complexity": "low"
     },
     {
       "id": "K18",
       "title": "自由塑形节点复制保留旧 branch.manual 导致重排重叠",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "low",
       "dependsOn": [],
       "acceptance": "duplicateSelection 同步平移 manual 坐标且不改原卡；纯回归覆盖。",
-      "commits": ["ae45f96"],
-      "files": ["src/lib/studio.ts", "scripts/regression.cjs"]
+      "commits": [
+        "ae45f96"
+      ],
+      "files": [
+        "src/lib/studio.ts",
+        "scripts/regression.cjs"
+      ],
+      "complexity": "low"
     },
     {
       "id": "K19",
       "title": "拖动树中装饰物误切自由塑形并写入手动坐标",
-      "status": "fixed",
+      "status": "completed",
       "model": "deepseek",
       "risk": "low",
       "dependsOn": [],
       "acceptance": "movesTreeNode 仅在拖动集合含树节点时为真；拖动预览只为节点写 manual，纯回归覆盖。",
-      "commits": ["ae45f96"],
-      "files": ["src/lib/lifeTree.ts", "src/pages/Studio.tsx", "scripts/regression.cjs"]
+      "commits": [
+        "ae45f96"
+      ],
+      "files": [
+        "src/lib/lifeTree.ts",
+        "src/pages/Studio.tsx",
+        "scripts/regression.cjs"
+      ],
+      "complexity": "low"
     }
   ],
   "decisions": [
-    {"id": "D01", "status": "accepted", "title": "长期记忆随 Git 工作树维护"},
-    {"id": "D02", "status": "accepted", "title": "仓库内 .agents/skills 标准技能"},
-    {"id": "D03", "status": "observed", "title": "主轴世界/屏幕双层坐标约束"},
-    {"id": "D04", "status": "accepted", "title": "复用现有 Node/Edge 的分层测试策略"},
-    {"id": "D05", "status": "accepted", "title": "主题画布与人生时间线只建立摘要引用"},
-    {"id": "D06", "status": "accepted", "title": "同步单条记录上限前置校验与旧超限仅精简"},
-    {"id": "D07", "status": "accepted", "title": "追加恢复复制栏目归属设置并重映射引用"},
-    {"id": "D08", "status": "accepted", "title": "主题作品摘要入口唯一性"},
-    {"id": "D09", "status": "accepted", "title": "设置内素材引用采用统一派生扫描"},
-    {"id": "D10", "status": "accepted", "title": "Studio 外部更新采用重载与乐观版本检查"},
-    {"id": "D11", "status": "accepted", "title": "删除容器时清理栏目归属设置并保留全局素材"},
-    {"id": "D12", "status": "accepted", "title": "事件独立副本的持久快照边界"},
-    {"id": "D13", "status": "accepted", "title": "单一结构化状态源与轻量任务认领"}
-  ]
+    {
+      "id": "D01",
+      "status": "accepted",
+      "title": "长期记忆随 Git 工作树维护"
+    },
+    {
+      "id": "D02",
+      "status": "accepted",
+      "title": "仓库内 .agents/skills 标准技能"
+    },
+    {
+      "id": "D03",
+      "status": "observed",
+      "title": "主轴世界/屏幕双层坐标约束"
+    },
+    {
+      "id": "D04",
+      "status": "accepted",
+      "title": "复用现有 Node/Edge 的分层测试策略"
+    },
+    {
+      "id": "D05",
+      "status": "accepted",
+      "title": "主题画布与人生时间线只建立摘要引用"
+    },
+    {
+      "id": "D06",
+      "status": "accepted",
+      "title": "同步单条记录上限前置校验与旧超限仅精简"
+    },
+    {
+      "id": "D07",
+      "status": "accepted",
+      "title": "追加恢复复制栏目归属设置并重映射引用"
+    },
+    {
+      "id": "D08",
+      "status": "accepted",
+      "title": "主题作品摘要入口唯一性"
+    },
+    {
+      "id": "D09",
+      "status": "accepted",
+      "title": "设置内素材引用采用统一派生扫描"
+    },
+    {
+      "id": "D10",
+      "status": "accepted",
+      "title": "Studio 外部更新采用重载与乐观版本检查"
+    },
+    {
+      "id": "D11",
+      "status": "accepted",
+      "title": "删除容器时清理栏目归属设置并保留全局素材"
+    },
+    {
+      "id": "D12",
+      "status": "accepted",
+      "title": "事件独立副本的持久快照边界"
+    },
+    {
+      "id": "D13",
+      "status": "accepted",
+      "title": "单一结构化状态源与轻量任务认领"
+    },
+    {
+      "id": "D14",
+      "status": "accepted",
+      "title": "共享任务池的原子锁、租约与并发边界"
+    },
+    {
+      "id": "D15",
+      "status": "accepted",
+      "title": "审查/合并队列、Skills 与暂缓统一 MCP"
+    }
+  ],
+  "events": []
 }

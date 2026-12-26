@@ -49,9 +49,11 @@
 
 本地 Vite 在 127.0.0.1:5173 时，执行 `node --experimental-websocket scripts/restore-browser-smoke.cjs`（可用 `EDGE_PATH` 指定 Edge）。它新建随机调试端口和临时浏览器配置，不读取日常浏览器数据；通过应用真实的 Dexie 数据库与 `restoreBackup` 执行 merge，检查新栏目/事件/人物/画布/艺术方案/市场副本，再实际打开恢复的画布断言 6 张卡渲染且无运行时异常，通过时输出 `REAL_BROWSER_RESTORE_CHECK_PASSED`。当前合成备份的素材只有元数据、没有 Blob；没有点击备份页的文件导入，也未覆盖含真实媒体的导出文件、连续两次 merge、大数据或中断。需要发布级确认时，用全新隔离配置按 UI 导入实际导出文件并复核，禁止使用日常配置或真实用户库。
 
-### 项目管理与任务认领回归
+### 项目管理、共享任务池与任务认领回归
 
-`npm test` 最后运行 `node scripts/project-state-regression.cjs`。它校验 `docs/project-state.json` 的结构、各模块/文件/文档引用、任务依赖、完成任务的真实 Git 提交和决策编号；验证 `lookup` 能按功能/任务/模块定位，认领会拒绝已有进行中任务、模型不匹配或已完成任务，释放恢复原状态；最后在临时副本执行 claim/release CLI，不改真实状态。成功输出 `Project-state validation, lookup, duplicate-claim guard, model routing, release and temp-file claim CLI passed`。`node scripts/context.cjs check` 会同时验证 JSON、AGENTS 索引、文档链接与 schema 标记；业务正确性仍由对应业务测试证明。
+`npm test` 最后运行 `node scripts/project-state-regression.cjs`（v2）。它校验 `docs/project-state.json` schema 2、模块/文件/文档引用、依赖、真实 Git 提交、决策/事件引用及 activeTaskIds；验证 `lookup`、两个不重叠任务可并行认领、修改重叠文件拒绝、重复/未过期锁拒绝、模型不匹配拒绝、progress 留证并续租、租约过期后接管保留进度、释放恢复原状态、状态审查/合并合法流转与非法流转拒绝、事件关联 commit、自然语言 intake 拆分/风险/推荐模型及新增 pending_analysis 任务、坏引用被校验发现。并发部分在临时根目录由 4 个真实 Node 子进程同时 claim 同一 K09，仅 1 个成功；随后在临时共享状态 release。成功输出 `Project-state v2 validation, lookup, atomic parallel claim, model routing, lease takeover, progress, messages, review/merge flow and intake passed`。`node scripts/context.cjs check` 同时验证 JSON、AGENTS 索引、10 个 Skills、链接与 schema 标记；业务正确性仍由对应业务测试证明。
+
+真实共享状态冒烟（不属于重复 npm test，验证后已恢复无锁基线）：两并发 `context claim` 分别认领不重叠的 K09/K01 均成功；`progress K01 deepseek` 写入说明与 gitHead，`heartbeat K09` 延长租约，`events K01` 可读 claimed/progress；释放两者回到待认领。另执行 `context worktree K01 deepseek` 实际创建 `.worktrees/K01` 与 `task/K01` branch，`git worktree list` 两条工作树，release 后清理测试 worktree/branch/prune。没有改动业务源码；测试事件和激活锁已从 docs 镜像与 `.git/lifeworkshop` 清理，最终状态无进行中任务。
 
 `node --experimental-websocket scripts/studio-links-smoke.cjs` 同样需要本地 5173 与临时 Edge。它经真实 store/Dexie 建画布摘要并复制，检查原/副本关联、第二入口拒绝、解除后重新关联与最终单入口；通过输出 `STUDIO_LINKS_BROWSER_CHECK_PASSED`。随后同一脚本验证 K13：被 `studio.v1.*` 画布卡片/附件或 `axis.art.v1.*` 背景/节点引用的素材不能 `deleteAsset`，库/Blob 仍存在；无引用素材可删；`deleteEvent` 不清理 settings 仍引用的孤立素材；访问图库页断言显示具体引用来源且删除按钮禁用。通过输出 `ASSET_USAGE_BROWSER_CHECK_PASSED`。最后验证 K07：新建工作空间/栏目及事件、四类栏目 settings 后删除栏目/工作空间，断言四个键与事件/容器消失且其它栏目 settings 保留，输出 `COLLECTION_DELETE_BROWSER_CHECK_PASSED`。这是针对数据/状态的隔离浏览器检查，未覆盖所有视觉或旧重复摘要数据迁移。
 

@@ -2,7 +2,7 @@
 
 > **最新 Android 发行：v0.4.0** — [GitHub Release](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0)。APK `life-workshop-android-v0.4.0-debug.apk`，5,580,375 字节，SHA-256 `56fb948f050da93fbbff0ac2565ade4b4931165c53c0526ec94b65d23c44ba66`；versionCode 3，调试签名 v1/v2 已验证，minSdk 23。GitHub `/releases/latest` 已核对；未做真机安装/升级测试。
 
-> **自主协作入口：** 先运行 `node scripts/context.cjs status`，再按 [AGENTS](../AGENTS.md) 的“自主需求处理、防重复与任务认领”执行。机器可读事实在 [docs/project-state.json](project-state.json)；查询/认领用 `tasks`、`task <ID>`、`features`、`feature <ID>`、`lookup <关键词...>`、`claim <任务ID> <模型>`、`release <任务ID> <模型>`。说明与证据仍在现有专题文档，不另建重复管理系统。
+> **自主协作入口（v2 共享任务池）：** 先运行 `node scripts/context.cjs status`，再按 [AGENTS](../AGENTS.md) 执行。任务池运行状态在 Git common dir `.git/lifeworkshop/state.json`（同机所有 linked worktrees 共享），`docs/project-state.json` 是可提交镜像；写操作经原子锁串行，任务有租约/续租/过期接管。用 `intake "<需求>" [--add]`、`lookup`、`worktree <ID> <model>`、`claim`、`heartbeat`、`progress`、`message`、`events`、`transition`、`release`；并行每 Agent 独立 worktree。说明与证据仍在原专题文档，不另建重复台账。MCP/自动调度/可视化暂缓评估见 D15。
 
 入口 [AGENTS](../AGENTS.md)。完整模型交接与逐任务记录见 [HANDOFF](HANDOFF.md)，问题见 [KNOWN_ISSUES](KNOWN_ISSUES.md)。本页保留当前接手所需摘要；历史沉入 [CHANGELOG](CHANGELOG.md)。
 
@@ -13,20 +13,20 @@
 - **分支：** `dev/deepseek`，跟踪 `origin/dev/deepseek`。GPT 交接快照 `1d4c440b4284a1a6eef627881b9d5adf9bff633a`（父 `4d259b8`）同时已快进推至 `origin/main`；DeepSeek 文档 `a43be4d`、编号小修 `11b7e9e`、K11 修复 `23822a7`、K02 修复在其后。精确 HEAD 用 `git log -1 --format='%H %s' dev/deepseek` 核对；`main` 仍停在交接快照，不要 force push。
 - **远程权限：** 已有公开仓库 `Sincuyang/life-workshop`，账号 `Sincuyang` 具备 admin/push；未新建私有仓库或改变可见性。所有交接/修复提交已实推。
 - **接管现场：** GPT 留下 34 个修改 + 37 个未跟踪文件；DeepSeek 补 `.gitignore` 后保存 72 文件快照并保留 GPT 原工作，无回滚/删除。发现 0 字节旧 `.git/index.lock`（20:36:12），确认无 Git 进程后移到 `.git/index.lock.interrupted-20261226-203612.bak`，提交推送正常。旧文档落后于最后代码到 21:05，已纠正。
-- **开发进展：** K11 客户端修复与自动回归已包含在 v0.4.0 APK，仍待真实 Worker/设备端到端复验、Worker 未部署、K11 未关闭。K02、K03、K05、K07、K10、K12、K13、K14、K15–K19 已修复并有相应回归/隔离浏览器/VM 验证。K05 事件独立副本快照标题/图标/完整正文/日期/结构化字段与图库压缩封面内嵌，加载期禁用入口；不保留 source/标签等绑定。K09 仍根因未知，已增强条件等待/拖动短让帧/截图错误诊断，修改后 `spaces` 首次通过，但需继续观察。统一结构化状态与轻量任务认领已建立（D13）；其余决策见 D06–D13。
+- **开发进展：** K11 客户端修复与自动回归已包含在 v0.4.0 APK，仍待真实 Worker/设备端到端复验、Worker 未部署、K11 未关闭。K02、K03、K05、K07、K10、K12、K13、K14、K15–K19 已修复并有相应回归/隔离浏览器/VM 验证。K05 事件独立副本快照标题/图标/完整正文/日期/结构化字段与图库压缩封面内嵌，加载期禁用入口；不保留 source/标签等绑定。K09 仍根因未知，已增强条件等待/拖动短让帧/截图错误诊断，修改后 `spaces` 首次通过，但需继续观察。统一结构化状态已升级为共享任务池/原子锁/租约/worktree/事件（D14–D15，替代 D13 单进行中限制）；其余决策见 D06–D15。
 
 ## 最近验证（DeepSeek，Node v20.19.0 / npm 10.8.2）
 
 | 检查 | 结果 |
 |---|---|
-| `npm test` | 退出 0。依次运行原逻辑回归（含 K11 mock、K12/K13 规则、K03 Service Worker）、`restore-regression.cjs` 备份恢复回归及 `project-state-regression.cjs` 状态校验/查询/防重复认领/释放/模型路由；管理回归输出 `Project-state validation, lookup, duplicate-claim guard, model routing, release and temp-file claim CLI passed`。 |
+| `npm test` | 退出 0。依次运行原逻辑回归（含 K11 mock、K12/K13 规则、K03 Service Worker）、`restore-regression.cjs` 备份恢复回归及 v2 `project-state-regression.cjs`（结构/并发认领/租约接管/进度/事件/审查合并/intake）；管理回归输出 `Project-state v2 validation, lookup, atomic parallel claim, model routing, lease takeover, progress, messages, review/merge flow and intake passed`。 |
 | `node scripts/timeline-contracts.cjs` | 接管基线退出 0：288 组屏幕坐标 SVG 连线用例；未改主轴。 |
 | `npm run typecheck` | K13 后及 K15–K19 批量修复后均退出 0，无类型错误。 |
 | `npm run build -- --outDir artifacts/context/k02-build` | 退出 0，1833 模块；主 JS 1,158.62 kB（gzip 363.53 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k12-build` | 退出 0，1834 模块；主 JS 1,158.88 kB（gzip 363.67 kB）、CSS 108.44 kB（gzip 22.91 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
 | `npm run build -- --outDir artifacts/context/k14-build` | 退出 0，1835 模块；主 JS 1,163.37 kB（gzip 365.16 kB）、CSS 108.46 kB（gzip 22.92 kB）；仅有 >500 kB 警告，未改分包/未刷新 `dist/`。 |
-| `node scripts/context.cjs check` | 退出 0：`21 files, local links, 7 skills, 14 named routes, schema markers and project-state OK`；同时校验结构化状态、真实路径/任务引用/提交。 |
-| `node scripts/context.cjs audit` | 退出 0：`files: 209, lines: 24685, src: 126, staticReach: 126, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
+| `node scripts/context.cjs check` | 退出 0：`24 files, local links, 10 skills, 14 named routes, schema markers and project-state OK`；同时校验 v2 共享状态结构、真实路径/任务引用/提交/事件/镜像索引。 |
+| `node scripts/context.cjs audit` | 退出 0：`files: 212, lines: 25449, src: 126, staticReach: 126, review: [], possibleStaleHooks: ['data-tick']`；提示对应 K01，不替代业务证明。 |
 | 标准 `node --experimental-websocket scripts/studio-smoke.cjs` | K11 后首次失败于合成 WebM `readyState>=1` 超时，第二次退出 0，包含新增 `Studio payload limit guard passed` 与 `Studio smoke passed`（测试标题 500 万字符被拒、提示、输入回退旧值、IndexedDB 行长度未变）。 |
 | 严格模式标准 `node --experimental-websocket scripts/studio-smoke.cjs`（K14 后） | 退出 0，原日期/自定义/画布/媒体/触屏宽度/蓝图/保存上限断言全部通过。 |
 | `node --experimental-websocket scripts/studio-sync-smoke.cjs` | 退出 0，`STUDIO_SYNC_REFRESH_CHECK_PASSED`：外部写入改名并新增卡片后编辑器自动刷新并提示；随后本地改名保存，最终名称为“本机继续编辑”且卡片为 `local-card`、`remote-card`，未覆盖远端新增。 |

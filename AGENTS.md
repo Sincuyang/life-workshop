@@ -13,9 +13,10 @@
 ## 自主需求处理、防重复与任务认领
 
 - **统一事实源：** [docs/project-state.json](docs/project-state.json) 机器可读地索引功能地图（implemented/partial/defective/unimplemented）、模块导航、任务状态/模型/风险/依赖/验收/提交、当前交接与发行。说明、证据与历史留在现有 FEATURES/ARCHITECTURE/KNOWN_ISSUES/DECISIONS/HANDOFF/CHANGELOG，不在 JSON 重复长文；两边冲突时以源码、测试和 Git 为准并修正状态。
-- **接需求先查重：** 用 `context.cjs lookup <关键词>`、`tasks`、`features`、`task <ID>` 检查是否已完成、已有相同/相近任务、是否有人认领、可复用模块。不得无故重做已修复或已交付内容；相近任务合并或复用。
-- **认领：** 开始未完成任务前在计划所在分支执行 `node scripts/context.cjs claim <任务ID> <deepseek|gpt> [branch]`。若返回已认领、等待指定模型或已有进行中任务，不覆盖 `docs/project-state.json`，改做只读分析/独立任务，或把任务标记待接管并告知用户。暂不执行时 `release <任务ID> <model>`；模型与任务不匹配时不得强行认领。未配置自动调度，`waiting_model` 只是待对应模型接管，不代表已联系到模型。
-- **并行：** 必须用独立 Git worktree/分支，互斥路径与同一基线；先协调不同任务 ID，不并行改同一状态文件。集成人合并任务状态时保留实际认领/提交证据，发生冲突不硬覆盖。任务完成将 JSON 状态改为 fixed/mitigated、清空进行中、填入真实提交/验收，并同步当前摘要。
+- **接需求先查重：** 用 `context.cjs lookup <关键词>`、`tasks`、`features`、`task <ID>` 检查完成、重复、认领、可复用模块。新自然语言需求用 `node scripts/context.cjs intake "<需求>"` 预览关联/拆分/风险/模型，确认新增才 `--add`（疑似重复会拒绝，确需新建才 `--force`）。不得无故重做已修复或已交付内容。
+- **状态与认领：** 任务状态为 `pending_analysis`（待分析）、`pending_claim`（待认领）、`in_progress`、`blocked`、`waiting_review`、`waiting_merge`、`completed`、`paused`。认领必须走原子工具：`node scripts/context.cjs worktree <ID> <model>`（推荐，认领并创建 `.worktrees/<ID>`、`task/<ID>`），或 `claim <ID> <model> [branch]`。共享状态存于 Git common dir，由原子锁串行写入；不要手工改共享状态或抢未过期锁。模型不匹配先用 `reassign` 或选其它任务；不要用 `--override` 绕过高风险分工。
+- **租约、进度与接管：** 任务认领有租约，长任务用 `heartbeat` 续租，重要节点用 `progress <ID> <model> <说明>` 记录事实与 gitHead；中断后别手改状态。租约过期后其它 Agent 可 `claim` 接管，保留原 progress；不自动调用/通知模型。暂不执行用 `release`。事件用 `message <ID> <type> <from> <内容>`，`events <ID>` 查看；已配置的 `worktree`/claim 都是同一共享任务池。
+- **并行与合并：** 每个 Agent 用独立 Git worktree/任务分支，不改同一工作目录。认领工具检查依赖（必须 completed）、模型匹配、文件重叠；高耦合就顺序执行。提交审查 `transition <ID> <model> waiting_review <说明> --commit <sha>`，通过后 `waiting_merge`，合并后用 `completed` 并写入真实提交；队列与审查 Skill 为 `lw-review-merge`。集成人合并时保留别人未提交改动，不硬覆盖；状态镜像由 `sync` 同步后再提交。
 - **角色：** GPT 优先架构、复杂交互、UI 和疑难决策；DeepSeek 优先常规功能、测试、批量修改、文档和普通 Bug。任务风险高/跨模块/需产品取舍而当前模型不适配时，生成结构化任务说明并标 waiting_model，不假设可调用其它模型。
 - **轻量化：** 优先用 `scripts/context.cjs`/Git/现有测试提取事实；按风险验证，只有相关事实变化时更新文档，不建并行重复台账、RAG、MCP 或多智能体框架。结构化状态修改后运行 `node scripts/context.cjs check`。
 
@@ -39,6 +40,9 @@
 | bug 缺陷 | [已知问题](docs/KNOWN_ISSUES.md) · 能力 | [修复](.agents/skills/lw-bugfix/SKILL.md) |
 | test 验证 | [测试手册](docs/TESTING.md) · 已知问题 | [回归](.agents/skills/lw-regression/SKILL.md) |
 | handoff / 任务管理 / 功能定位 | [结构化状态](docs/project-state.json) · [交接摘要](docs/HANDOFF.md) · [当前状态](docs/CURRENT_STATE.md) · [变更](docs/CHANGELOG.md) · [决策](docs/DECISIONS.md) · [已知问题](docs/KNOWN_ISSUES.md) | [交接](.agents/skills/lw-handoff/SKILL.md) · `context.cjs status/task/feature/lookup/claim/release` |
+| takeover 新会话/额度中断/恢复 | 结构化状态、CURRENT_STATE、Git 工作树/未提交 diff | [接管](.agents/skills/lw-takeover/SKILL.md) |
+| claim 认领/锁/释放/worktree | [AGENTS](AGENTS.md)、shared state、任务 ID | [认领](.agents/skills/lw-claim/SKILL.md) |
+| review 审查/合并队列/冲突 | 测试手册、决策、事件与提交 | [审查合并](.agents/skills/lw-review-merge/SKILL.md) |
 
 ## 多模型写入边界
 
@@ -51,4 +55,12 @@ GPT、DeepSeek 和其他客户端遵循同一份任务卡。权限按角色与�
 - 先复核 `git diff`、`git diff --cached` 和未跟踪文件，按测试手册跑适用检查。给出成功、失败、未运行及原因，区分模拟和实体设备。
 - 行为变化改 FEATURES 与对应契约；数据变化改 DATA_MODEL；长期取舍才追加 DECISIONS；问题新增、解决或复发改 KNOWN_ISSUES。问题无变化在 CURRENT_STATE 写明即可。有效旧说明保留或标明替代依据。
 - CHANGELOG 追加有意义的交付记录。CURRENT_STATE 仅保留接手所需的当前摘要、证据、遗留与下一步，历史沉到变更和问题表。中断也要留下恢复点。只读任务不强行改文档。
-- 收尾更新 `docs/project-state.json` 的对应任务/功能状态与真实提交，保持与 CURRENT_STATE 摘要一致；无事实变化不重复改文档。运行 `node scripts/context.cjs check`。它检查结构/链接/索引/状态引用，不证明业务正确。检查新文件是否被 Git 忽略，交付前说明未验证和未发布项。不自行提交、推送、部署或启用外部服务。
+- 收尾用 `context.cjs progress`/`transition` 更新共享状态并提交真实提交证据，`sync` 更新 `docs/project-state.json` 镜像；保持 CURRENT_STATE 摘要一致。运行 `node scripts/context.cjs check`。它检查结构/链接/索引/状态引用，不证明业务正确。检查新文件是否被 Git 忽略，交付前说明未验证和未发布项。用户未授权发布时不自行提交、推送、部署或启用外部服务。
+
+## 用户可用指令（Agent 自主解释，无需用户指定内部路径）
+
+- “继续开发当前项目”：查共享状态/Git/租约，选 nextTaskIds 或适合独立任务，必要时先只读分析。
+- “从任务池中选择适合你的任务”：按模型能力/风险/依赖/租约选择，先 `lookup` 再 `claim`。
+- “接管上一个 Agent 未完成的工作”：按 `lw-takeover` 查看 progress/events/租约/未提交 diff，合法接管。
+- “检查项目并提出下一步建议”：只读 `status`/`tasks`/audit，报告已实现、风险、下一步。
+- “将这个新需求加入任务池”：`intake "<原文>"` 自动查重/拆分/风险模型建议，确认新需求才 `--add`。

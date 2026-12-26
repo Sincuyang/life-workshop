@@ -107,3 +107,11 @@
 - 扩展 `scripts/context.cjs` 增加 `status`、`tasks`、`task <ID>`、`features`、`feature <ID>`、`lookup <关键词...>`、`claim <ID> <model> [branch]`、`release <ID> [model]`，后两者使用新库 `scripts/project-state.cjs`。认领拒绝已完成/已认领/模型不匹配及重复进行中任务；check 同时验证 JSON 结构、文件/模块/任务/提交/决策引用与 AGENTS 索引。
 - `AGENTS.md` 整合自主需求处理协议、重复工作防护、认领/释放/并行 worktree 边界、模型分工与最少用户介入；D13 记录单一状态源与轻量非分布式认领取舍，不引入 RAG/MCP/多智能体框架/依赖。
 - 验证：`node scripts/context.cjs check`、`status`、`lookup backup`、`task K11` 均运行正常；新增 `scripts/project-state-regression.cjs` 并纳入 `npm test`，验证校验/查询/重复认领拦截/模型路由/释放恢复/临时副本 claim-release CLI。输出 `Project-state validation, lookup, duplicate-claim guard, model routing, release and temp-file claim CLI passed`。仅管理文档/工具，不改业务代码/数据/协议，不重复业务类型检查/构建/浏览器测试。D13/CHANGELOG/CURRENT_STATE/HANDOFF/TESTING 同步。
+
+## 2026-12-26 · 跨会话、跨模型与并行协作体系 v2 · dev/deepseek
+
+- 项目状态升级 schema 2：任务状态统一为 pending_analysis/pending_claim/in_progress/blocked/waiting_review/waiting_merge/completed/paused；K11 → waiting_review，K04/K08 → paused（等待 GPT），K06 blocked，其余保留真实完成证据；加入 complexity/lease/branch/worktree/progress/events 字段。
+- 可靠并发：共享运行状态放 Git common dir `.git/lifeworkshop/state.json`，所有写操作用原子 mkdir 锁 + 临时文件 rename，锁残留 30 秒可恢复；`docs/project-state.json` 为提交镜像。认领带 4h 租约（`LW_LOCK_TTL_MS` 可调）、heartbeat、progress、`message/events`、过期接管保留进度；claim 检查依赖 completed、模型推荐、in_progress 文件重叠。旧 D13 的仅 JSON 单进行中限制由 D14 替代；跨机器/不同克隆的分布式锁仍未实现，需 Git 推送/人工协调。
+- 并行/合并：`worktree <ID> <model>` 原子认领并创建 `.worktrees/<ID>` + `task/<ID>` 分支（.gitignore）；`transition` 执行 waiting_review → waiting_merge → completed 审核/合并流转，完成需 commit；`message` 支持 interface.changed/conflict.warning/dependency.completed/task.handoff/review.requested 等事件；`reassign`/`--override` 供动态模型调整且保留原因。新增 lw-takeover、lw-claim、lw-review-merge Skills（复用原 lw-workflow/lw-handoff）；AGENTS 新增用户五类自然语言指令和 v2 开工协议。D15 评估后暂不引入 MCP/RAG/多智能体服务，Node CLI 为共享接口，不可执行脚本客户端再考虑 MCP。
+- `intake "<需求>"` 自动预览相似功能/任务、按分号拆分、风险/复杂度/推荐模型/验收草案；`--add` 写入 pending_analysis，疑似重复拒绝（确需新建 --force）。
+- 验证：`npm test`（含 v2 管理回归）通过；在临时目录用 4 个真实 Node 子进程同时 claim 同一任务仅 1 成功，验证临时共享锁。真实仓库 CLI smoke：并发认领 K09/K01 均成功、progress 写入 gitHead、heartbeat 续租、events 可读、release 恢复；实际 worktree 创建/清理成功；测试后恢复无锁基线，不污染任务历史。未改业务源码/数据/发布资产，不重复业务类型检查/构建/浏览器检查。最终 check/audit 见 CURRENT_STATE。

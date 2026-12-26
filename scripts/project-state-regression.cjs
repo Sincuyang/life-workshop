@@ -2,59 +2,93 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const cp = require("node:child_process");
 const stateTool = require("./project-state.cjs");
 
-const state = stateTool.readState();
-assert.deepEqual(stateTool.validateState(state), []);
-assert.match(stateTool.statusText(state), /LifeWorkshop 项目状态/);
-assert.ok(stateTool.lookup(state, ["backup"]).some(line => line.startsWith("[K02]")));
-assert.ok(stateTool.lookup(state, ["backup"]).some(line => line.startsWith("[F-BACKUP]")));
-assert.ok(stateTool.lookup(state, ["backup"]).some(line => line.startsWith("[M-BACKUP]")));
-assert.equal(stateTool.lookup(state, ["不会匹配的词"]).length, 0);
+(async () => {
+  const state = stateTool.readState();
+  assert.deepEqual(stateTool.validateState(state), []);
+  assert.equal(state.schema, 2);
+  assert.match(stateTool.statusText(state), /LifeWorkshop 项目状态/);
+  assert.ok(stateTool.lookup(state, ["备份"]).some(line => line.startsWith("[F-BACKUP]")));
+  assert.ok(stateTool.lookup(state, ["恢复"]).some(line => line.startsWith("[K02]")));
 
-const claimed = stateTool.claimTask(state, "K01", "deepseek", "dev/deepseek", "2026-12-26T23:00:00.000Z");
-assert.equal(claimed.tasks.find(task => task.id === "K01").status, "in_progress");
-assert.equal(claimed.current.taskId, "K01");
-assert.equal(state.tasks.find(task => task.id === "K01").status, "open", "pure claim must not mutate the input");
-assert.throws(() => stateTool.claimTask(claimed, "K09", "deepseek", "dev/test"), /已有进行中的任务 K01/);
-assert.throws(() => stateTool.claimTask(state, "K04", "deepseek", "dev/test"), /指定由 gpt 执行/);
-assert.throws(() => stateTool.claimTask(state, "K02", "deepseek", "dev/test"), /固定|fixed|不可认领/);
-const released = stateTool.releaseTask(claimed, "K01", "deepseek", "2026-12-26T23:05:00.000Z");
-assert.equal(released.tasks.find(task => task.id === "K01").status, "open");
-assert.equal(released.current.taskId, null);
-assert.equal(Object.hasOwn(released.tasks.find(task => task.id === "K01"), "assignee"), false);
-assert.throws(() => stateTool.releaseTask(claimed, "K01", "gpt"), /不能释放/);
-const waiting = stateTool.claimTask(state, "K04", "gpt", "gpt/mobile", "2026-12-26T23:10:00.000Z");
-assert.equal(waiting.tasks.find(task => task.id === "K04").status, "in_progress");
-const waitingReleased = stateTool.releaseTask(waiting, "K04", "gpt", "2026-12-26T23:15:00.000Z");
-assert.equal(waitingReleased.tasks.find(task => task.id === "K04").status, "waiting_model");
+  const t0 = "2026-12-27T01:00:00.000Z";
+  const claimed = stateTool.claimTask(state, "K01", "deepseek", "task/K01", t0);
+  assert.equal(claimed.tasks.find(t => t.id === "K01").status, "in_progress");
+  assert.ok(claimed.current.activeTaskIds.includes("K01"));
+  assert.equal(state.tasks.find(t => t.id === "K01").status, "pending_claim", "pure claim must not mutate input");
+  assert.equal(claimed.events.at(-1).type, "task.claimed");
+  assert.throws(() => stateTool.claimTask(claimed, "K01", "deepseek", "other"), /已由 deepseek 认领/);
 
-const broken = structuredClone(state);
-broken.tasks[0].dependsOn = ["K99"];
-broken.tasks[1].commits = ["deadbee"];
-broken.features[0].modules = ["M-MISSING"];
-const issues = stateTool.validateState(broken, { checkGit: true });
-assert.ok(issues.some(issue => issue.includes("unknown task dependency K99")));
-assert.ok(issues.some(issue => issue.includes("unknown module M-MISSING")));
-assert.ok(issues.some(issue => issue.includes("commit not found deadbee")));
+  const parallel = stateTool.claimTask(claimed, "K09", "deepseek", "task/K09", t0);
+  assert.deepEqual(parallel.current.activeTaskIds, ["K01", "K09"], "independent paths may be claimed in parallel");
+  const together = stateTool.progressTask(parallel, "K01", "deepseek", "已定位旧脚本失败点", t0, "1cea779");
+  assert.equal(together.tasks.find(t => t.id === "K01").progress.at(-1).commit, "1cea779");
+  assert.throws(() => stateTool.heartbeatTask(parallel, "K01", "gpt", t0), /未由 gpt 认领/);
+  const beat = stateTool.heartbeatTask(parallel, "K01", "deepseek", "2026-12-27T01:30:00.000Z");
+  assert.ok(Date.parse(beat.tasks.find(t => t.id === "K01").leaseExpiresAt) > Date.parse(claimed.tasks.find(t => t.id === "K01").leaseExpiresAt));
+  assert.throws(() => stateTool.claimTask(parallel, "K04", "deepseek", "task/K04", t0), /推荐由 gpt 执行/);
+  const gptTask = stateTool.claimTask(parallel, "K04", "gpt", "task/K04", t0);
+  assert.equal(gptTask.tasks.find(t => t.id === "K04").assignee, "gpt");
+  const overlapping = structuredClone(state);
+  overlapping.tasks.find(t => t.id === "K09").files.push("scripts/smoke.ps1");
+  const firstClaim = stateTool.claimTask(overlapping, "K09", "deepseek", "task/K09", t0);
+  assert.throws(() => stateTool.claimTask(firstClaim, "K01", "deepseek", "task/K01", t0), /修改重叠文件/);
 
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "lw-project-state-"));
-const tempFile = path.join(tempDir, "project-state.json");
-try {
-  fs.copyFileSync(stateTool.STATE_PATH, tempFile);
-  const originalExit = process.exitCode;
-  stateTool.cli(["claim", "K09", "deepseek", "dev/deepseek"], { file: tempFile });
-  assert.notEqual(process.exitCode, 1);
-  const afterClaim = stateTool.readState(tempFile);
-  assert.equal(afterClaim.current.taskId, "K09");
-  assert.equal(afterClaim.tasks.find(task => task.id === "K09").assignee, "deepseek");
-  stateTool.cli(["release", "K09", "deepseek"], { file: tempFile });
-  assert.notEqual(process.exitCode, 1);
-  const afterRelease = stateTool.readState(tempFile);
-  assert.equal(afterRelease.current.taskId, null);
-  assert.equal(afterRelease.tasks.find(task => task.id === "K09").status, "open");
-  process.exitCode = originalExit;
-} finally {
-  fs.rmSync(tempDir, { recursive: true, force: true });
-}
-console.log("Project-state validation, lookup, duplicate-claim guard, model routing, release and temp-file claim CLI passed");
+  const expired = stateTool.claimTask(parallel, "K01", "deepseek", "task/K01-takeover", "2026-12-27T06:00:00.000Z");
+  assert.equal(expired.tasks.find(t => t.id === "K01").assignee, "deepseek");
+  assert.ok(expired.events.some(e => e.type === "lock.expired"));
+  const released = stateTool.releaseTask(expired, "K01", "deepseek", "2026-12-27T06:01:00.000Z");
+  assert.equal(released.tasks.find(t => t.id === "K01").status, "pending_claim");
+  assert.equal(released.tasks.find(t => t.id === "K09").status, "in_progress", "releasing one task leaves the parallel claim intact");
+
+  const review = stateTool.transitionTask(parallel, "K01", "deepseek", "waiting_review", "2026-12-27T01:40:00.000Z", "等待复核", "1cea779");
+  assert.equal(review.tasks.find(t => t.id === "K01").status, "waiting_review");
+  assert.ok(review.events.some(e => e.type === "review.requested"));
+  const queued = stateTool.transitionTask(review, "K01", "gpt", "waiting_merge", "2026-12-27T01:45:00.000Z", "复核通过");
+  assert.equal(queued.tasks.find(t => t.id === "K01").status, "waiting_merge");
+  assert.ok(queued.events.some(e => e.type === "review.approved"));
+  const done = stateTool.transitionTask(queued, "K01", "deepseek", "completed", "2026-12-27T01:50:00.000Z", "合并完成", "1cea779");
+  assert.equal(done.tasks.find(t => t.id === "K01").status, "completed");
+  assert.ok(done.events.some(e => e.type === "task.completed"));
+  assert.throws(() => stateTool.transitionTask(claimed, "K02", "deepseek", "completed", t0, "skip"), /不允许/);
+  const messaged = stateTool.addMessage(parallel, "K09", "deepseek", "interface.changed", "测试记录接口变更", t0, "1cea779");
+  assert.ok(messaged.events.some(e => e.type === "interface.changed" && e.commit === "1cea779"));
+
+  const preview = stateTool.intake(state, "优化积分统计界面；修复同步冲突提示", t0, false);
+  assert.ok(preview.proposals.length >= 2);
+  assert.ok(preview.proposals.some(p => p.risk === "high"));
+  assert.ok(preview.proposals.some(p => p.model === "deepseek"));
+  const added = stateTool.intake(state, "为图库增加批量导出按钮", t0, true);
+  assert.equal(added.added.length, 1);
+  assert.equal(added.state.tasks.at(-1).status, "pending_analysis");
+  assert.equal(added.state.tasks.at(-1).source, "intake");
+
+  const broken = structuredClone(state);
+  broken.tasks[0].dependsOn = ["K99"];
+  broken.tasks[1].commits = ["deadbee"];
+  broken.features[0].modules = ["M-MISSING"];
+  broken.current.activeTaskIds = ["K09"];
+  const issues = stateTool.validateState(broken, { checkGit: true });
+  assert.ok(issues.some(issue => issue.includes("unknown dependency K99")));
+  assert.ok(issues.some(issue => issue.includes("unknown module M-MISSING")));
+  assert.ok(issues.some(issue => issue.includes("commit not found deadbee")));
+  assert.ok(issues.some(issue => issue.includes("current.activeTaskIds")));
+
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lw-project-state-"));
+  try {
+    fs.mkdirSync(path.join(tempRoot, "docs"), { recursive: true });
+    fs.mkdirSync(path.join(tempRoot, ".git"), { recursive: true });
+    fs.copyFileSync(stateTool.STATE_PATH, path.join(tempRoot, "docs", "project-state.json"));
+    const worker = "const tool=require(" + JSON.stringify(path.join(stateTool.ROOT, "scripts", "project-state.cjs")) + ");const root=process.argv[1];try{tool.mutateState(root,s=>tool.claimTask(s,\"K09\",\"deepseek\",\"race\",new Date().toISOString())," + JSON.stringify(stateTool.ROOT) + ");console.log(\"ACQUIRED\")}catch(e){console.log(\"REJECTED \"+e.message)}";
+    const spawnWorker = () => new Promise((resolve, reject) => { const child = cp.spawn(process.execPath, ["-e", worker, tempRoot], { stdio: ["ignore", "pipe", "pipe"] }); let out = "", err = ""; child.stdout.on("data", d => out += d); child.stderr.on("data", d => err += d); child.on("exit", code => resolve({ code, out: out.trim(), err: err.trim() })); child.on("error", reject); });
+    const results = await Promise.all([spawnWorker(), spawnWorker(), spawnWorker(), spawnWorker()]);
+    assert.equal(results.filter(r => r.out.includes("ACQUIRED")).length, 1, results.map(r => r.out + r.err).join("\n"));
+    const shared = stateTool.readShared(tempRoot);
+    assert.equal(shared.tasks.find(t => t.id === "K09").assignee, "deepseek");
+    stateTool.mutateState(tempRoot, s => stateTool.releaseTask(s, "K09", "deepseek"), stateTool.ROOT);
+    assert.equal(stateTool.readShared(tempRoot).tasks.find(t => t.id === "K09").status, "pending_claim");
+  } finally { fs.rmSync(tempRoot, { recursive: true, force: true }); }
+  console.log("Project-state v2 validation, lookup, atomic parallel claim, model routing, lease takeover, progress, messages, review/merge flow and intake passed");
+})().catch(error => { console.error(error); process.exitCode = 1; });

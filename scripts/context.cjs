@@ -14,6 +14,9 @@ const topics={
  studio:["FEATURES DATA_MODEL INTERACTION","workflow responsive"],
  test:["TESTING KNOWN_ISSUES","regression"],
  handoff:["CHANGELOG DECISIONS KNOWN_ISSUES","handoff"],
+ takeover:["HANDOFF CURRENT_STATE KNOWN_ISSUES","takeover"],
+ claim:["CURRENT_STATE HANDOFF","claim"],
+ review:["TESTING DECISIONS KNOWN_ISSUES","review-merge"],
  dev:["PRODUCT FEATURES ARCHITECTURE","workflow"]
 };
 const docs="PRODUCT ARCHITECTURE DESIGN_SYSTEM INTERACTION FEATURES DATA_MODEL DECISIONS KNOWN_ISSUES CHANGELOG CURRENT_STATE TESTING HANDOFF".split(" ").map(n=>"docs/"+n+".md");
@@ -45,7 +48,7 @@ function check(){
  if(!read("AGENTS.md").includes("(docs/project-state.json)"))issues.push("project-state not indexed in AGENTS.md");
  try{for(const issue of stateTool.validateState(stateTool.readState(),{root}))issues.push("project-state: "+issue)}catch(error){issues.push("project-state: "+error.message)}
  if(issues.length){console.error(issues.join("\n"));process.exitCode=1}
- else console.log(files.length+" files, local links, 7 skills, "+routes.length+" named routes, schema markers and project-state OK");
+ else console.log(files.length+" files, local links, "+skills.length+" skills, "+routes.length+" named routes, schema markers and project-state OK");
 }
 function audit(){
  const ts=require("typescript");
@@ -71,11 +74,11 @@ function audit(){
 }
 if(mode==="check")check();
 else if(mode==="audit")audit();
-else if(["status","tasks","task","features","feature","lookup","claim","release"].includes(mode))stateTool.cli(process.argv.slice(2));
+else if(["status","sync","tasks","task","features","feature","lookup","intake","claim","worktree","release","heartbeat","progress","message","events","transition","reassign"].includes(mode))stateTool.cli(process.argv.slice(2));
 else{
  const queue=new Set(["AGENTS.md","docs/CURRENT_STATE.md"]);
  for(const t of process.argv.length>2?process.argv.slice(2):[mode]){
- if(!Object.hasOwn(topics,t)){console.error("Use check, audit, status/tasks/task/features/feature/lookup/claim/release or "+Object.keys(topics).join(" "));process.exitCode=1;continue}
+ if(!Object.hasOwn(topics,t)){console.error("Use check, audit, project-state commands (status/sync/tasks/task/features/feature/lookup/intake/claim/worktree/release/heartbeat/progress/message/events/transition/reassign) or "+Object.keys(topics).join(" "));process.exitCode=1;continue}
  const [documents,rules]=topics[t];
  documents.split(" ").forEach(n=>queue.add("docs/"+n+".md"));rules.split(" ").forEach(n=>queue.add(".agents/skills/lw-"+n+"/SKILL.md"));
  }

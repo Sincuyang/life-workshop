@@ -55,3 +55,11 @@ StudioBox 的“事件·添加独立副本”是画布内容的持久快照，�
 ## D13 · 2026-12-26 · 单一结构化状态源与轻量任务认领（DeepSeek）
 
 复用现有 Markdown 专题文档保存说明/证据/历史，在其上增加 `docs/project-state.json` 作为唯一机器可读索引（功能状态、代码模块、任务/接受标准/依赖/真实提交、当前焦点、发行、决策编号）并由现有 `scripts/context.cjs` 增加 status/tasks/task/features/feature/lookup/claim/release；不再建第二套任务表或管理站点。任务沿用 K01–K19 编号，完成状态与 KNOWN_ISSUES 一一对应。认领是轻量协作约定而非分布式锁：同一状态文件同时只允许一个进行中任务，跨模型按 model 限制认领；并行 Agent 使用独立 worktree/分支和不同任务，状态合并由集成人处理。未配置自动调度，waiting_model 仅表示待指定模型，不表示已通知。此方案能防重复和交接漂移，但并发认领的强一致协调仍需未来外部调度/锁系统；当前不引入依赖/RAG/MCP/多智能体框架。
+
+## D14 · 2026-12-26 · 共享任务池的原子锁、租约与并发边界（DeepSeek，升级并替代 D13 的单进行中限制）
+
+D13 的“单一 in_progress + 直接 JSON 认领”升级为共享任务池：运行状态保存在 Git common dir 的 `lifeworkshop/state.json`，`docs/project-state.json` 是其镜像。所有写操作用同目录原子 `mkdir` 互斥锁串行化，临时文件 rename 落盘，锁超过 30 秒视为残留可恢复；任务认领带 4 小时租约（`LW_LOCK_TTL_MS` 可调），允许 `heartbeat` 续租、中断后过期接管并保留 progress/events。允许不同任务并行，但 claim 检查依赖 completed、模型推荐、进行中任务 files 重叠；`worktree <ID> <model>` 在认领后创建独立 `.worktrees/<ID>` 与 `task/<ID>` 分支。并发可靠性边界是同一本地仓库及其 linked worktrees（共用 Git common dir）；不同机器/克隆仍需通过 Git 推送同步镜像、合并队列与人工协调，未声称分布式锁。未配置自动调度/跨模型直接调用。
+
+## D15 · 2026-12-26 · 审查/合并队列、Skills 与暂缓统一 MCP（DeepSeek）
+
+任务状态扩展为待分析、待认领、进行中、阻塞、等待审查、等待合并、已完成、已暂停；`progress` 和 events 增量记录，状态转换要求真实提交证据，完成通知写 dependency.completed，接口/冲突/交接用 message 事件。Skills 复用现有 lw-workflow/lw-handoff，新增 lw-takeover、lw-claim、lw-review-merge 固化接管、认领、审查合并。现阶段以可执行的 Node CLI 为共享接口；不同客户端可运行同一脚本，无需引入 MCP 服务、RAG、多智能体框架或额外依赖。若未来有不能执行本地脚本的客户端或需要跨机器自动调度/可视化看板，再评估 MCP/外部服务，先记录需求与安全边界。模型推荐可 `reassign` 动态调整，但 GPT 不可用时 DeepSeek 不强行认领超出能力的高风险任务。
