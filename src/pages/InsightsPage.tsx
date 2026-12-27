@@ -38,10 +38,10 @@ export function InsightsPage() {
     : null;
 
   return <div className="scrollbar-thin h-full overflow-auto" data-insights-page>
-    <div className="mx-auto grid w-full max-w-[1120px] gap-6 px-5 py-7 lg:px-8">
+    <div className="mx-auto grid w-full max-w-[1120px] grid-cols-1 gap-6 px-5 py-7 lg:px-8">
       <section className="flex flex-col justify-between gap-4 border-b pb-6 sm:flex-row sm:items-end">
         <div><div className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><Brain className="h-3.5 w-3.5"/>自我洞察 · 描述性分析</div><h2 className="text-xl font-semibold">时间、心情与专注模式</h2><p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">所有分析只在本机计算。它帮助你观察自己的记录规律，不对效率、价值或心理状态作评判。</p></div>
-        <div className="flex rounded-lg border bg-card p-1" data-insights-range>{([["30", "近 30 天"], ["90", "近 90 天"], ["365", "近一年"], ["all", "全部"]] as Array<[AnalysisRange, string]>).map(([value, label]) => <button key={value} type="button" data-insights-range-option={value} aria-pressed={range === value} onClick={() => setRange(value)} className={`h-8 rounded-md px-3 text-xs font-medium ${range === value ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}>{label}</button>)}</div>
+        <div className="grid grid-cols-4 rounded-lg border bg-card p-1 sm:flex" data-insights-range>{([["30", "近 30 天"], ["90", "近 90 天"], ["365", "近一年"], ["all", "全部"]] as Array<[AnalysisRange, string]>).map(([value, label]) => <button key={value} type="button" data-insights-range-option={value} aria-pressed={range === value} onClick={() => setRange(value)} className={`h-9 rounded-md px-1 text-xs sm:px-3 font-medium ${range === value ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}>{label}</button>)}</div>
       </section>
 
       <div className="rounded-xl border border-primary/20 bg-accent/45 px-4 py-3 text-xs leading-5 text-accent-foreground"><div className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0"/><span>统计截至今天（{today}），跨界时段只计入所选日期内的部分。在事件编辑面板添加“时间区间”后即可统计时长、时段和碎片化。</span></div></div>
@@ -57,7 +57,7 @@ export function InsightsPage() {
         ].map(([label, value]) => <div key={label} className="rounded-2xl border bg-card p-4"><span className="text-xs text-muted-foreground">{label}</span><strong className="mt-2 block text-lg font-semibold tracking-tight">{value}</strong></div>)}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,.8fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,.8fr)]">
         <section className="rounded-xl border bg-card p-5" data-insights-heatmap>
           <div className="mb-4 flex items-start justify-between gap-3"><div><h3 className="flex items-center gap-2 text-sm font-semibold"><BarChart3 className="h-4 w-4 text-primary"/>星期 × 时段热力图</h3><p className="mt-1 text-xs text-muted-foreground">每个格子表示该时段记录的活动总时长，颜色越深代表记录时长越多。</p></div><span className="rounded-full bg-secondary px-2 py-1 text-xs text-muted-foreground">时长，不是效率评价</span></div>
           <div className="overflow-x-auto"><div className="min-w-[540px]"><div className="grid grid-cols-[44px_repeat(6,minmax(0,1fr))] gap-1"><span/><>{timeSlotLabels.map((slot) => <span key={slot} className="pb-1 text-center text-xs text-muted-foreground">{slot}</span>)}</></div>{allocation.heatmap.map((row, weekday) => <div key={weekdayLabels[weekday]} className="mt-1 grid grid-cols-[44px_repeat(6,minmax(0,1fr))] gap-1"><span className="grid place-items-center text-xs text-muted-foreground">{weekdayLabels[weekday]}</span>{row.map((hours, slot) => { const intensity = allocation.heatmapMax ? hours / allocation.heatmapMax : 0; return <div key={timeSlotLabels[slot]} data-heat-cell={`${weekday}-${slot}`} title={`${weekdayLabels[weekday]} ${timeSlotLabels[slot]} · ${hours.toFixed(1)} 小时`} className="grid h-10 place-items-center rounded-md border text-xs font-medium" style={{ background: hours ? `color-mix(in srgb, hsl(var(--primary)) ${14 + intensity * 72}%, hsl(var(--card)))` : "hsl(var(--background))", color: intensity > 0.55 ? "hsl(var(--primary-foreground))" : "hsl(var(--muted-foreground))" }}>{hours ? `${hours.toFixed(1)}h` : ""}</div>; })}</div>)}</div></div>
@@ -69,7 +69,7 @@ export function InsightsPage() {
         </section>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="rounded-xl border bg-card p-5" data-insights-duration>
           <h3 className="flex items-center gap-2 text-sm font-semibold"><TimerReset className="h-4 w-4 text-primary"/>时间分配结构</h3>
           <p className="mt-1 text-xs text-muted-foreground">按事件分类汇总已记录的区间时长。</p>
