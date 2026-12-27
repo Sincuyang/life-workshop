@@ -24,7 +24,8 @@ async function main() {
   const setVal = (selector, value, kind = "input") => js(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw Error("missing ${selector}");const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event(${JSON.stringify(kind)},{bubbles:true}));})()`).then(() => sleep(100));
   const dir = "artifacts/visual/replay-"+Date.now(); fs.mkdirSync(dir, { recursive: true });
   const shot = async name => {
-    const result = await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:true});
+    // Keep the emulated viewport stable while capturing virtualized rope rows.
+    const result = await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
     fs.writeFileSync(path.join(dir,name+".png"),Buffer.from(result.data,"base64"));
     // A screenshot can suspend begin-frame delivery in headless Edge. Reassert the original device metrics.
     await send("Emulation.setDeviceMetricsOverride",metrics);
@@ -90,10 +91,14 @@ async function main() {
     await wait("!!frame()");
     await check("frame().dataset.media==='2' && document.querySelector('.rp-scrub').textContent.includes('1 / 5')");
     await click(".rp-pages");await check("val()===3000");
+    const previousPhoto = '.rp-paging button[aria-label="上一张"]';
+    await click(previousPhoto);await check("val()===0");
+    await click(previousPhoto);await check("val()===3000");
     await click(".rp-tile");
     await check("!!document.querySelector('.rp-panel img')");
     await click(".rp-panel>button:last-child");
     await click("[data-replay-next]");await check("frame().dataset.replayDate==='2024-01-01'&&val()===6000");
+    await check("frame().dataset.media==='1' && !frame().querySelector('.rp-paging')");
     await click("[data-replay-prev]");await check("val()===0");
     await setVal('[data-replay-speed]','2','change');
     await click('[data-replay-play]');await sleep(400);await click('[data-replay-play]');
@@ -103,12 +108,18 @@ async function main() {
     await shot("card");
     await unit("week");
     await check("frame().dataset.entries==='4'&&frame().dataset.media==='5'&&document.querySelectorAll('.rp-tile').length===3");
+    await click('[data-replay-play]');
+    await click(previousPhoto);
+    await check("val()===8000 && reader().dataset.playing==='false' && frame().querySelector('.rp-paging span').textContent==='5 / 5'");
+    await click(".rp-pages");await check("val()===0");
     await click('.rp-read');await check("document.querySelectorAll('.rp-panel article').length===4");await click('.rp-panel>button:last-child');
     for (const layout of ['single','wall']) {
       await mode(layout);
       await check("reader().dataset.replay==='"+layout+"' && val()===0 && frame().dataset.entries==='4'");
       await check("document.querySelectorAll('[data-rope-row]').length==="+(layout==='wall'?2:1));
       await check("document.querySelectorAll('.rp-tile').length===3 && document.querySelectorAll('.mw-clip').length>=2");
+      await click('.rp-pages');await check("val()===2000");
+      await click(previousPhoto);await check("val()===0");
       await click('.rp-pages');await check("val()===2000");
       await click('.rp-read');await check("document.querySelectorAll('.rp-panel article').length===4");await click('.rp-panel>button:last-child');
       await shot(layout+'-week');
@@ -182,6 +193,15 @@ async function main() {
       await size(w,h);
       for(const m of ['card','single','wall','center','bottom']){
         await mode(m);
+        await check(`(() => {
+          const gallery = frame().querySelector('.rp-gallery').getBoundingClientRect();
+          const buttons = [...frame().querySelectorAll('.rp-paging button')];
+          return buttons.length === 2 && buttons.every(button => {
+            const box = button.getBoundingClientRect();
+            return box.left >= gallery.left && box.right <= gallery.right && box.bottom <= gallery.bottom &&
+              box.top >= gallery.top && button.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));
+          });
+        })()`, "paging buttons reachable " + w + " " + m);
         await check("reader().scrollWidth<=innerWidth+1&&reader().querySelector('header').getBoundingClientRect().top>=0&&document.querySelector('.rp-gallery').clientHeight>45 && document.querySelector('[data-replay-play]').getBoundingClientRect().bottom<=innerHeight+1","layout "+w+m);
         if(m==='single'||m==='wall'){
           await check(`[...document.querySelectorAll('.rp-copy time, .rp-copy .rp-read, .rp-copy h2, .rp-player nav button, .rp-player nav select')].every(el=>{
