@@ -4,6 +4,7 @@ import { Activity, BarChart3, Brain, Clock3, HeartPulse, Info, TimerReset } from
 import { analyzeMood, analyzeTimeAllocation, moodDescription, timeSlotLabels, weekdayLabels, type AnalysisRange } from "../analytics/timeAnalysis";
 import { Button } from "../components/ui/button";
 import { useAppStore } from "../store";
+import { useTodayKey } from "../lib/useTodayKey";
 
 function formatDuration(minutes: number) {
   if (!minutes) return "0 分钟";
@@ -23,8 +24,9 @@ export function InsightsPage() {
   const navigate = useNavigate();
   const { events, activityIntervals } = useAppStore();
   const [range, setRange] = useState<AnalysisRange>("30");
-  const allocation = useMemo(() => analyzeTimeAllocation(events, activityIntervals, range), [events, activityIntervals, range]);
-  const mood = useMemo(() => analyzeMood(events, range), [events, range]);
+  const today = useTodayKey();
+  const allocation = useMemo(() => analyzeTimeAllocation(events, activityIntervals, range), [events, activityIntervals, range, today]);
+  const mood = useMemo(() => analyzeMood(events, range), [events, range, today]);
   const maxCategoryMinutes = Math.max(1, ...allocation.categories.map((item) => item.minutes));
   const rollingPoints = mood.points
     .map((point, index) => point.rolling === null ? null : { x: 22 + index * (556 / Math.max(1, mood.points.length - 1)), y: 90 - point.rolling * 68 })
@@ -42,7 +44,7 @@ export function InsightsPage() {
         <div className="flex rounded-lg border bg-card p-1" data-insights-range>{([["30", "近 30 天"], ["90", "近 90 天"], ["365", "近一年"], ["all", "全部"]] as Array<[AnalysisRange, string]>).map(([value, label]) => <button key={value} type="button" data-insights-range-option={value} aria-pressed={range === value} onClick={() => setRange(value)} className={`h-8 rounded-md px-3 text-xs font-medium ${range === value ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}>{label}</button>)}</div>
       </section>
 
-      <div className="rounded-xl border border-primary/20 bg-accent/45 px-4 py-3 text-xs leading-5 text-accent-foreground"><div className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0"/><span>要计算时长、时段和碎片化，请先在事件轻量编辑面板的“时间区间”中添加开始与结束时间。没有区间的普通日期事件不会被猜测时长。</span></div></div>
+      <div className="rounded-xl border border-primary/20 bg-accent/45 px-4 py-3 text-xs leading-5 text-accent-foreground"><div className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0"/><span>统计截至今天（{today}），跨界时段只计入所选日期内的部分。在事件编辑面板添加“时间区间”后即可统计时长、时段和碎片化。</span></div></div>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         {[
