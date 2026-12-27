@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-27T13:30:05.440Z",
+  "updatedAt": "2026-12-27T13:39:23.645Z",
   "updatedBy": "gpt",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,10 +14,8 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [
-      "K39"
-    ],
-    "summary": "K48: in_progress → waiting_review",
+    "activeTaskIds": [],
+    "summary": "K50: waiting_merge → completed",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -1556,7 +1554,7 @@
       "id": "K39",
       "title": "K38.1 Explore 前端体验完善",
       "description": "仅增量改善K38 Explore前端：暗色模式；真实素材展示/失败占位/视频类型；移动端触控、sheet、安全区、键盘；平板竖横屏；列表/图片性能。禁止改Dexie v11 schema、Explore数据模型/Repository写/确定性ID/删除恢复墓碑、同步D1备份、其他模块。",
-      "status": "in_progress",
+      "status": "paused",
       "model": "deepseek",
       "risk": "medium",
       "complexity": "medium",
@@ -1571,7 +1569,10 @@
       "assignee": "deepseek",
       "claimedAt": "2026-12-26T23:14:02.388Z",
       "leaseExpiresAt": "2026-12-27T03:14:02.388Z",
-      "branch": "dev/deepseek"
+      "branch": "dev/deepseek",
+      "blockers": [
+        "K39 旧租约已过期且无文件登记，保留 Explore 基线及 K41/K42 交接，不判定产品完成，续做前补充文件范围（集成人 gpt 核对旧租约）"
+      ]
     },
     {
       "id": "K40",
@@ -1862,13 +1863,15 @@
       "id": "K47",
       "title": "任务池重复认领与过期接管边界测试时钟一致性，project-state-regression.cjs",
       "description": "任务池重复认领与过期接管边界测试时钟一致性，project-state-regression.cjs",
-      "status": "waiting_review",
+      "status": "completed",
       "model": "gpt",
       "risk": "medium",
       "complexity": "medium",
       "dependsOn": [],
       "acceptance": "复现并确认“任务池重复认领与过期接管边界测试时钟一致性，project-state-regression.cjs”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
-      "commits": [],
+      "commits": [
+        "9b31295a67b72bccaa04d1ffbf509cefb0e90a9f"
+      ],
       "files": [],
       "progress": [
         {
@@ -1891,7 +1894,7 @@
       "branch": "task/K47",
       "worktree": ".worktrees\\K47",
       "submittedBy": "gpt",
-      "reviewNotes": "仅任务租约测试和交接文档，隔离用例通过，待主工作区整套验证及用户验收。"
+      "reviewNotes": "用户验收通过。独立复核确认 9b31295 包含 K47 租约修复，0c2749b 保留边界断言。仅同步 K47 交接记录，不改 K48 等并行任务内容。"
     },
     {
       "id": "K48",
@@ -1923,6 +1926,99 @@
       "worktree": ".worktrees\\K48",
       "submittedBy": "gpt",
       "reviewNotes": "协作工具首版通过任务池回归与文档检查。先进入本地候选供并行验证，完整验收待试点与回归。"
+    },
+    {
+      "id": "K49",
+      "title": "多会话工作树端到端并发与交接回归",
+      "description": "多会话工作树端到端并发与交接回归",
+      "status": "completed",
+      "model": "gpt",
+      "risk": "medium",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "复现并确认“多会话工作树端到端并发与交接回归”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [
+        "79d308caa97892c59760d64f8fb8d0f597809815",
+        "c24f1d3a9a209e1c3fb8f7790be8f188b92ed038"
+      ],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-27T13:31:12.420Z",
+          "by": "gpt",
+          "note": "只新增隔离本地 Git 仓库的多会话 CLI 端到端回归，验证并发冲突、同模型会话隔离及双任务审查整合，回滚仅该独立脚本。",
+          "gitHead": "9f4d8a9c2953093b8427f2ec68312ee02fc48896"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-27T13:30:50.902Z",
+      "writeScope": [
+        "scripts/parallel-regression.cjs"
+      ],
+      "previousStatus": "pending_claim",
+      "claimedAt": "2026-12-27T13:30:50.902Z",
+      "branch": "task/K49",
+      "session": {
+        "id": "88912bce72619e1c7c4f1128",
+        "base": "9f4d8a9c2953093b8427f2ec68312ee02fc48896",
+        "port": 5200,
+        "acknowledged": [],
+        "submitted": "79d308caa97892c59760d64f8fb8d0f597809815",
+        "integrated": "c24f1d3a9a209e1c3fb8f7790be8f188b92ed038"
+      },
+      "worktree": ".worktrees/K49",
+      "submittedBy": "gpt",
+      "reviewNotes": "独立检查 79d308c，临时仓库不继承真实 Git 索引，三进程冲突及双任务验收断言覆盖充分，仅一个脚本。"
+    },
+    {
+      "id": "K50",
+      "title": "任务工作树浏览器回归端口隔离",
+      "description": "任务工作树浏览器回归端口隔离",
+      "status": "completed",
+      "model": "gpt",
+      "risk": "medium",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "复现并确认“任务工作树浏览器回归端口隔离”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [
+        "e48fb767e503d528969ec4ee4e3d9ceded30fdc2",
+        "fe9a390dda4421e2c24e52f090c64931e05399ed"
+      ],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-27T13:31:11.785Z",
+          "by": "gpt",
+          "note": "仅变更四个已认领脚本。Level 3 验任务端口、占用和错误输入、Edge 媒体夹具与持久化、类型及回归。仅回退本任务提交。",
+          "gitHead": "9f4d8a9c2953093b8427f2ec68312ee02fc48896"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-27T13:30:51.128Z",
+      "writeScope": [
+        "scripts/run-verified-check.cjs",
+        "scripts/explore-media-fixture-check.cjs",
+        "scripts/explore-persistence-browser-smoke.cjs",
+        "scripts/explore-polish-browser-smoke.cjs"
+      ],
+      "previousStatus": "pending_claim",
+      "claimedAt": "2026-12-27T13:30:51.128Z",
+      "branch": "task/K50",
+      "session": {
+        "id": "3966b966b063be1a89554f08",
+        "base": "9f4d8a9c2953093b8427f2ec68312ee02fc48896",
+        "port": 5201,
+        "acknowledged": [
+          "K38",
+          "K40",
+          "K42"
+        ],
+        "submitted": "e48fb767e503d528969ec4ee4e3d9ceded30fdc2",
+        "integrated": "fe9a390dda4421e2c24e52f090c64931e05399ed"
+      },
+      "worktree": ".worktrees/K50",
+      "submittedBy": "gpt",
+      "reviewNotes": "复核 e48fb76 与 5201 证据，端口配置和 Vite 实例就绪检查正确，保持原断言。"
     }
   ],
   "decisions": [
@@ -3267,6 +3363,176 @@
       "to": "waiting_review",
       "commit": "52537514c96c3e38420662bec0b0a0767586c348",
       "message": "协作工具首版通过任务池回归与文档检查。先进入本地候选供并行验证，完整验收待试点与回归。"
+    },
+    {
+      "id": "evt-2026-12-27T13:30:50.902Z-144",
+      "at": "2026-12-27T13:30:50.902Z",
+      "type": "task.intake",
+      "from": "gpt",
+      "message": "录入需求：多会话工作树端到端并发与交接回归",
+      "taskId": "K49"
+    },
+    {
+      "id": "evt-2026-12-27T13:30:50.902Z-145",
+      "at": "2026-12-27T13:30:50.902Z",
+      "type": "task.pending_claim",
+      "taskId": "K49",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "已检查范围、依赖和历史任务"
+    },
+    {
+      "id": "evt-2026-12-27T13:30:50.902Z-146",
+      "at": "2026-12-27T13:30:50.902Z",
+      "type": "task.claimed",
+      "taskId": "K49",
+      "from": "gpt",
+      "message": "gpt 认领 K49 @ task/K49 · 9f4d8a9c29 · scripts/parallel-regression.cjs"
+    },
+    {
+      "id": "evt-2026-12-27T13:30:51.128Z-147",
+      "at": "2026-12-27T13:30:51.128Z",
+      "type": "task.intake",
+      "from": "gpt",
+      "message": "录入需求：任务工作树浏览器回归端口隔离",
+      "taskId": "K50"
+    },
+    {
+      "id": "evt-2026-12-27T13:30:51.128Z-148",
+      "at": "2026-12-27T13:30:51.128Z",
+      "type": "task.pending_claim",
+      "taskId": "K50",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "已检查范围、依赖和历史任务"
+    },
+    {
+      "id": "evt-2026-12-27T13:30:51.128Z-149",
+      "at": "2026-12-27T13:30:51.128Z",
+      "type": "task.claimed",
+      "taskId": "K50",
+      "from": "gpt",
+      "message": "gpt 认领 K50 @ task/K50 · 9f4d8a9c29 · scripts/run-verified-check.cjs, scripts/explore-media-fixture-check.cjs, scripts/explore-persistence-browser-smoke.cjs, scripts/explore-polish-browser-smoke.cjs"
+    },
+    {
+      "id": "evt-2026-12-27T13:31:11.785Z-150",
+      "at": "2026-12-27T13:31:11.785Z",
+      "type": "task.progress",
+      "taskId": "K50",
+      "from": "gpt",
+      "message": "仅变更四个已认领脚本。Level 3 验任务端口、占用和错误输入、Edge 媒体夹具与持久化、类型及回归。仅回退本任务提交。"
+    },
+    {
+      "id": "evt-2026-12-27T13:31:12.420Z-151",
+      "at": "2026-12-27T13:31:12.420Z",
+      "type": "task.progress",
+      "taskId": "K49",
+      "from": "gpt",
+      "message": "只新增隔离本地 Git 仓库的多会话 CLI 端到端回归，验证并发冲突、同模型会话隔离及双任务审查整合，回滚仅该独立脚本。"
+    },
+    {
+      "id": "evt-2026-12-27T13:33:45.546Z-152",
+      "at": "2026-12-27T13:33:45.546Z",
+      "type": "review.requested",
+      "taskId": "K49",
+      "from": "gpt",
+      "to": "waiting_review",
+      "commit": "79d308caa97892c59760d64f8fb8d0f597809815",
+      "message": "新增 scripts/parallel-regression.cjs，临时 Git 仓库并发抢占、同模型会话保护、独立审查、双任务本地整合和越界拒绝两轮通过；任务池专项、文档校验、工作树类型检查及范围检查通过。集成人负责最终 npm test。"
+    },
+    {
+      "id": "evt-2026-12-27T13:34:21.782Z-153",
+      "at": "2026-12-27T13:34:21.782Z",
+      "type": "review.approved",
+      "taskId": "K49",
+      "from": "gpt",
+      "to": "waiting_merge",
+      "message": "独立检查 79d308c，临时仓库不继承真实 Git 索引，三进程冲突及双任务验收断言覆盖充分，仅一个脚本。"
+    },
+    {
+      "id": "evt-2026-12-27T13:34:25.293Z-154",
+      "at": "2026-12-27T13:34:25.293Z",
+      "type": "integration.pending",
+      "taskId": "K49",
+      "from": "integrator",
+      "commit": "c24f1d3a9a209e1c3fb8f7790be8f188b92ed038",
+      "message": "待验收 c24f1d3a9a209e1c3fb8f7790be8f188b92ed038"
+    },
+    {
+      "id": "evt-2026-12-27T13:35:13.589Z-155",
+      "at": "2026-12-27T13:35:13.589Z",
+      "type": "task.completed",
+      "taskId": "K49",
+      "from": "gpt",
+      "to": "completed",
+      "commit": "c24f1d3a9a209e1c3fb8f7790be8f188b92ed038",
+      "message": "独立复跑并发 CLI 临时仓库通过，真实验收前置拦截与 context check 通过"
+    },
+    {
+      "id": "evt-2026-12-27T13:35:14.622Z-156",
+      "at": "2026-12-27T13:35:14.622Z",
+      "type": "task.paused",
+      "taskId": "K39",
+      "from": "deepseek",
+      "to": "paused",
+      "message": "K39 旧租约已过期且无文件登记，保留 Explore 基线及 K41/K42 交接，不判定产品完成，续做前补充文件范围（集成人 gpt 核对旧租约）"
+    },
+    {
+      "id": "evt-2026-12-27T13:36:21.048Z-157",
+      "at": "2026-12-27T13:36:21.048Z",
+      "type": "review.requested",
+      "taskId": "K50",
+      "from": "gpt",
+      "to": "waiting_review",
+      "commit": "e48fb767e503d528969ec4ee4e3d9ceded30fdc2",
+      "message": "四脚本统一 LW_TEST_PORT，按分支读取托管端口 5201。类型、完整回归、context 通过。拒绝非法值及冲突端口，确认保留既有 HTTP 服务。沙箱 Edge Runtime.enable 超时，在独立临时 Edge 复验成功。artifacts/test-results/2026-12-27T13-33-43-264Z-media-fixture、13-33-52-794Z-browser-explore-persistence、13-35-06-063Z-browser-explore-polish 均 exit0，含移动视口及合成 v10 升级。未测实体设备。主目录默认 5173 兼容由集成人复核。"
+    },
+    {
+      "id": "evt-2026-12-27T13:37:04.479Z-158",
+      "at": "2026-12-27T13:37:04.479Z",
+      "type": "review.approved",
+      "taskId": "K50",
+      "from": "gpt",
+      "to": "waiting_merge",
+      "message": "复核 e48fb76 与 5201 证据，端口配置和 Vite 实例就绪检查正确，保持原断言。"
+    },
+    {
+      "id": "evt-2026-12-27T13:37:06.601Z-159",
+      "at": "2026-12-27T13:37:06.601Z",
+      "type": "integration.pending",
+      "taskId": "K50",
+      "from": "integrator",
+      "commit": "fe9a390dda4421e2c24e52f090c64931e05399ed",
+      "message": "待验收 fe9a390dda4421e2c24e52f090c64931e05399ed"
+    },
+    {
+      "id": "evt-2026-12-27T13:37:43.902Z-160",
+      "at": "2026-12-27T13:37:43.902Z",
+      "type": "review.approved",
+      "taskId": "K47",
+      "from": "gpt",
+      "to": "waiting_merge",
+      "message": "用户验收通过。独立复核确认 9b31295 包含 K47 租约修复，0c2749b 保留边界断言。仅同步 K47 交接记录，不改 K48 等并行任务内容。"
+    },
+    {
+      "id": "evt-2026-12-27T13:38:14.982Z-161",
+      "at": "2026-12-27T13:38:14.982Z",
+      "type": "task.completed",
+      "taskId": "K47",
+      "from": "gpt",
+      "to": "completed",
+      "commit": "9b31295a67b72bccaa04d1ffbf509cefb0e90a9f",
+      "message": "用户验收通过。既有集成基线 9b31295 已含修复，K48 隔离夹具后主工作区租约回归通过。仅引用已有提交作为证据，本次不提交或推送。"
+    },
+    {
+      "id": "evt-2026-12-27T13:39:23.645Z-162",
+      "at": "2026-12-27T13:39:23.645Z",
+      "type": "task.completed",
+      "taskId": "K50",
+      "from": "gpt",
+      "to": "completed",
+      "commit": "fe9a390dda4421e2c24e52f090c64931e05399ed",
+      "message": "主目录默认 5173 验证正确，独立 5286 复跑媒体及 Explore 持久化通过，包含合成迁移及横竖屏。见 13-37-26-238Z、13-38-05-211Z。"
     }
   ]
 }

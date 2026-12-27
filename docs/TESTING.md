@@ -213,7 +213,7 @@ K40 审查时实测摘要（历史）：runner `typecheck` exit0、`context` exi
 
 ### 项目管理、共享任务池与任务认领回归
 
-`npm test` 最后运行 `node scripts/project-state-regression.cjs`（v2）。它校验 `docs/project-state.json` schema 2、模块/文件/文档引用、依赖、真实 Git 提交、决策/事件引用及 activeTaskIds；验证 `lookup`、两个不重叠任务可并行认领、修改重叠文件拒绝、重复/未过期锁拒绝、模型不匹配拒绝、progress 留证并续租、租约过期后接管保留进度、释放恢复原状态、状态审查/合并合法流转与非法流转拒绝、事件关联 commit、自然语言 intake 拆分/风险/推荐模型及新增 pending_analysis 任务、坏引用被校验发现。并发部分在临时根目录由 4 个真实 Node 子进程同时 claim 同一 K09，仅 1 个成功；随后在临时共享状态 release。成功输出 `Project-state v2 validation, lookup, atomic parallel claim, model routing, lease takeover, progress, messages, review/merge flow and intake passed`。`node scripts/context.cjs check` 同时验证 JSON、AGENTS 索引、10 个 Skills、链接与 schema 标记；业务正确性仍由对应业务测试证明。
+`npm test` 包含 `node scripts/project-state-regression.cjs`（v2）。它校验 `docs/project-state.json` schema 2、模块/文件/文档引用、依赖、真实 Git 提交、决策/事件引用及 activeTaskIds；验证 `lookup`、两个不重叠任务可并行认领、修改重叠文件拒绝、重复/未过期锁拒绝、模型不匹配拒绝、progress 留证并续租、租约过期后接管保留进度、释放恢复原状态、状态审查/合并合法流转与非法流转拒绝、事件关联 commit、自然语言 intake 拆分/风险/推荐模型及新增 pending_analysis 任务、坏引用被校验发现。并发部分在临时根目录由 4 个真实 Node 子进程同时 claim 同一 K09，仅 1 个成功；随后在临时共享状态 release。成功输出 `Project-state v2 validation, lookup, atomic parallel claim, model routing, lease takeover, progress, messages, review/merge flow and intake passed`。`node scripts/context.cjs check` 同时验证 JSON、AGENTS 索引、10 个 Skills、链接与 schema 标记；业务正确性仍由对应业务测试证明。
 
 真实共享状态冒烟（不属于重复 npm test，验证后已恢复无锁基线）：两并发 `context claim` 分别认领不重叠的 K09/K01 均成功；`progress K01 deepseek` 写入说明与 gitHead，`heartbeat K09` 延长租约，`events K01` 可读 claimed/progress；释放两者回到待认领。另执行 `context worktree K01 deepseek` 实际创建 `.worktrees/K01` 与 `task/K01` branch，`git worktree list` 两条工作树，release 后清理测试 worktree/branch/prune。没有改动业务源码；测试事件和激活锁已从 docs 镜像与 `.git/lifeworkshop` 清理，最终状态无进行中任务。
 
@@ -312,3 +312,10 @@ K40 审查时实测摘要（历史）：runner `typecheck` exit0、`context` exi
 - 失败记录保留在 artifacts/visual。replay-1798376288871 视频等待超时，replay-1798376476990 后台切换，后续显式模拟前台。replay-1798376630916 可见页布局首幕为空，改为绘制前测量。replay-1798376673489 复位前测到转正动画中的外接框，改为等待实际动画结束再精确比较。
 - npm test exit 1 见 artifacts/K46-suite.log。其后 9 个脚本分别 exit 0，见 artifacts/K46-separate.log。租约测试在单进程内固定 2026-12-27 01:05 UTC 通过，仅用于定位历史问题。
 - 主工作区整合后以 LW_REPLAY_PORT=5173 运行相同 Edge 脚本，exit 0，见 artifacts/visual/replay-1798377154340/browser-result.json。npm run test:types 通过，见 artifacts/test-results/2026-12-27T13-12-39-384Z-typecheck。npm run build -- --outDir artifacts/K46-main-build 通过，保留既有包体提示。主工作区 npm test 租约断言失败和其后 9 项单跑通过的日志分别为 artifacts/K46-main-npm-test.log 和 artifacts/K46-main-followup.log。
+
+## K47 · 2026-12-27 · 租约边界与完整回归
+
+- 按固定起点和配置租期（默认 4 小时）计算到期点。验证立即重复认领、到期前 1 毫秒拒绝、到期时及到期后 1 毫秒接管、续租后到达原到期点仍拒绝接管、接管进度与事件顺序。四进程竞争沿用真实时间。默认、60 秒、12 小时租期均通过。单独模拟提前放行和到期仍拒绝两种错误，均被断言检出。
+- 主工作区 `artifacts/test-results/` 内的 `2026-12-27T13-22-38-447Z-test` 和 `2026-12-27T13-27-35-803Z-test` 记录两轮完整 `npm test` 通过，每轮 13 个脚本。类型报告为 `2026-12-27T13-22-42-950Z-typecheck`，构建日志为 `artifacts/K47-build.log`，有既有包体提示。
+- K47 独立工作树的临时 Edge 测试使用主工作区 5173 服务。首次打开 Studio 时依赖返回 504，重新生成 Vite 缓存后原脚本通过，覆盖桌面、移动、平板和合成迁移。两次报告位于该工作树的 `artifacts/test-results/`，目录分别为 `2026-12-27T13-21-57-890Z-browser-explore-persistence` 和 `2026-12-27T13-26-11-238Z-browser-explore-persistence`。
+- K48 隔离夹具后，在集成基线 `fe9a390` 运行 `node scripts/project-state-regression.cjs`，退出码 0。
