@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-27T13:47:58.751Z",
+  "updatedAt": "2026-12-27T16:26:18.740Z",
   "updatedBy": "gpt",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -14,8 +14,10 @@
     "data": "docs/DATA_MODEL.md"
   },
   "current": {
-    "activeTaskIds": [],
-    "summary": "K48: waiting_merge → completed",
+    "activeTaskIds": [
+      "K52"
+    ],
+    "summary": "K53: waiting_merge → completed",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -2020,6 +2022,160 @@
       "worktree": ".worktrees/K50",
       "submittedBy": "gpt",
       "reviewNotes": "复核 e48fb76 与 5201 证据，端口配置和 Vite 实例就绪检查正确，保持原断言。"
+    },
+    {
+      "id": "K51",
+      "title": "时间编排工作台 自由画布、网格和整体居中长轴编辑展示，复用展示方案与艺术轴",
+      "description": "时间编排工作台 自由画布、网格和整体居中长轴编辑展示，复用展示方案与艺术轴",
+      "status": "paused",
+      "model": "gpt",
+      "risk": "medium",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "复现并确认“时间编排工作台 自由画布、网格和整体居中长轴编辑展示，复用展示方案与艺术轴”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-27T15:35:59.628Z",
+          "by": "gpt",
+          "note": "已在 task/K51 接通三布局、编排项目与方案选择。Level 3 保留原轴相机/矩形、公共模型与同步协议，回退限停用入口，独立编排仅本机保存。类型初检通过，正在实测三端、修复共享日期并行校验与展示过滤。未提交未合入。",
+          "gitHead": "9caa68984c4dd6992571fc748dec6eca84badf32"
+        },
+        {
+          "at": "2026-12-27T15:46:38.257Z",
+          "by": "gpt",
+          "note": "K51 候选已接入编辑和只读展示，单侧按轴、日期、卡片整体居中。回归修正了改期并发校验、跨窗口时段、展示过滤、原轴当前方案与临时布局恢复、密集聚合。Edge 隔离桌面/平板/手机及触摸模拟通过，证据 artifacts/visual/arrangement-1798386323934。已重验中途 JSX 和类型错误。未验证实体设备与真实云端。主集成入口不动，等待人工验收。",
+          "gitHead": "9caa68984c4dd6992571fc748dec6eca84badf32"
+        },
+        {
+          "at": "2026-12-27T15:47:08.462Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS · task/K51 @9caa689，10 个文件未提交（TimelinePage、TimelineCanvas、features/arrangement/ 下六文件和两项独立脚本）。两位独立 Agent 复核无阻断项。最终 context check / check-scope、node scripts/arrangement-regression.cjs、node scripts/timeline-contracts.cjs（288）、npm run typecheck、npm test、npm run build 均退出 0；构建仍提示大包。node --experimental-websocket scripts/arrangement-browser-smoke.cjs 通过。交接：/timeline?arrange=1，可加 mode=showcase，5200。按工作空间与栏目本机保存 ID、布局、时段和便签，不进同步或备份。新建原件同时进入总线。未获提交授权，未 submit / integrate / sync，待验收后由主控统一更新 CURRENT_STATE 和交接，保留现场。",
+          "gitHead": "9caa68984c4dd6992571fc748dec6eca84badf32"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-27T15:24:07.345Z",
+      "writeScope": [
+        "src/pages/TimelinePage.tsx",
+        "src/features/timeline/TimelineCanvas.tsx",
+        "src/features/arrangement/ArrangementPage.tsx",
+        "src/features/arrangement/ArrangementCanvas.tsx",
+        "src/features/arrangement/arrangement.ts",
+        "src/features/arrangement/projects.ts",
+        "src/features/arrangement/arrangement.css",
+        "src/features/arrangement/ArrangementPanels.tsx",
+        "scripts/arrangement-regression.cjs",
+        "scripts/arrangement-browser-smoke.cjs"
+      ],
+      "previousStatus": "pending_claim",
+      "assignee": "gpt",
+      "claimedAt": "2026-12-27T15:24:07.345Z",
+      "leaseExpiresAt": "2026-12-27T19:24:07.345Z",
+      "branch": "task/K51",
+      "session": {
+        "id": "7c2611c0bdd3a7ffdf9ce8c3",
+        "base": "9caa68984c4dd6992571fc748dec6eca84badf32",
+        "port": 5200,
+        "acknowledged": []
+      },
+      "worktree": ".worktrees/K51",
+      "blockers": [
+        "用户变更设计，移除网格并扩展到 Studio 大厅。按范围隔离原树十个文件与测试证据，后继任务基于 9caa689 完整接续，禁止分别合入。"
+      ]
+    },
+    {
+      "id": "K52",
+      "title": "创作空间收纳时间编排与自适应事件长轴，自由画布进入时间轴展示",
+      "description": "创作空间收纳时间编排与自适应事件长轴，自由画布进入时间轴展示",
+      "status": "in_progress",
+      "model": "gpt",
+      "risk": "medium",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "复现并确认“创作空间收纳时间编排与自适应事件长轴，自由画布进入时间轴展示”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-27T16:14:01.787Z",
+          "by": "gpt",
+          "note": "接续暂停的 K51，计划保留原树所有未提交内容。K11 的 23822a7 为 HEAD 祖先，Studio 仅新增大厅入口，保留保存预检、云同步与编辑器。Level 3 实测入口、旧数据、按内容排布、只读展示和原时间轴。基线 9caa689。",
+          "gitHead": "9caa68984c4dd6992571fc748dec6eca84badf32"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-27T16:13:44.117Z",
+      "writeScope": [
+        "src/pages/Studio.tsx",
+        "src/pages/TimelinePage.tsx",
+        "src/features/timeline/TimelineCanvas.tsx",
+        "src/features/arrangement/ArrangementPage.tsx",
+        "src/features/arrangement/ArrangementCanvas.tsx",
+        "src/features/arrangement/arrangement.ts",
+        "src/features/arrangement/projects.ts",
+        "src/features/arrangement/arrangement.css",
+        "src/features/arrangement/ArrangementPanels.tsx",
+        "scripts/arrangement-regression.cjs",
+        "scripts/arrangement-browser-smoke.cjs"
+      ],
+      "previousStatus": "pending_claim",
+      "assignee": "gpt",
+      "claimedAt": "2026-12-27T16:13:44.117Z",
+      "leaseExpiresAt": "2026-12-27T20:13:44.117Z",
+      "branch": "task/K52",
+      "session": {
+        "id": "7c2611c0bdd3a7ffdf9ce8c3",
+        "base": "9caa68984c4dd6992571fc748dec6eca84badf32",
+        "port": 5200,
+        "acknowledged": [
+          "K11"
+        ]
+      },
+      "worktree": ".worktrees/K52"
+    },
+    {
+      "id": "K53",
+      "title": "降低Cloudflare自动同步请求频率并在限流时暂停",
+      "description": "降低Cloudflare自动同步请求频率并在限流时暂停",
+      "status": "completed",
+      "model": "gpt",
+      "risk": "high",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "复现并确认“降低Cloudflare自动同步请求频率并在限流时暂停”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [
+        "baf3504850f0d8ced147a7677095271c502b4c61",
+        "dba2b6d0ae0ff47e56bb48633c2cadc6cf9aaaae"
+      ],
+      "files": [],
+      "progress": [],
+      "source": "intake",
+      "createdAt": "2026-12-27T16:21:05.447Z",
+      "writeScope": [
+        "src/sync/CloudSyncRuntime.tsx",
+        "src/sync/cloudflare.ts",
+        "src/sync/schedule.ts",
+        "src/pages/CloudSyncPage.tsx",
+        "scripts/cloud-schedule-regression.cjs"
+      ],
+      "previousStatus": "pending_claim",
+      "claimedAt": "2026-12-27T16:21:05.447Z",
+      "branch": "task/K53",
+      "session": {
+        "id": "437d23b07ed278e063b4be1e",
+        "base": "9caa68984c4dd6992571fc748dec6eca84badf32",
+        "port": 5201,
+        "acknowledged": [
+          "K11"
+        ],
+        "submitted": "baf3504850f0d8ced147a7677095271c502b4c61",
+        "integrated": "dba2b6d0ae0ff47e56bb48633c2cadc6cf9aaaae"
+      },
+      "worktree": ".worktrees/K53",
+      "submittedBy": "gpt",
+      "reviewNotes": "独立审查通过 baf3504，5个文件保留 K11 边界，已校正限流提示。集成复验调度、同步回归及构建。"
     }
   ],
   "decisions": [
@@ -3554,6 +3710,160 @@
       "to": "completed",
       "commit": "0b9fc61eb3995561c0bfb4bb484dcc4f66d8889c",
       "message": "本地协作工具范围，主目录 0b9fc61 干净检出 test、typecheck、context 和构建通过。Edge 端口、播放及持久化在相应候选通过。无推送。"
+    },
+    {
+      "id": "evt-2026-12-27T15:24:07.345Z-165",
+      "at": "2026-12-27T15:24:07.345Z",
+      "type": "task.intake",
+      "from": "gpt",
+      "message": "录入需求：时间编排工作台 自由画布、网格和整体居中长轴编辑展示，复用展示方案与艺术轴",
+      "taskId": "K51"
+    },
+    {
+      "id": "evt-2026-12-27T15:24:07.345Z-166",
+      "at": "2026-12-27T15:24:07.345Z",
+      "type": "task.pending_claim",
+      "taskId": "K51",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "已检查范围、依赖和历史任务"
+    },
+    {
+      "id": "evt-2026-12-27T15:24:07.345Z-167",
+      "at": "2026-12-27T15:24:07.345Z",
+      "type": "task.claimed",
+      "taskId": "K51",
+      "from": "gpt",
+      "message": "gpt 认领 K51 @ task/K51 · 9caa68984c · src/pages/TimelinePage.tsx, src/features/timeline/TimelineCanvas.tsx, src/features/arrangement/ArrangementPage.tsx, src/features/arrangement/ArrangementCanvas.tsx, src/features/arrangement/arrangement.ts, src/features/arrangement/projects.ts, src/features/arrangement/arrangement.css, src/features/arrangement/ArrangementPanels.tsx, scripts/arrangement-regression.cjs, scripts/arrangement-browser-smoke.cjs"
+    },
+    {
+      "id": "evt-2026-12-27T15:35:59.628Z-168",
+      "at": "2026-12-27T15:35:59.628Z",
+      "type": "task.progress",
+      "taskId": "K51",
+      "from": "gpt",
+      "message": "已在 task/K51 接通三布局、编排项目与方案选择。Level 3 保留原轴相机/矩形、公共模型与同步协议，回退限停用入口，独立编排仅本机保存。类型初检通过，正在实测三端、修复共享日期并行校验与展示过滤。未提交未合入。"
+    },
+    {
+      "id": "evt-2026-12-27T15:46:38.257Z-169",
+      "at": "2026-12-27T15:46:38.257Z",
+      "type": "task.progress",
+      "taskId": "K51",
+      "from": "gpt",
+      "message": "K51 候选已接入编辑和只读展示，单侧按轴、日期、卡片整体居中。回归修正了改期并发校验、跨窗口时段、展示过滤、原轴当前方案与临时布局恢复、密集聚合。Edge 隔离桌面/平板/手机及触摸模拟通过，证据 artifacts/visual/arrangement-1798386323934。已重验中途 JSX 和类型错误。未验证实体设备与真实云端。主集成入口不动，等待人工验收。"
+    },
+    {
+      "id": "evt-2026-12-27T15:47:08.462Z-170",
+      "at": "2026-12-27T15:47:08.462Z",
+      "type": "task.progress",
+      "taskId": "K51",
+      "from": "gpt",
+      "message": "IN_PROGRESS · task/K51 @9caa689，10 个文件未提交（TimelinePage、TimelineCanvas、features/arrangement/ 下六文件和两项独立脚本）。两位独立 Agent 复核无阻断项。最终 context check / check-scope、node scripts/arrangement-regression.cjs、node scripts/timeline-contracts.cjs（288）、npm run typecheck、npm test、npm run build 均退出 0；构建仍提示大包。node --experimental-websocket scripts/arrangement-browser-smoke.cjs 通过。交接：/timeline?arrange=1，可加 mode=showcase，5200。按工作空间与栏目本机保存 ID、布局、时段和便签，不进同步或备份。新建原件同时进入总线。未获提交授权，未 submit / integrate / sync，待验收后由主控统一更新 CURRENT_STATE 和交接，保留现场。"
+    },
+    {
+      "id": "evt-2026-12-27T16:13:43.004Z-171",
+      "at": "2026-12-27T16:13:43.004Z",
+      "type": "task.paused",
+      "taskId": "K51",
+      "from": "gpt",
+      "to": "paused",
+      "message": "用户变更设计，移除网格并扩展到 Studio 大厅。按范围隔离原树十个文件与测试证据，后继任务基于 9caa689 完整接续，禁止分别合入。"
+    },
+    {
+      "id": "evt-2026-12-27T16:13:44.117Z-172",
+      "at": "2026-12-27T16:13:44.117Z",
+      "type": "task.intake",
+      "from": "gpt",
+      "message": "录入需求：创作空间收纳时间编排与自适应事件长轴，自由画布进入时间轴展示",
+      "taskId": "K52"
+    },
+    {
+      "id": "evt-2026-12-27T16:13:44.117Z-173",
+      "at": "2026-12-27T16:13:44.117Z",
+      "type": "task.pending_claim",
+      "taskId": "K52",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "已检查范围、依赖和历史任务"
+    },
+    {
+      "id": "evt-2026-12-27T16:13:44.117Z-174",
+      "at": "2026-12-27T16:13:44.117Z",
+      "type": "task.claimed",
+      "taskId": "K52",
+      "from": "gpt",
+      "message": "gpt 认领 K52 @ task/K52 · 9caa68984c · src/pages/Studio.tsx, src/pages/TimelinePage.tsx, src/features/timeline/TimelineCanvas.tsx, src/features/arrangement/ArrangementPage.tsx, src/features/arrangement/ArrangementCanvas.tsx, src/features/arrangement/arrangement.ts, src/features/arrangement/projects.ts, src/features/arrangement/arrangement.css, src/features/arrangement/ArrangementPanels.tsx, scripts/arrangement-regression.cjs, scripts/arrangement-browser-smoke.cjs"
+    },
+    {
+      "id": "evt-2026-12-27T16:14:01.787Z-175",
+      "at": "2026-12-27T16:14:01.787Z",
+      "type": "task.progress",
+      "taskId": "K52",
+      "from": "gpt",
+      "message": "接续暂停的 K51，计划保留原树所有未提交内容。K11 的 23822a7 为 HEAD 祖先，Studio 仅新增大厅入口，保留保存预检、云同步与编辑器。Level 3 实测入口、旧数据、按内容排布、只读展示和原时间轴。基线 9caa689。"
+    },
+    {
+      "id": "evt-2026-12-27T16:21:05.447Z-176",
+      "at": "2026-12-27T16:21:05.447Z",
+      "type": "task.intake",
+      "from": "gpt",
+      "message": "录入需求：降低Cloudflare自动同步请求频率并在限流时暂停",
+      "taskId": "K53"
+    },
+    {
+      "id": "evt-2026-12-27T16:21:05.447Z-177",
+      "at": "2026-12-27T16:21:05.447Z",
+      "type": "task.pending_claim",
+      "taskId": "K53",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "已检查范围、依赖和历史任务"
+    },
+    {
+      "id": "evt-2026-12-27T16:21:05.447Z-178",
+      "at": "2026-12-27T16:21:05.447Z",
+      "type": "task.claimed",
+      "taskId": "K53",
+      "from": "gpt",
+      "message": "gpt 认领 K53 @ task/K53 · 9caa68984c · src/sync/CloudSyncRuntime.tsx, src/sync/cloudflare.ts, src/sync/schedule.ts, src/pages/CloudSyncPage.tsx, scripts/cloud-schedule-regression.cjs"
+    },
+    {
+      "id": "evt-2026-12-27T16:24:22.047Z-179",
+      "at": "2026-12-27T16:24:22.047Z",
+      "type": "review.requested",
+      "taskId": "K53",
+      "from": "gpt",
+      "to": "waiting_review",
+      "commit": "baf3504850f0d8ced147a7677095271c502b4c61",
+      "message": "保留 K11 预检；仅改本机调度和提示。node scripts/cloud-schedule-regression.cjs、npm test、npm run typecheck、npm run build 均退出0。模拟全天48轮，未访问线上或安装到设备。回退至9caa689。"
+    },
+    {
+      "id": "evt-2026-12-27T16:25:12.385Z-180",
+      "at": "2026-12-27T16:25:12.385Z",
+      "type": "review.approved",
+      "taskId": "K53",
+      "from": "gpt",
+      "to": "waiting_merge",
+      "message": "独立审查通过 baf3504，5个文件保留 K11 边界，已校正限流提示。集成复验调度、同步回归及构建。"
+    },
+    {
+      "id": "evt-2026-12-27T16:25:40.451Z-181",
+      "at": "2026-12-27T16:25:40.451Z",
+      "type": "integration.pending",
+      "taskId": "K53",
+      "from": "integrator",
+      "commit": "dba2b6d0ae0ff47e56bb48633c2cadc6cf9aaaae",
+      "message": "待验收 dba2b6d0ae0ff47e56bb48633c2cadc6cf9aaaae"
+    },
+    {
+      "id": "evt-2026-12-27T16:26:18.740Z-182",
+      "at": "2026-12-27T16:26:18.740Z",
+      "type": "task.completed",
+      "taskId": "K53",
+      "from": "gpt",
+      "to": "completed",
+      "commit": "dba2b6d0ae0ff47e56bb48633c2cadc6cf9aaaae",
+      "message": "集成后调度测试、同步冲突回归及生产构建通过。仅本地客户端，未发布或验证线上额度。"
     }
   ]
 }
