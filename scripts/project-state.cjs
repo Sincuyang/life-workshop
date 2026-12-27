@@ -44,7 +44,9 @@ function readShared(root = ROOT) {
 
 function writeMirror(root, state) {
   const file = path.join(root, "docs", "project-state.json");
-  if (fs.existsSync(path.dirname(file))) fs.writeFileSync(file, JSON.stringify(state, null, 2) + "\n", "utf8");
+  const temp = file + "." + process.pid + ".tmp";
+  fs.writeFileSync(temp, JSON.stringify(state, null, 2) + "\n", { flag: "wx" });
+  fs.renameSync(temp, file);
 }
 
 // Atomic across sessions/processes and linked worktrees sharing the same Git common dir.
@@ -72,7 +74,7 @@ function mutateState(root, change, validationRoot = root) {
     const issues = validateState(next, { root: validationRoot, checkGit: true });
     if (issues.length) throw Error("状态变更未通过校验：\n" + issues.join("\n"));
     const temp = shared.file + "." + process.pid + ".tmp";
-    fs.writeFileSync(temp, JSON.stringify(next, null, 2) + "\n", "utf8");
+    fs.writeFileSync(temp, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
     fs.renameSync(temp, shared.file);
     // Workers share state via git-common-dir. Only explicit sync publishes the mirror.
     return next;
@@ -85,6 +87,7 @@ function syncState(root = ROOT) {
     const state = readState(shared.file);
     const issues = validateState(state, { root, checkGit: true });
     if (issues.length) throw Error(issues.join("\n"));
+    if (git(root, ["status", "--porcelain", "--", "docs/project-state.json"]).trim()) throw Error("状态镜像有未提交修改");
     writeMirror(root, state);
     return state;
   });
@@ -248,19 +251,21 @@ function transitionTask(state, id, model, to, now = new Date().toISOString(), no
   const allowed = {
     pending_analysis: ["pending_claim", "paused"], pending_claim: ["paused", "blocked"], paused: ["pending_claim"],
     in_progress: ["waiting_review", "waiting_merge", "paused", "blocked"], blocked: ["pending_claim", "paused"],
-    waiting_review: ["waiting_merge", "in_progress", "paused"], waiting_merge: ["completed"], completed: [],
+    waiting_review: ["waiting_merge", "in_progress", "paused"], waiting_merge: ["completed", "in_progress"], completed: [],
   };
   if (!(allowed[from] || []).includes(to)) throw Error(`不允许 ${id} 从 ${from} 转为 ${to}`);
   if (to === "blocked" && !note.trim()) throw Error("阻塞必须提供原因"); if (to === "completed" && !hasCompletionEvidence(task)) throw Error("完成必须提供提交证据，或记录用户明确同意未提交交付的验收依据");
   if (from === "in_progress") { requireOwner(task, model, now); }
-  if (from === "waiting_review" && to === "in_progress") {
+  if (["waiting_review","waiting_merge"].includes(from) && to === "in_progress") {
     task.assignee = task.submittedBy;
+    if (task.session) delete task.session.submitted;
     task.leaseExpiresAt = new Date(Date.parse(now) + DEFAULT_TTL).toISOString();
   }
   task.status = to;
   if (["blocked", "paused"].includes(to)) { task.blockers = [...(task.blockers || []), note || `由 ${model} 暂停`].filter(Boolean); }
   if (["waiting_review", "waiting_merge", "completed"].includes(to)) { delete task.assignee; delete task.leaseExpiresAt; }
-  if (["waiting_review", "waiting_merge"].includes(to)) { task.submittedBy = model; task.reviewNotes = note || task.reviewNotes; }
+  if (to === "waiting_review") task.submittedBy = model;
+  if (["waiting_review", "waiting_merge"].includes(to)) { task.reviewNotes = note || task.reviewNotes; }
   const type = to === "waiting_review" ? "review.requested" : to === "waiting_merge" ? "review.approved" : to === "completed" ? "task.completed" : to === "blocked" ? "task.blocked" : `task.${to}`;
   addEvent(next, type, { taskId: id, from: model, ...(to ? { to } : {}), ...(commit ? { commit } : {}), message: note.trim() || `${id}: ${from} → ${to}` }, now);
   if (to === "completed") for (const dependent of next.tasks) if ((dependent.dependsOn || []).includes(id)) addEvent(next, "dependency.completed", { taskId: dependent.id, from: model, message: `依赖 ${id} 已完成` }, now);
@@ -349,10 +354,9 @@ function cli(args, { root = ROOT } = {}) {
       const next = mutateState(root, s => { result = intake(s, text, now, true); if (!force && result.duplicates.length) throw Error("已存在 " + result.duplicates); return result.state; });
       console.log("已录入：" + result.added.map(id => id + "·" + next.tasks.find(x => x.id === id).title).join(" | ")); return;
     }
-    if (command !== "reassign" && require("./parallel.cjs").commands.has(command)) return require("./parallel.cjs").cli(args, root);
+    if (require("./parallel.cjs").commands.has(command)) return require("./parallel.cjs").cli(args, root);
     if (command === "message") { if (rest.length < 4) throw Error("用法：message <任务ID> <type> <from> <内容>"); mutateState(root, s => addMessage(s, rest[0], rest[2], rest[1], rest.slice(3).join(" "), now)); console.log("消息已记录"); return; }
     if (command === "events") { const state = readShared(root); const list = (state.events || []).filter(x => !rest[0] || x.taskId === rest[0]).slice(-30); for (const x of list) console.log(`${x.at} ${x.type} ${x.taskId || "-"} from=${x.from || "-"}${x.commit ? " @" + x.commit : ""} ${x.message}`); return; }
-    if (command === "reassign") { if (rest.length < 3) throw Error("用法：reassign <任务ID> <新模型> <原因>"); const [id, model, ...why] = rest; if (!["deepseek", "gpt", "unassigned"].includes(model)) throw Error("非法模型"); mutateState(root, s => { const n = structuredClone(s); const t = n.tasks.find(x => x.id === id); if (!t) throw Error(`未知任务 ${id}`); if (["in_progress", "waiting_review", "waiting_merge", "completed"].includes(t.status)) throw Error("进行中/已完成任务不能直接重分配；先 release 或走审查流程"); t.model = model; if (["pending_claim", "paused"].includes(t.status)) t.status = "pending_claim"; addEvent(n, "task.reassigned", { taskId: id, from: model, message: `建议执行模型调整为 ${model}：${why.join(" ")}` }, now); n.updatedAt = now; n.updatedBy = "integrator"; return n; }); console.log(`已重新分配 ${id} → ${model}`); return; }
     throw Error("用法：status | sync | tasks [status/model] | task <ID> | features | feature <ID> | lookup <关键词...> | intake <需求> [--add] | claim <ID> <model> [branch] | worktree <ID> <model> | heartbeat <ID> <model> | release <ID> <model> | progress <ID> <model> <说明> | message <ID> <type> <from> <内容> | events [ID] | transition <ID> <model> <status> <说明> [--commit sha] | reassign <ID> <model> <原因>");
   } catch (error) { console.error(String(error.message || error)); process.exitCode = 1; }
 }

@@ -12,9 +12,19 @@ const stateTool = require("./project-state.cjs");
   // Lifecycle assertions use a clean equivalent fixture; real agents may legitimately hold active claims.
   const state = structuredClone(liveState);
   for (const task of state.tasks) {
-    if (task.status !== "in_progress") continue;
+    if (!["in_progress", "waiting_review", "waiting_merge"].includes(task.status)) continue;
     task.status = task.previousStatus === "paused" ? "paused" : "pending_claim";
-    for (const key of ["previousStatus", "assignee", "claimedAt", "leaseExpiresAt", "branch", "worktree"]) delete task[key];
+    for (const key of ["previousStatus", "assignee", "claimedAt", "leaseExpiresAt", "branch", "worktree", "session", "writeScope"]) delete task[key];
+  }
+  // Only the structural validation above reads live assignments. Exercise fixed lifecycle roles.
+  for (const [id, model, status, file] of [
+    ["K01", "deepseek", "pending_claim", "scripts/smoke.ps1"],
+    ["K09", "deepseek", "pending_claim", "scripts/creative-checks.cjs"],
+    ["K04", "gpt", "paused", "src/index.css"],
+  ]) {
+    const row = state.tasks.find(t => t.id === id);
+    Object.assign(row, { status, model, files: [file], dependsOn: [], commits: [] });
+    for (const field of ["session", "writeScope", "worktree", "branch", "previousStatus", "assignee", "leaseExpiresAt"]) delete row[field];
   }
   state.current.activeTaskIds = [];
   state.current.nextTaskIds = state.tasks.filter(task => ["pending_claim", "paused", "pending_analysis"].includes(task.status)).slice(0, 2).map(task => task.id);
@@ -87,12 +97,12 @@ const stateTool = require("./project-state.cjs");
   assert.equal(added.state.tasks.at(-1).source, "intake");
 
   const broken = structuredClone(state);
-  broken.tasks[0].dependsOn = ["K99"];
+  broken.tasks[0].dependsOn = ["K-invalid-fixture"];
   broken.tasks[1].commits = ["deadbee"];
   broken.features[0].modules = ["M-MISSING"];
   broken.current.activeTaskIds = ["K09"];
   const issues = stateTool.validateState(broken, { checkGit: true });
-  assert.ok(issues.some(issue => issue.includes("unknown dependency K99")));
+  assert.ok(issues.some(issue => issue.includes("unknown dependency K-invalid-fixture")));
   assert.ok(issues.some(issue => issue.includes("unknown module M-MISSING")));
   assert.ok(issues.some(issue => issue.includes("commit not found deadbee")));
   assert.ok(issues.some(issue => issue.includes("current.activeTaskIds")));
@@ -101,7 +111,7 @@ const stateTool = require("./project-state.cjs");
   try {
     fs.mkdirSync(path.join(tempRoot, "docs"), { recursive: true });
     fs.mkdirSync(path.join(tempRoot, ".git"), { recursive: true });
-    fs.copyFileSync(stateTool.STATE_PATH, path.join(tempRoot, "docs", "project-state.json"));
+    fs.writeFileSync(path.join(tempRoot, "docs", "project-state.json"), JSON.stringify(state));
     const worker = "const tool=require(" + JSON.stringify(path.join(stateTool.ROOT, "scripts", "project-state.cjs")) + ");const root=process.argv[1];try{tool.mutateState(root,s=>tool.claimTask(s,\"K09\",\"deepseek\",\"race\",new Date().toISOString())," + JSON.stringify(stateTool.ROOT) + ");console.log(\"ACQUIRED\")}catch(e){console.log(\"REJECTED \"+e.message)}";
     const spawnWorker = () => new Promise((resolve, reject) => { const child = cp.spawn(process.execPath, ["-e", worker, tempRoot], { stdio: ["ignore", "pipe", "pipe"] }); let out = "", err = ""; child.stdout.on("data", d => out += d); child.stderr.on("data", d => err += d); child.on("exit", code => resolve({ code, out: out.trim(), err: err.trim() })); child.on("error", reject); });
     const results = await Promise.all([spawnWorker(), spawnWorker(), spawnWorker(), spawnWorker()]);
