@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CalendarRange, LocateFixed } from "lucide-react";
+import { CalendarRange, ChevronRight, LocateFixed } from "lucide-react";
+import { recordedMonths } from "./recordedMonths";
 import type { TimelineEvent } from "../../types";
 import {
   CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, calendarMonthAtScroll, calendarMonthLabel,
@@ -34,6 +35,8 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
   const [range, setRange] = useState(() => ({ start: Math.max(0, initialIndex - 1), end: Math.min(CALENDAR_TOTAL_MONTHS, initialIndex + 3) }));
   const [trailingHeight, setTrailingHeight] = useState(0);
   const [jumpOpen, setJumpOpen] = useState(false);
+  const [limit, setLimit] = useState(4);
+  const recorded = useMemo(() => jumpOpen ? recordedMonths(days, studioPhotos) : [], [jumpOpen, days, studioPhotos]);
   const initial = monthFromIndex(viewIndex).split("-").map(Number);
   const [jumpYear, setJumpYear] = useState(initial[0]);
   const [jumpMonth, setJumpMonth] = useState(initial[1]);
@@ -55,14 +58,14 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
       syncFromScroll();
     });
   }
-  function revealTodayInMonth(index: number) {
+  function revealDateInMonth(index: number, date: string) {
     const element = scrollRef.current;
     if (!element) return;
     const monthTop = index * CALENDAR_MONTH_HEIGHT;
     // A full month already fits on normal viewports. On very short screens,
     // nudge only within this month so the heading never drifts to a neighbour.
     if (element.clientHeight >= CALENDAR_MONTH_HEIGHT) return;
-    const day = element.querySelector<HTMLElement>(`[data-day="${today}"]`);
+    const day = element.querySelector<HTMLElement>(`[data-day="${date}"]`);
     if (!day) return;
     const viewportRect = element.getBoundingClientRect();
     const dayRect = day.getBoundingClientRect();
@@ -70,7 +73,7 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
     element.scrollTop = Math.max(monthTop, Math.min(monthTop + CALENDAR_MONTH_HEIGHT - element.clientHeight, centered));
     syncFromScroll();
   }
-  function goToMonth(month: string, revealToday = false) {
+  function goToMonth(month: string, revealDate?: string) {
     const index = monthIndex(month);
     const element = scrollRef.current;
     if (index < 0 || !element) return;
@@ -79,9 +82,10 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
     setViewIndex(index);
     setRange(calendarVisibleWindow(top, element.clientHeight || 600, CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, 1));
     setTrailingHeight(Math.max(0, element.clientHeight - CALENDAR_MONTH_HEIGHT));
-    if (revealToday) requestAnimationFrame(() => revealTodayInMonth(index));
+    if (revealDate) requestAnimationFrame(() => revealDateInMonth(index, revealDate));
   }
   function openJump() {
+    setLimit(4);
     const [year, number] = monthFromIndex(viewIndex).split("-").map(Number);
     setJumpYear(year); setJumpMonth(number); setJumpOpen(true);
   }
@@ -98,7 +102,7 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
     element.scrollTop = top;
     setViewIndex(index);
     setRange(calendarVisibleWindow(top, element.clientHeight || 600, CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, 1));
-    requestAnimationFrame(() => revealTodayInMonth(index));
+    requestAnimationFrame(() => revealDateInMonth(index, today));
     return () => { if (frameRef.current !== null) cancelAnimationFrame(frameRef.current); };
     // One-time native initial position; later today ticks must not yank a reader away from the month they browse.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,7 +127,7 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
         <h2 data-calendar-current-month aria-live="polite" className="truncate text-lg font-semibold tracking-tight">{calendarMonthLabel(currentMonth)}</h2>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <button type="button" data-calendar-today className="flex h-10 items-center gap-1.5 rounded-xl border bg-background px-3 text-xs font-medium text-primary hover:bg-secondary" onClick={() => goToMonth(today.slice(0, 7), true)}><LocateFixed size={15}/>今天</button>
+        <button type="button" data-calendar-today className="flex h-10 items-center gap-1.5 rounded-xl border bg-background px-3 text-xs font-medium text-primary hover:bg-secondary" onClick={() => goToMonth(todayMonth, today)}><LocateFixed size={15}/>今天</button>
         <button type="button" data-calendar-jump-open className="flex h-10 items-center gap-1.5 rounded-xl border bg-background px-3 text-xs font-medium hover:bg-secondary" onClick={openJump}><CalendarRange size={15}/>年月跳转</button>
       </div>
     </div>
@@ -156,19 +160,36 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
       </div>
     </div>
     <Dialog open={jumpOpen} onOpenChange={setJumpOpen}>
-      <DialogContent data-calendar-jump className="w-[min(360px,calc(100vw-24px))]">
+      <DialogContent data-calendar-jump className="max-h-[calc(100dvh-24px)] w-[min(380px,calc(100vw-24px))] overflow-y-auto overscroll-contain">
         <DialogHeader>
           <DialogTitle>跳转到年月</DialogTitle>
           <DialogDescription>只移动日历到目标月份，不会修改已选日期或事件。</DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-2 gap-3 py-1">
+        <div className="grid grid-cols-2 gap-3 px-5 py-4">
           <label className="grid gap-1.5 text-xs font-medium">年份<select data-calendar-jump-year value={jumpYear} onChange={event => setJumpYear(Number(event.target.value))} className="h-11 rounded-xl border bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-ring">{Array.from({ length: 101 }, (_, index) => 2000 + index).map(year => <option key={year} value={year}>{year}年</option>)}</select></label>
           <label className="grid gap-1.5 text-xs font-medium">月份<select data-calendar-jump-month value={jumpMonth} onChange={event => setJumpMonth(Number(event.target.value))} className="h-11 rounded-xl border bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-ring">{Array.from({ length: 12 }, (_, index) => index + 1).map(number => <option key={number} value={number}>{number}月</option>)}</select></label>
         </div>
-        <DialogFooter>
+        <DialogFooter className="pt-0">
           <Button type="button" variant="secondary" onClick={() => setJumpOpen(false)}>取消</Button>
           <Button type="button" data-calendar-jump-go onClick={confirmJump}>前往 {jumpYear}年{jumpMonth}月</Button>
         </DialogFooter>
+        <section className="border-t px-5 py-4" aria-label="有记录的月份">
+          <h3 className="mb-2 flex items-center justify-between text-sm font-semibold">
+            有记录的月份<span className="text-xs font-normal text-muted-foreground">共 {recorded.length} 个月</span>
+          </h3>
+          {!recorded.length && <p className="text-xs text-muted-foreground">当前栏目还没有带日期的记录或画布照片。</p>}
+          {recorded.slice(0, limit).map(({month, count, first}) =>
+            <button key={month} type="button" data-recorded-month={month}
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => { setJumpOpen(false); goToMonth(month, first); }}>
+              <span>{calendarMonthLabel(month)}</span>
+              <span className="ml-auto text-xs text-muted-foreground">{count} 天</span>
+              <ChevronRight size={15} aria-hidden className="text-muted-foreground"/>
+            </button>)}
+          {recorded.length > limit && <button type="button" data-more-months
+            className="min-h-11 w-full rounded-lg bg-secondary text-sm font-medium"
+            onClick={() => setLimit(n => n + 12)}>查看更多月份</button>}
+        </section>
       </DialogContent>
     </Dialog>
   </div>;
