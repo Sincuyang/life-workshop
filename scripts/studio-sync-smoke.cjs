@@ -1,5 +1,6 @@
 // Node 20: node --experimental-websocket scripts/studio-sync-smoke.cjs
-// Requires the local dev server at 127.0.0.1:5173 and uses a temporary Edge profile.
+// Requires the local dev server on the task port and uses a temporary Edge profile.
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -47,7 +48,7 @@ async function run() {
   try {
     await send("Runtime.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/studio" });
+    await send("Page.navigate", { url: appOrigin + "/studio" });
     await until(() => js(`!!document.querySelector('.boards')`), "studio lobby");
     const key = await js(`(async()=>{
       const {db}=await import('/src/db.ts');

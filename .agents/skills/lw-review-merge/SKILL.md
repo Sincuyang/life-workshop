@@ -13,8 +13,8 @@ description: 任务提交审查、等待合并、合并验收、冲突预警或�
 
 1. 核对任务验收、diff、未提交文件、commit、测试记录与 `events`；先读任务卡，不重复实现已完成工作。
 2. 审查者用 `transition <ID> <model> waiting_merge <说明> [--commit sha]` 记录通过；发现问题退回说明并保持未完成。
-3. 合并队列按 `waiting_merge` 顺序处理：确保其他改动不重叠、先在临时/隔离目录重跑受影响验收、再合并任务分支，禁止直接重置他人工作区。
-4. 合并后用 `transition <ID> <model> completed <说明> --commit <合并提交>`；同步文档状态并运行 `context check`。接口变化/冲突用 `message` 或对应事件记录并关联 commit。
+3. 合并队列按 `waiting_merge` 顺序处理：确保其他改动不重叠、先在临时/隔离目录重跑受影响验收、再由集成人从 integration/lifeworkshop 运行 node scripts/context.cjs integrate <ID> 合入已审核提交，禁止直接重置他人工作区。
+4. 合并后复验当前 HEAD，失败时退回 in_progress，禁止继续分发。通过后用 `transition <ID> <model> completed <说明> --commit <合并提交>`；同步文档状态并运行 `context check`。接口变化/冲突用 `message` 或对应事件记录并关联 commit。
 
 ## 约束
 

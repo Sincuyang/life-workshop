@@ -6,7 +6,7 @@ const crypto = require("node:crypto");
 const state = require("./project-state.cjs");
 
 const commands = new Set(["board", "plan", "start", "worktree", "claim", "check-scope", "heartbeat",
-  "progress", "release", "transition", "submit", "integrate", "sync", "resume", "park", "reassign"]);
+  "progress", "release", "transition", "submit", "integrate", "recover", "sync", "resume", "park", "reassign"]);
 const integration = "integration/lifeworkshop";
 const active = new Set(["in_progress", "waiting_review", "waiting_merge"]);
 const rootOf = (root, ...args) => cp.execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 16e6 });
@@ -57,6 +57,9 @@ function board(s) {
     warnings: [
       t.status === "in_progress" && !(Date.parse(t.leaseExpiresAt) > Date.now()) && "租约过期，核查进度后接管",
       !(t.writeScope || t.files)?.length && "未声明文件",
+      t.session?.intent && "有未完成集成，请先核对现场",
+      t.session?.integrated && "集成候选待验收",
+      t.session?.lastAttempt && "待修复集成候选",
       !t.session && "旧任务，核对历史交接"
     ].filter(Boolean)
   }));
@@ -82,6 +85,7 @@ function inspect(root, s, input, model, options) {
     const preview = state.intake(s, input);
     if (preview.duplicates.length) fail("疑似重复，请使用已有任务 ID 或先查明 " + preview.duplicates.join(","));
   }
+  if (existing?.session && ["pending_claim", "paused"].includes(existing.status) && !options.resume) fail("已有工作树，请使用 resume 恢复现场");
   const scope = options.files.length ? options.files : (existing?.files || []).map(normalize);
   if (!scope.length || new Set(scope.map(key)).size !== scope.length) fail("写任务必须明确列出非重复文件，含计划新增文件");
   for (const f of scope) {
@@ -121,14 +125,16 @@ function reserve(root, input, model, options, attach, preview) {
   if (preview) {
     const current = state.readShared(root);
     pendingAcceptance(current);
-    return { base, ...inspect(root, current, input, model, options) };
+    const plan = inspect(root, current, input, model, options);
+    if (git(root, "status", "--porcelain=v1", "-uall")) plan.blocked.push("集成目录有未交付改动");
+    return { base, ...plan };
   }
   clean(root);
   const idKey = identity();
   let id, rel, target;
   const next = state.mutateState(root, s => {
     pendingAcceptance(s);
-    if (base !== head(root)) fail("分配期间基线改变，请重新规划");
+    if (base !== head(root) || base !== git(root, "rev-parse", "refs/heads/" + integration)) fail("分配期间基线改变，请重新规划");
     clean(root);
     const now = iso();
     const { scope, blocked } = inspect(root, s, input, model, options);
@@ -194,8 +200,11 @@ function reviewTip(root, t) {
   scopeCheck(root, t, tip, false);
   return tip;
 }
-function pendingAcceptance(s) {
-  const pending = s.tasks.find(t => t.status === "waiting_merge" && t.session?.integrated);
+function pendingAcceptance(s, repairing) {
+  const intent = s.tasks.find(t => t.session?.intent);
+  if (intent) fail("存在未完成集成，请核查并 recover " + intent.id);
+  const pending = s.tasks.find(t => (t.status === "waiting_merge" && t.session?.integrated) ||
+    (t.id !== repairing && t.status !== "completed" && t.session?.lastAttempt));
   if (pending) fail("候选 " + pending.id + " 已集成，先在该提交验收或退回");
 }
 function availablePort(s, preferred = 5200) {
@@ -208,15 +217,15 @@ function resume(root, s, t, model, note, now) {
   if (!t.session || branch(root) !== t.branch ||
       !(expired || ["paused", "pending_claim"].includes(t.status)) || !note.trim())
     fail("在原工作树核对现场后说明接管理由。只支持暂停、已释放或租约过期任务");
-  pendingAcceptance(s);
+  pendingAcceptance(s, t.id);
   scopeCheck(root, t, head(root), true);
-  const options = { files: t.writeScope, dependencies: [], shared: true, acknowledged: new Set(t.session.acknowledged) };
+  const options = { resume: true, files: t.writeScope, dependencies: [], shared: true, acknowledged: new Set(t.session.acknowledged) };
   const check = structuredClone(s);
   task(check, t.id).status = "paused";
   const { blocked } = inspect(root, check, t.id, model, options);
   if (blocked.length) fail(blocked.join(" / "));
   const moved = changed(root, t.session.base, "refs/heads/" + integration);
-  if (!expired && overlap(t, { files: moved })) fail("暂停期间集成分支已修改相关文件，需集成人核查后另起任务");
+  if (!expired && !t.session.lastAttempt && overlap(t, { files: moved })) fail("暂停期间集成分支已修改相关文件，需集成人核查后另起任务");
   const session = { ...t.session, id: identity(), port: expired ? t.session.port : availablePort(s, t.session.port) };
   const next = state.claimTask(s, t.id, model, t.branch, now, { session });
   return state.progressTask(next, t.id, model, note, now, undefined, head(root));
@@ -233,12 +242,13 @@ function administer(root, s, t, cmd, model, note, now) {
   t.model = model;
   return state.addMessage(s, t.id, "integrator", "task.reassigned", model + " · " + note, now);
 }
+// Record the intent before advancing Git. A crash between the two stores must
+// never make an unverified commit available as a new task's base.
 function integrate(root, id) {
-  let result;
-  state.mutateState(root, s => {
+  const prepared = state.mutateState(root, s => {
     controller(root);
     clean(root);
-    pendingAcceptance(s);
+    pendingAcceptance(s, id);
     const t = task(s, id);
     if (!t.session || t.status !== "waiting_merge") fail("需先完成独立审查，当前 " + t.status);
     const tip = reviewTip(root, t);
@@ -249,9 +259,37 @@ function integrate(root, id) {
     if (overlapFiles.length) fail("基线已改动任务文件，请重新审查 " + overlapFiles.join(", "));
     const tree = git(root, "merge-tree", "--write-tree", before, tip);
     if (tree === git(root, "rev-parse", "HEAD^{tree}")) fail("没有可集成差异，请核查历史");
-    if (before !== head(root)) fail("集成分支已移动");
-    git(root, "merge", "--no-ff", "--no-edit", "-m", "integrate(" + id + "): " + t.title, tip);
+    const files = new Set(split(rootOf(root, "ls-tree", "-rz", "--name-only", tree)));
+    const issues = state.validateState(s, { root, tree, files });
+    if (issues.length) fail("候选树校验失败 " + issues.join(", "));
+    t.session.intent = { before, tree, tip };
+    return s;
+  });
+  return finalize(root, id, task(prepared, id).session.intent);
+}
+function finalize(root, id, intent) {
+  let result;
+  state.mutateState(root, s => {
+    controller(root);
+    clean(root);
+    const t = task(s, id);
+    const pending = t.session?.intent;
+    if (t.status !== "waiting_merge" || !pending) fail("没有待恢复的集成记录");
+    const { before, tree, tip } = pending;
+    if (intent) {
+      if (before !== head(root) || JSON.stringify(pending) !== JSON.stringify(intent) || reviewTip(root, t) !== tip)
+        fail("集成现场变化，请核对后 recover");
+      git(root, "merge", "--no-ff", "--no-edit", "-m", "integrate(" + id + "): " + t.title, tip);
+    }
     const integrated = head(root);
+    delete t.session.intent;
+    if (!intent && integrated === before) {
+      result = { id, before, next: "未发生合入，已取消意图，可重试" };
+      return state.addMessage(s, id, "integrator", "integration.cancelled", result.next);
+    }
+    const parents = git(root, "show", "-s", "--format=%P", integrated);
+    if (parents !== before + " " + tip || tree !== git(root, "rev-parse", integrated + "^{tree}"))
+      fail("现场与预期父提交或树不符，请保留现场调查");
     t.session.integrated = integrated;
     result = { id, before, head: integrated, next: "运行集成回归，通过后 transition completed 并同步状态" };
     return state.addMessage(s, id, "integrator", "integration.pending", "待验收 " + integrated, iso(), integrated);
@@ -303,6 +341,7 @@ function execute(root, [cmd, id, model, ...rest]) {
   if (cmd === "worktree" || cmd === "claim")
     return reserve(root, id, model, parse(rest), cmd === "claim", false);
   if (cmd === "integrate") return integrate(root, id);
+  if (cmd === "recover") return finalize(root, id);
   if (cmd === "check-scope") {
     const t = task(state.readShared(root), id);
     sessionOwner(root, t, t.assignee);
@@ -310,6 +349,7 @@ function execute(root, [cmd, id, model, ...rest]) {
   }
   const result = state.mutateState(root, s => {
     const t = task(s, id), now = iso();
+    if (t.session?.intent) fail("集成中断，请先 recover");
     if (cmd === "resume") return resume(root, s, t, model, rest.join(" "), now);
     if (cmd === "park" || cmd === "reassign") return administer(root, s, t, cmd, model, rest.join(" "), now);
     if (cmd === "submit") return transfer(root, s, id, t.assignee, "waiting_review", [model, ...rest].join(" "), undefined, now);

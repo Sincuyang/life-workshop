@@ -1,4 +1,5 @@
 // Node 20: node --experimental-websocket scripts/studio-smoke.cjs [baseline]
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const {spawn}=require("node:child_process");
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),assert=require("node:assert/strict");
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),"lw-studio-"));
@@ -56,7 +57,7 @@ async function run(){
   await send("Runtime.enable");
   await send("Emulation.setTimezoneOverride",{timezoneId:"Asia/Shanghai"});
   await size(1440,900);
-  await send("Page.navigate",{url:"http://127.0.0.1:5173/studio"});
+  await send("Page.navigate",{url:appOrigin + "/studio"});
   await wait(".boards");
   await shot("lobby-1440");
   await size(390,844,true);

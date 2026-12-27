@@ -1,4 +1,5 @@
-// Requires Vite at http://127.0.0.1:5173. Run: node --experimental-websocket scripts/timeline-navigation-browser-smoke.cjs
+// Requires Vite at the task Vite origin. Run: node --experimental-websocket scripts/timeline-navigation-browser-smoke.cjs
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const { spawn } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert/strict");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lw-timeline-nav-"));
@@ -56,7 +57,7 @@ async function run() {
     await send("Page.bringToFront");
     await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Shanghai" });
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/timeline" });
+    await send("Page.navigate", { url: appOrigin + "/timeline" });
     await until(() => js(`!!document.querySelector('[data-timeline-viewport]')`), "horizontal timeline");
     await until(() => js(`(async()=>{const s=(await import('/src/store.ts')).useAppStore.getState();return s.ready&&s.events.length>0})()`), "store ready");
     const today = await js(`new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)`);

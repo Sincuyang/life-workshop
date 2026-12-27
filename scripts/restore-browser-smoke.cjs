@@ -1,10 +1,11 @@
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 // Node 20: node --experimental-websocket scripts/restore-browser-smoke.cjs
-// Requires the local dev server at 127.0.0.1:5173 and uses a temporary Edge profile.
+// Requires the local dev server on the task port and uses a temporary Edge profile.
 const { backup } = require("./restore-regression.cjs");
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lw-k02-restore-"));
@@ -44,7 +45,7 @@ async function run() {
   try {
     await send("Runtime.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/backup" });
+    await send("Page.navigate", { url: appOrigin + "/backup" });
     await until(() => js(`!!document.querySelector('[data-export-backup]')`));
     const fixture = JSON.stringify(backup);
     const result = await js(`(async()=>{
@@ -76,7 +77,7 @@ async function run() {
     assert.ok(result.overrideKeys.includes(result.eventId));
     assert.equal(result.overrideKeys.includes("ghost-event"), false);
     assert.equal(result.marketPacks, 1);
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/studio?board=board-old" });
+    await send("Page.navigate", { url: appOrigin + "/studio?board=board-old" });
     await until(() => js(`!!document.querySelector('[data-scene]') && document.querySelectorAll('[data-leaf]').length===6`));
     const rendered = await js(`({leaves:document.querySelectorAll('[data-leaf]').length,names:[...document.querySelectorAll('[data-leaf]')].map(e=>e.getAttribute('aria-label')),status:document.querySelector('[role="status"]')?.innerText||''})`);
     console.log("RENDER_RESULT", JSON.stringify(rendered));

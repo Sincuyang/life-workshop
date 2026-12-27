@@ -1,4 +1,5 @@
-// Requires Vite at http://127.0.0.1:5173. Stage A only: Timeline Overview projection/restore.
+// Requires Vite at the task Vite origin. Stage A only: Timeline Overview projection/restore.
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const { spawn } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert/strict");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lw-timeline-overview-"));
@@ -28,7 +29,7 @@ async function run() {
     await send("Runtime.enable"); await send("Page.bringToFront");
     await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Shanghai" });
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/timeline" });
+    await send("Page.navigate", { url: appOrigin + "/timeline" });
     await until(() => js(`document.querySelectorAll('[data-event-card]').length>1 && !!document.querySelector('[data-canvas-toolbar]')`), "timeline edit");
     await sleep(900);
     const startRaw=JSON.parse(await raw()); assert.equal(startRaw.fixed,true,"seeded user preference is fixed-card mode"); const startCamera={...startRaw.camera}; const start=await state(); assert.equal(start.mode,"edit");

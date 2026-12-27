@@ -1,6 +1,6 @@
 // Real Edge/CDP validation of the showcase memory player. Never touches the normal user profile.
 // Run against a local Vite server with node --experimental-websocket. Allow isolated worktree ports.
-const portNumber = Number(process.env.LW_REPLAY_PORT || 5173);
+const { port: portNumber } = require("./run-verified-check.cjs").browserTarget(process.env.LW_REPLAY_PORT);
 const { spawn } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert/strict");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lw-replay-"));

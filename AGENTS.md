@@ -26,8 +26,8 @@
 - **统一事实源：** [docs/project-state.json](docs/project-state.json) 机器可读地索引功能地图（implemented/partial/defective/unimplemented）、模块导航、任务状态/模型/风险/依赖/验收/提交、当前交接与发行。说明、证据与历史留在现有 FEATURES/ARCHITECTURE/KNOWN_ISSUES/DECISIONS/HANDOFF/CHANGELOG，不在 JSON 重复长文；两边冲突时以源码、测试和 Git 为准并修正状态。
 - **接需求先查重：** 用 `context.cjs lookup <关键词>`、`tasks`、`features`、`task <ID>` 检查完成、重复、认领、可复用模块。新自然语言需求用 `node scripts/context.cjs intake "<需求>"` 预览关联/拆分/风险/模型，确认新增才 `--add`（疑似重复会拒绝，确需新建才 `--force`）。不得无故重做已修复或已交付内容。
 - **状态与认领：** 任务状态为 `pending_analysis`（待分析）、`pending_claim`（待认领）、`in_progress`、`blocked`、`waiting_review`、`waiting_merge`、`completed`、`paused`。认领必须走原子工具 start 或 worktree，外部已有同基线 task 分支才用 claim。共享状态存于 Git common dir，由原子锁串行写入；不要手工改共享状态或抢未过期锁。模型不匹配先用 `reassign` 或选其它任务；不要用 `--override` 绕过高风险分工。
-- **租约、进度与接管：** 任务认领有租约，长任务用 `heartbeat` 续租，重要节点用 `progress <ID> <model> <说明>` 记录事实与 gitHead；中断后别手改状态。租约过期后其它 Agent 可 `claim` 接管，保留原 progress；不自动调用/通知模型。暂不执行用 `release`。事件用 `message <ID> <type> <from> <内容>`，`events <ID>` 查看；已配置的 `worktree`/claim 都是同一共享任务池。
-- **并行与合并：** 每个 Agent 用独立 Git worktree/任务分支，不改同一工作目录。认领工具检查依赖（必须 completed）、模型匹配、文件重叠；高耦合就顺序执行。提交审查 `transition <ID> <model> waiting_review <说明> --commit <sha>`，通过后 `waiting_merge`，合并后用 `completed` 并写入真实提交；队列与审查 Skill 为 `lw-review-merge`。集成人合并时保留别人未提交改动，不硬覆盖；状态镜像由 `sync` 同步后再提交。
+- **租约、进度与接管：** 任务认领有租约，长任务用 `heartbeat` 续租，重要节点用 `progress <ID> <model> <说明>` 记录事实与 gitHead；中断后别手改状态。租约过期后其它 Agent 核对原工作树后可用 resume 接管，保留原 progress；不自动调用/通知模型。暂不执行用 `release`。事件用 `message <ID> <type> <from> <内容>`，`events <ID>` 查看；已配置的 `worktree`/claim 都是同一共享任务池。
+- **并行与合并：** 每个 Agent 用独立 Git worktree/任务分支，不改同一工作目录。认领工具检查依赖（必须 completed）、模型匹配、文件重叠；高耦合就顺序执行。提交审查 `transition <ID> <model> waiting_review <说明> --commit <sha>`，通过后 `waiting_merge`，集成人用 integrate 合入并验收后用 `completed` 并写入真实提交；队列与审查 Skill 为 `lw-review-merge`。集成人合并时保留别人未提交改动，不硬覆盖；状态镜像由 `sync` 同步后再提交。
 - **角色：** 自然语言 start 默认 GPT。保留 DeepSeek 的既有认领和路由，按需 reassign。任务风险高/跨模块/需产品取舍而当前模型不适配时，生成结构化任务说明并标 waiting_model，不假设可调用其它模型。
 - **轻量化：** 优先用 `scripts/context.cjs`/Git/现有测试提取事实；按风险验证，只有相关事实变化时更新文档，不建并行重复台账、RAG、MCP 或多智能体框架。结构化状态修改后运行 `node scripts/context.cjs check`。
 
@@ -88,7 +88,7 @@ GPT、DeepSeek 和其他客户端遵循同一份任务卡。权限按角色与�
 - 先复核 `git diff`、`git diff --cached` 和未跟踪文件，按测试手册跑适用检查。给出成功、失败、未运行及原因，区分模拟和实体设备。
 - 行为变化改 FEATURES 与对应契约；数据变化改 DATA_MODEL；长期取舍才追加 DECISIONS；问题新增、解决或复发改 KNOWN_ISSUES。问题无变化在 CURRENT_STATE 写明即可。有效旧说明保留或标明替代依据。
 - CHANGELOG 追加有意义的交付记录。CURRENT_STATE 仅保留接手所需的当前摘要、证据、遗留与下一步，历史沉到变更和问题表。中断也要留下恢复点。只读任务不强行改文档。
-- 收尾用 `context.cjs progress`/`transition` 更新共享状态并提交真实提交证据，`sync` 更新 `docs/project-state.json` 镜像；保持 CURRENT_STATE 摘要一致。运行 `node scripts/context.cjs check`。它检查结构/链接/索引/状态引用，不证明业务正确。检查新文件是否被 Git 忽略，交付前说明未验证和未发布项。用户未授权发布时不自行提交、推送、部署或启用外部服务。
+- 收尾用 `context.cjs progress`/`transition` 更新共享状态并提交真实提交证据，`sync` 更新 `docs/project-state.json` 镜像；保持 CURRENT_STATE 摘要一致。运行 `node scripts/context.cjs check`。它检查结构/链接/索引/状态引用，不证明业务正确。检查新文件是否被 Git 忽略，交付前说明未验证和未发布项。区分本地提交与对外发布授权。本地提交按用户授权执行，不推送、不部署、不启用外部服务。
 - **用户批准未提交交付的窄例外：** 标准 `completed` 仍必须有真实提交证据。只有用户明确验收并指示“不得 commit/push，但将任务置为 completed”时，才可在任务中记录 `completionEvidence:{kind:"user-approved-uncommitted-delivery",approvedBy:"user",recordedAt,noCommitRequested:true,approval,worktreeHead}`；`commits` 必须保持为空，禁止借用 HEAD/旧任务 SHA 冒充交付提交。`engineeringState:"STABLE"` 必须逐项列 `acceptedStableScopes` 与证据；`KNOWN_ISSUES` 的未解决/未验证项及其他模块不自动 STABLE。该例外已由 K32 最终审阅使用，`context check` 验证该记录；一旦另行提交推送，应补真实提交证据并将交付状态改为已提交。
 - **每次任务结束由集成人统一更新 [CURRENT_STATE.md](docs/CURRENT_STATE.md)。** 至少写明：本阶段已完成内容、实际修改/新增文件、测试命令与真实结果（区分纯函数、浏览器自动化、人工/视觉验收及未运行项）、未解决问题与已知限制、当前分支/HEAD/未提交和未跟踪文件的 Git 状态、下一步建议及建议先做的检查。未完成或暂停时也写恢复点并标为 `IN_PROGRESS`/`BLOCKED`/`BROKEN`；不得只更新聊天或任务池。
 - **新接手的 Agent 必须先读 AGENTS.md 和 CURRENT_STATE.md，再检查实际代码、Git diff、测试。** 历史聊天、任务标题、旧提交说明或文档摘要都不是“当前代码已实现且已验收”的证据；如有冲突以实际代码、可复现行为和测试为准。不得在未核对前声称某项功能完成或安全。

@@ -93,12 +93,12 @@ function syncState(root = ROOT) {
   });
 }
 
-function validateState(state, { root = ROOT, checkGit = true } = {}) {
+function validateState(state, { root = ROOT, checkGit = true, tree, files } = {}) {
   const issues = [];
   if (state?.schema !== 2) issues.push("schema must be 2");
   for (const key of ["features", "modules", "tasks", "decisions", "events"]) if (!Array.isArray(state?.[key])) issues.push(`${key} must be an array`);
   if (issues.length) return issues;
-  const exists = rel => fs.existsSync(path.join(root, rel));
+  const exists = rel => files ? files.has(rel) : fs.existsSync(path.join(root, rel));
   const unique = (items, label) => { const seen = new Set(); for (const id of items) { if (!id || seen.has(id)) issues.push(`duplicate/missing ${label}: ${id}`); seen.add(id); } };
   unique(state.features.map(x => x.id), "feature id");
   unique(state.modules.map(x => x.id), "module id");
@@ -108,6 +108,7 @@ function validateState(state, { root = ROOT, checkGit = true } = {}) {
   const featureIds = new Set(state.features.map(x => x.id));
   const moduleIds = new Set(state.modules.map(x => x.id));
   const tasks = new Map(state.tasks.map(x => [x.id, x]));
+  const ports = new Set();
   for (const item of state.features) {
     if (!featureIds.has(item.id) || !FEATURE_STATUS.has(item.status) || !item.name || !item.summary) issues.push(`${item.id}: invalid feature`);
     for (const file of item.entrypoints || []) if (!exists(file)) issues.push(`${item.id}: missing entrypoint ${file}`);
@@ -134,6 +135,18 @@ function validateState(state, { root = ROOT, checkGit = true } = {}) {
     for (const id of item.dependsOn || []) if (!tasks.has(id)) issues.push(`${item.id}: unknown dependency ${id}`);
     for (const file of item.files || []) if (!exists(file)) issues.push(`${item.id}: missing file ${file}`);
     if (item.status === "in_progress" && (!item.assignee || !item.claimedAt || !item.leaseExpiresAt)) issues.push(`${item.id}: in_progress requires assignee/claimedAt/leaseExpiresAt`);
+    if (item.session) {
+      const { id, base, port, submitted } = item.session;
+      if (!/^[0-9a-f]{24}$/.test(id) || !/^[0-9a-f]{40}$/.test(base) || item.branch !== "task/" + item.id ||
+          !Array.isArray(item.writeScope) || !item.writeScope.length || !Number.isInteger(port) || port < 1 || port > 65535)
+        issues.push(item.id + ": invalid parallel session");
+      if (ACTIVE.has(item.status)) {
+        if (ports.has(port)) issues.push(item.id + ": duplicate active port");
+        ports.add(port);
+      }
+      if (["waiting_review", "waiting_merge", "completed"].includes(item.status) && !submitted)
+        issues.push(item.id + ": missing submission");
+    }
     if (item.status === "completed" && !hasCompletionEvidence(item)) issues.push(`${item.id}: ${item.status} requires commit evidence or explicit user-approved uncommitted completion`);
     for (const sha of item.commits || []) {
       if (!/^[0-9a-f]{7,40}$/.test(sha)) issues.push(`${item.id}: invalid commit ${sha}`);
@@ -142,7 +155,8 @@ function validateState(state, { root = ROOT, checkGit = true } = {}) {
   }
   for (const item of state.decisions) if (!/^D\d{2}$/.test(item.id) || !item.title || !item.status) issues.push(`invalid decision ${item.id}`);
   for (const [id, file] of Object.entries(state.documents || {})) if (!exists(file)) issues.push(`document ${id}: missing ${file}`);
-  if (exists("docs/DECISIONS.md")) for (const item of state.decisions) if (!fs.readFileSync(path.join(root, "docs/DECISIONS.md"), "utf8").includes(`## ${item.id} `)) issues.push(`decision ${item.id}: missing in docs/DECISIONS.md`);
+  const decisions = !exists("docs/DECISIONS.md") ? "" : tree ? git(root, ["show", tree + ":docs/DECISIONS.md"]) : fs.readFileSync(path.join(root, "docs/DECISIONS.md"), "utf8");
+  for (const item of state.decisions) if (!decisions.includes(`## ${item.id} `)) issues.push(`decision ${item.id}: missing in docs/DECISIONS.md`);
   const active = state.tasks.filter(x => x.status === "in_progress").map(x => x.id).sort();
   if (!state.current || typeof state.current !== "object") issues.push("current object required");
   else {
@@ -190,7 +204,7 @@ function claimTask(state, id, model, branch, now = new Date().toISOString(), opt
     if (!Number.isFinite(expiry) || nowMs < expiry) throw Error(`${id} 已由 ${task.assignee || "其他 Agent"} 认领，租约到 ${task.leaseExpiresAt || "未知"}`);
     takeover = true;
   } else if (!["pending_claim", "paused"].includes(task.status)) throw Error(`${id} 当前状态 ${task.status} 不可认领`);
-  if (!options.override && task.model !== "unassigned" && task.model !== model) throw Error(`${id} 推荐由 ${task.model} 执行；${model} 请先 reassign 或使用 --override 说明原因`);
+  if (task.model !== "unassigned" && task.model !== model) throw Error(`${id} 推荐由 ${task.model} 执行；${model} 请先 reassign`);
   for (const dep of task.dependsOn || []) { const required = next.tasks.find(x => x.id === dep); if (required.status !== "completed") throw Error(`${id} 依赖 ${dep} 尚未 completed（当前 ${required.status}）`); }
   if (options.scope) task.writeScope = options.scope;
   const conflicts = next.tasks.filter(x => x.id !== id && ((x.status === "in_progress" && (x.writeScope || Date.parse(x.leaseExpiresAt || "") > nowMs || !x.leaseExpiresAt)) || (x.writeScope && ["waiting_review", "waiting_merge"].includes(x.status))) && overlap(task, x));

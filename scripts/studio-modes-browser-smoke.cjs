@@ -1,4 +1,5 @@
-// Requires Vite at http://127.0.0.1:5173. Stage B only: Studio camera authority/transactions/recovery.
+// Requires Vite at the task Vite origin. Stage B only: Studio camera authority/transactions/recovery.
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const { spawn } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert/strict");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lw-studio-modes-"));
@@ -34,7 +35,7 @@ async function run() {
   try {
     await send("Runtime.enable"); await send("Page.bringToFront"); await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Shanghai" });
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/studio" });
+    await send("Page.navigate", { url: appOrigin + "/studio" });
     await until(() => js(`!!document.querySelector('.studio.lobby .boards button')`), "Studio lobby");
     await click(".studio.lobby .boards button"); await waitMode("edit"); await until(async () => { const s = await state(); return s?.cam && s.leaves.length > 1; }, "new Studio board"); await sleep(500); await stableCam();
     let s = await state(); const initialRaw = await raw(); const raw0 = JSON.stringify(JSON.parse(initialRaw)); ok(s.cam.z > .05 && s.cam.z < 6, "fresh board opens in editable camera");

@@ -1,4 +1,5 @@
-// Requires Vite at http://127.0.0.1:5173. Run: node --experimental-websocket scripts/life-tree-ai-browser-smoke.cjs
+// Requires Vite at the task Vite origin. Run: node --experimental-websocket scripts/life-tree-ai-browser-smoke.cjs
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const { spawn } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert/strict");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lw-tree-ai-"));
@@ -31,7 +32,7 @@ async function run() {
   try {
     await send("Runtime.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/studio" });
+    await send("Page.navigate", { url: appOrigin + "/studio" });
     await until(() => js(`!!document.querySelector('.tree-create')`), "tree template trigger");
     await js(`document.querySelector('.tree-create').click()`);
     await until(() => js(`([...document.querySelectorAll('[role=dialog] button')].some(b=>b.textContent.includes('人生成长树')))`), "tree template button");

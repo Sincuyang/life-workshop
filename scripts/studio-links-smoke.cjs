@@ -1,5 +1,6 @@
 // Node 20: node --experimental-websocket scripts/studio-links-smoke.cjs
-// Requires the local dev server at 127.0.0.1:5173 and uses a temporary Edge profile.
+// Requires the local dev server on the task port and uses a temporary Edge profile.
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -42,7 +43,7 @@ async function run() {
   };
   try {
     await send("Runtime.enable");
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/studio" });
+    await send("Page.navigate", { url: appOrigin + "/studio" });
     await until(() => js(`!!document.querySelector('.boards')`));
     const result = await js(`(async()=>{
       const {db,createId}=await import('/src/db.ts');
@@ -125,7 +126,7 @@ async function run() {
     assert.equal(assetResult.unusedExists, false);
     assert.equal(assetResult.unusedBlobExists, false);
     assert.equal(assetResult.eventDeleted, true);
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/library?asset=" + assetResult.canvasAsset });
+    await send("Page.navigate", { url: appOrigin + "/library?asset=" + assetResult.canvasAsset });
     await until(() => js(`!!document.querySelector('[data-asset-setting-refs]') && !!document.querySelector('[data-delete-asset]')`));
     const ui = await js(`(()=>{const button=document.querySelector('[data-delete-asset]');return {disabled:button.disabled,text:button.innerText,refs:document.querySelector('[data-asset-setting-refs]').innerText}})()`);
     console.log("ASSET_USAGE_UI", JSON.stringify(ui));
@@ -175,7 +176,7 @@ async function run() {
       return {id:event.id,coverAssetId:event.coverAssetId};
     })()`);
     assert.ok(coverEvent.coverAssetId);
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/studio" });
+    await send("Page.navigate", { url: appOrigin + "/studio" });
     await until(() => js(`!!document.querySelector('.work button')`), "studio work list");
     await js(`document.querySelector('.work button').click()`);
     await until(() => js(`!!document.querySelector('[data-scene]')`), "studio editor");

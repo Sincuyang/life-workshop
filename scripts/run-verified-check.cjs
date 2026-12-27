@@ -3,11 +3,11 @@
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs"), path = require("node:path"), net = require("node:net");
 const root = path.resolve(__dirname, ".."), artifacts = path.join(root, "artifacts", "test-results");
-// The three browser entry points also use this when invoked directly.
-function browserTarget() {
+// Development and browser entry points also use this when invoked directly.
+function browserTarget(configured = process.env.LW_TEST_PORT) {
   const branch = git(["branch", "--show-current"]);
   const task = branch && require("./project-state.cjs").readShared().tasks.find(t => t.branch === branch && t.session);
-  const configured = process.env.LW_TEST_PORT;
+  if (task && !["in_progress", "waiting_review", "waiting_merge"].includes(task.status)) throw Error("任务端口租约已释放，请在活动任务或集成目录中运行");
   const port = task ? task.session.port : Number(configured ?? 5173);
   if (!Number.isInteger(port) || port < 1 || port > 65535 ||
       (configured !== undefined && String(port) !== configured)) {

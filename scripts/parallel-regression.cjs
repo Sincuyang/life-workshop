@@ -49,7 +49,7 @@ async function run() {
   const initial = JSON.stringify({ schema: 2, tasks: [], events: [], modules: [], features: [], decisions: [],
     current: { activeTaskIds: [], nextTaskIds: [] } }) + "\n";
   write(root, "docs/project-state.json", initial);
-  for (const file of ["context.cjs", "parallel.cjs", "project-state.cjs"]) {
+  for (const file of ["context.cjs", "parallel.cjs", "project-state.cjs", "run-verified-check.cjs"]) {
     write(root, "scripts/" + file, fs.readFileSync(path.join(__dirname, file)));
   }
   git(root, "add", ".");
@@ -83,6 +83,11 @@ async function run() {
   assert.equal((await control("board")).tasks.length, 2);
   for (const t of winners) {
     assert.equal(t.base, base);
+    const resolvePort = "console.log(require('./scripts/run-verified-check.cjs').browserTarget().port)";
+    const portEnv = { ...env };
+    delete portEnv.LW_TEST_PORT;
+    assert.equal(Number((await exec(process.execPath, ["-e", resolvePort], { cwd: t.directory, env: portEnv })).stdout), t.port);
+    await assert.rejects(exec(process.execPath, ["-e", resolvePort], { cwd: t.directory, env: { ...portEnv, LW_TEST_PORT: "5173" } }), /matching/);
     assert.equal(git(t.directory, "rev-parse", "HEAD"), base);
     assert.equal(git(t.directory, "branch", "--show-current"), "task/" + t.id);
     assert.equal((await cli(t.directory, t.actor, "heartbeat", t.id, "gpt")).status, "in_progress");
@@ -94,6 +99,17 @@ async function run() {
   await denied(control("integrate", a.id), /审查/);
 
   // Each session writes only its allocated file. Both operate on the same starting commit.
+  // A parked task retains its checkout, pending edits and history across sessions.
+  write(b.directory, b.files[0], "draft");
+  await cli(b.directory, b.actor, "transition", b.id, "gpt", "paused", "暂停开发");
+  await control("reassign", b.id, "gpt", "核对新的接手会话");
+  await cli(b.directory, "successor", "resume", b.id, "gpt", "保留原现场");
+  assert.equal(fs.readFileSync(path.join(b.directory, b.files[0]), "utf8"), "draft");
+  await denied(cli(b.directory, b.actor, "heartbeat", b.id, "gpt"), /身份/);
+  b.actor = "successor";
+  await cli(b.directory, b.actor, "release", b.id, "gpt");
+  await cli(b.directory, b.actor, "resume", b.id, "gpt", "核对释放后恢复");
+
   const deliveries = await Promise.allSettled(winners.map(async t => {
     const file = t.files[0];
     write(t.directory, file, t.actor + "\n");
@@ -110,9 +126,40 @@ async function run() {
   for (const t of winners) {
     assert.equal((await control("transition", t.id, "gpt", "waiting_merge", "独立审查通过")).status, "waiting_merge");
     await denied(control("transition", t.id, "gpt", "completed", "错误证据", "--commit", "deadbee"), /HEAD|提交/);
+    if (t === a) {
+      write(a.directory, a.files[0], "second revision\n");
+      git(a.directory, "commit", "-am", "revise after approval");
+      await denied(control("integrate", a.id), /分支发生变化/);
+      await control("transition", a.id, "gpt", "in_progress", "重新验证变动");
+      await cli(a.directory, a.actor, "submit", a.id, "更新测试");
+      await control("transition", a.id, "gpt", "waiting_merge", "复审通过");
+    }
     const before = git(root, "rev-parse", "HEAD");
-    const merged = await control("integrate", t.id);
-    assert.equal(merged.before, before);
+    let merged = await control("integrate", t.id);
+    await denied(control("start", "候选未验收", "--files", "other.txt"), /验收/);
+    if (t === a) {
+      await control("transition", a.id, "gpt", "in_progress", "整合后发现需要修订");
+      write(a.directory, a.files[0], a.actor + "\n");
+      git(a.directory, "commit", "-am", "repair failed candidate");
+      await cli(a.directory, a.actor, "submit", a.id, "重验修复");
+      await control("transition", a.id, "gpt", "waiting_merge", "复审修复");
+      const previous = merged.head;
+      merged = await control("integrate", t.id);
+      assert.equal(merged.before, previous);
+    } else assert.equal(merged.before, before);
+    if (t === b) {
+      // Restore the private fixture to the exact pre-state-write window after Git advanced.
+      const pool = path.join(root, ".git", "lifeworkshop", "state.json");
+      const interrupted = JSON.parse(fs.readFileSync(pool, "utf8"));
+      const row = interrupted.tasks.find(x => x.id === t.id);
+      row.session.intent = { before, tip: row.session.submitted, tree: git(root, "rev-parse", "HEAD^{tree}") };
+      delete row.session.integrated;
+      fs.writeFileSync(pool, JSON.stringify(interrupted));
+      await denied(control("start", "中断保护", "--files", "blocked.txt"), /recover/);
+      const recovered = await control("recover", t.id);
+      assert.equal(recovered.head, merged.head);
+      assert.equal(git(root, "rev-parse", "HEAD"), merged.head);
+    }
     assert.equal(merged.head, git(root, "rev-parse", "HEAD"));
     assert.equal(git(root, "rev-parse", "HEAD^2"), git(t.directory, "rev-parse", "HEAD"));
     assert.equal(fs.readFileSync(path.join(root, t.files[0]), "utf8"), t.actor + "\n");

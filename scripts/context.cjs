@@ -77,11 +77,11 @@ function audit(){
 if(mode==="check")check();
 else if(mode==="audit")audit();
 else if(require("./parallel.cjs").commands.has(mode))require("./parallel.cjs").cli(process.argv.slice(2));
-else if(["status","sync","tasks","task","features","feature","lookup","intake","message","events"].includes(mode))stateTool.cli(process.argv.slice(2));
+else if(["status","tasks","task","features","feature","lookup","intake","message","events"].includes(mode))stateTool.cli(process.argv.slice(2));
 else{
  const queue=new Set(["AGENTS.md","docs/CURRENT_STATE.md"]);
  for(const t of process.argv.length>2?process.argv.slice(2):[mode]){
- if(!Object.hasOwn(topics,t)){console.error("Use check, audit, project-state commands (status/sync/tasks/task/features/feature/lookup/intake/claim/worktree/release/heartbeat/progress/message/events/transition/reassign) or "+Object.keys(topics).join(" "));process.exitCode=1;continue}
+ if(!Object.hasOwn(topics,t)){console.error("Use board, plan, start, check-scope, submit, integrate, recover, resume, park, check, audit, project-state commands (status/sync/tasks/task/features/feature/lookup/intake/claim/worktree/release/heartbeat/progress/message/events/transition/reassign) or "+Object.keys(topics).join(" "));process.exitCode=1;continue}
  const [documents,rules]=topics[t];
  documents.split(" ").forEach(n=>queue.add("docs/"+n+".md"));rules.split(" ").forEach(n=>queue.add(".agents/skills/lw-"+n+"/SKILL.md"));
  }

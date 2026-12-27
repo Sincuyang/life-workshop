@@ -1,5 +1,6 @@
 // Real Edge/CDP validation of the ArtDesk automatic-memory clock. Never touches the normal user profile.
-// Requires the existing Vite server at http://127.0.0.1:5173; run with node --experimental-websocket.
+// Requires the existing Vite server at the task Vite origin; run with node --experimental-websocket.
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const { spawn } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert/strict");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lw-memory-playback-"));
@@ -28,7 +29,7 @@ async function main() {
   try {
     await send("Runtime.enable"); await send("Page.bringToFront"); await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Shanghai" });
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/timeline" });
+    await send("Page.navigate", { url: appOrigin + "/timeline" });
     await until(() => js(`!!document.querySelector('[data-timeline-viewport]')`), "timeline");
     const installStore = async () => { const url = await until(() => js(`performance.getEntriesByType('resource').map(e=>e.name).find(n=>/\\/src\\/store\\.ts(\\?|$)/.test(n))`), "actual store module URL"); await js(`(async()=>{window.__memoryStore=(await import(${JSON.stringify(url)})).useAppStore})()`); };
     await installStore();
@@ -36,7 +37,7 @@ async function main() {
     // Synthetic records only in this fresh temporary profile. Distinct data-URL photos make the displayed frame unambiguous.
     const setup = await js(`(async()=>{const {db}=await import('/src/db.ts');const s=window.__memoryStore.getState();const template=s.events.find(e=>e.collectionId===s.activeCollectionId);if(!template)throw Error('seed event missing');const photo=c=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="'+c+'"/><text x="160" y="100" text-anchor="middle" font-size="28" fill="white">'+c+'</text></svg>');const rows=[['a','2024-01-01','单张照片','#087e8b'],['b','2024-01-01','同一天的第二件事','#c24965'],['c','2024-01-02','跨天的照片','#3d6b35'],['d','2024-01-07','周日照片','#b7791f'],['e','2024-01-08','下一周周一','#3157a6'],['g','2024-01-10','下一周周三','#7c3aed']].map(([suffix,date,title,color])=>({...template,id:'mem-'+suffix,title,description:'自动回忆时钟验证 · '+title,date,eventType:'normal',contentType:'mixed',coverAssetId:undefined,mockImage:photo(color),tags:[],updatedAt:new Date().toISOString()}));await db.events.clear();if(db.importantEvents)await db.importantEvents.clear();await db.events.bulkPut(rows);await s.refreshMarket();const rawBefore=JSON.stringify(window.__memoryStore.getState().events.map(e=>({id:e.id,title:e.title,description:e.description,date:e.date,x:e.x,y:e.y,width:e.width,height:e.height,coverAssetId:e.coverAssetId,mockImage:e.mockImage})));return {rows:rows.map(e=>({id:e.id,date:e.date,title:e.title})),rawBefore};})()`);
     assert.equal(setup.rows.length, 6); results.fixture = setup.rows; const rawBefore = setup.rawBefore;
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/timeline?mode=showcase" });
+    await send("Page.navigate", { url: appOrigin + "/timeline?mode=showcase" });
     await until(() => js(`!!document.querySelector('[data-open-presentation]')`), "showcase");
     await click("[data-open-presentation]", 220); await until(() => js(`!!document.querySelector('[data-presentation-studio]')`), "presentation editor");
     await click("[data-new-scheme]", 160); await click('[data-preset-style="art"]', 160); await setVal("[data-presentation-name]", "回忆播放时钟验证");

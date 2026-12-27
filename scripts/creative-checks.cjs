@@ -1,3 +1,4 @@
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const assert=require("node:assert/strict");
 module.exports=async({js,click,button,set,point,press,mouse,count,fitPage,reload,wait,until,size,shot,sleep,send})=>{
  await fitPage();
@@ -59,7 +60,7 @@ module.exports=async({js,click,button,set,point,press,mouse,count,fitPage,reload
   if(space==="目标成长树")await wait("[data-life-tree]");
   await button("‹ 作品");
  }
- await send("Page.navigate",{url:"http://127.0.0.1:5173/timeline"});await sleep(650);
+ await send("Page.navigate",{url:appOrigin + "/timeline"});await sleep(650);
  await click("[data-axis-art]");await wait("[data-legacy-art]");await click("[data-legacy-art]");await wait("[data-art-scene]");await shot("desk-1440");
  const art=t=>button(t,".art-desk");
  assert.equal(await count(".art-themes button"),13);
@@ -91,7 +92,7 @@ module.exports=async({js,click,button,set,point,press,mouse,count,fitPage,reload
  await art("主题");await click(".art-themes button:nth-child(3)");
  await shot("train-390");await click(".art-desk>button:last-child");
  assert.equal(await total(),before);
- await send("Page.navigate",{url:"http://127.0.0.1:5173/studio"});await sleep(700);
+ await send("Page.navigate",{url:appOrigin + "/studio"});await sleep(700);
  await click(".new-topic");await click(".topic-types button");await click(".topic-create .next");await wait("[data-scene]");await sleep(300);
  await press('[aria-label="出发"]');await wait('input[aria-label="日期"]');
  const day=await js("new Date().toLocaleDateString('sv-SE')");
@@ -107,7 +108,7 @@ module.exports=async({js,click,button,set,point,press,mouse,count,fitPage,reload
  await wait('.leaf img');await button("完成");
  const trip=await js("location.href");
  await button("人生时间线");await button("放回人生时间线","aside");await wait("[data-timeline-page]");
- await send("Page.navigate",{url:"http://127.0.0.1:5173/journal"});await sleep(650);
+ await send("Page.navigate",{url:appOrigin + "/journal"});await sleep(650);
  await click('[data-day="'+day+'"]');
  await click('[aria-label="当天画布照片"] button');await wait("[data-scene]");
  assert.equal(await js("location.href"),trip);

@@ -1,4 +1,5 @@
-// Requires Vite at http://127.0.0.1:5173. Run: node --experimental-websocket scripts/journal-calendar-browser-smoke.cjs
+// Requires Vite at the task Vite origin. Run: node --experimental-websocket scripts/journal-calendar-browser-smoke.cjs
+const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget();
 const { spawn } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert/strict");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lw-journal-calendar-"));
@@ -33,7 +34,7 @@ async function run() {
     await send("Runtime.enable"); await send("Page.bringToFront");
     await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Shanghai" });
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: "http://127.0.0.1:5173/journal" });
+    await send("Page.navigate", { url: appOrigin + "/journal" });
     await until(() => js(`(()=>{const s=document.querySelector('[data-calendar-scroll]');return !!(s&&s.clientHeight>200&&s.scrollHeight>100000)})()`), "continuous calendar mounted");
     await sleep(350);
     const today = await js(`(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()`);
