@@ -1,3 +1,4 @@
+import { deferAutoSync, pauseOnLimit } from "./schedule";
 import { createId, db } from "../db";
 import { useAppStore } from "../store";
 import type { BlobRecord } from "../types";
@@ -268,6 +269,8 @@ async function workerFetch(config: CloudflareSyncConfig, path: string, init: Req
 
 async function readError(response: Response) {
   const text = await response.text();
+  const pause = pauseOnLimit(response.status, text, response.headers.get("Retry-After"));
+  if (pause) return pause;
   try {
     const body = JSON.parse(text) as { error?: string; message?: string };
     return body.message || body.error || `HTTP ${response.status}`;
@@ -518,6 +521,7 @@ export function syncCloudflare(resolution?: "local" | "cloud") {
   if (activeSync) return activeSync;
   const config = loadCloudflareSyncConfig();
   if (!config) return Promise.reject(new Error("请先配置 Cloudflare Worker 地址和同步密钥。"));
+  deferAutoSync();
   activeSync = runSync(config, resolution).finally(() => { activeSync = null; });
   return activeSync;
 }

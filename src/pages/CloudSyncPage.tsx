@@ -1,3 +1,4 @@
+import { manualOnly, setManualOnly } from "../sync/schedule";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Cloud, CloudDownload, CloudOff, CloudUpload, KeyRound, RefreshCw, Save, Server, ShieldCheck, TriangleAlert } from "lucide-react";
 import { db } from "../db";
@@ -25,6 +26,7 @@ const DEFAULT_CLOUDFLARE_WORKER_URL = "https://life-workshop-sync.sincuyang-life
 
 export function CloudSyncPage() {
   const { events, assets, workspaces, initialize } = useAppStore();
+  const [manual, setManual] = useState(manualOnly);
   const existing = loadCloudflareSyncConfig();
   const [workerUrl, setWorkerUrl] = useState(existing?.workerUrl ?? DEFAULT_CLOUDFLARE_WORKER_URL);
   const [token, setToken] = useState(existing?.token ?? "");
@@ -110,7 +112,13 @@ export function CloudSyncPage() {
           <div className="grid grid-cols-2 gap-3">
             {[["本机事件", events.length], ["本机素材", assets.length], ["媒体 Blob", blobCount], ["工作空间", workspaces.length], ["云端记录", remote?.records ?? "—"], ["云端媒体", remote?.blobs ?? "—"]].map(([label, value]) => <div key={label} className="rounded-lg bg-secondary/55 p-3"><span className="block text-xs text-muted-foreground">{label}</span><strong className="mt-1 block text-lg font-semibold">{value}</strong></div>)}
           </div>
-          <div className="mt-4 space-y-1.5 border-t pt-3 text-xs text-muted-foreground"><div>云端游标：{remote ? `#${remote.cursor}` : "连接测试后显示"}</div><div>上次同步：{last?.syncedAt ? new Date(last.syncedAt).toLocaleString() : "尚未同步"}</div><div>自动同步：每 60 秒、恢复网络或切回应用时</div></div>
+          <div className="mt-4 space-y-1.5 border-t pt-3 text-xs text-muted-foreground"><div>云端游标：{remote ? `#${remote.cursor}` : "连接测试后显示"}</div><div>上次同步：{last?.syncedAt ? new Date(last.syncedAt).toLocaleString() : "尚未同步"}</div><label className="flex items-center gap-2 py-2 text-foreground">
+            <input type="checkbox" checked={manual} onChange={event => {
+              setManualOnly(event.target.checked);
+              setManual(event.target.checked);
+            }}/>仅手动同步（本机）
+          </label>
+          <div>{manual ? "已暂停自动同步。需要时点击上方同步按钮。" : "仅在前台联网时自动同步，间隔至少 30 分钟。限流时延后重试。"}</div></div>
         </aside>
       </div>
 
