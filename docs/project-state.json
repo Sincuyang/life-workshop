@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-27T13:19:34.483Z",
+  "updatedAt": "2026-12-27T13:30:05.440Z",
   "updatedBy": "gpt",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -15,10 +15,9 @@
   },
   "current": {
     "activeTaskIds": [
-      "K39",
-      "K47"
+      "K39"
     ],
-    "summary": "gpt 正在执行 K47：任务池重复认领与过期接管边界测试时钟一致性，project-state-regression.cjs",
+    "summary": "K48: in_progress → waiting_review",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -1863,7 +1862,7 @@
       "id": "K47",
       "title": "任务池重复认领与过期接管边界测试时钟一致性，project-state-regression.cjs",
       "description": "任务池重复认领与过期接管边界测试时钟一致性，project-state-regression.cjs",
-      "status": "in_progress",
+      "status": "waiting_review",
       "model": "gpt",
       "risk": "medium",
       "complexity": "medium",
@@ -1871,15 +1870,59 @@
       "acceptance": "复现并确认“任务池重复认领与过期接管边界测试时钟一致性，project-state-regression.cjs”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
       "commits": [],
       "files": [],
-      "progress": [],
+      "progress": [
+        {
+          "at": "2026-12-27T13:20:08.939Z",
+          "by": "gpt",
+          "note": "已复现项目租约回归第31行遗漏时钟参数，实测到期前拒绝、到期及之后接管；限脚本与状态文档，不改生产逻辑。验证隔离断言、并发、完整 npm test 和 CI 相关回归，回退仅本次增量。",
+          "gitHead": "a2581c07fb8ad7c1c96c0e39417fec9d407786ec"
+        },
+        {
+          "at": "2026-12-27T13:22:06.121Z",
+          "by": "gpt",
+          "note": "隔离工作树通过默认、60 秒和 12 小时租约。添加立即拒绝、到期前 1ms 拒绝、到期接管保留进度、到期后接管和续租保护断言。四进程真实抢占保留。",
+          "gitHead": "a2581c07fb8ad7c1c96c0e39417fec9d407786ec"
+        }
+      ],
       "source": "intake",
       "createdAt": "2026-12-27T13:19:14.216Z",
       "previousStatus": "pending_claim",
-      "assignee": "gpt",
       "claimedAt": "2026-12-27T13:19:34.483Z",
-      "leaseExpiresAt": "2026-12-27T17:19:34.483Z",
       "branch": "task/K47",
-      "worktree": ".worktrees\\K47"
+      "worktree": ".worktrees\\K47",
+      "submittedBy": "gpt",
+      "reviewNotes": "仅任务租约测试和交接文档，隔离用例通过，待主工作区整套验证及用户验收。"
+    },
+    {
+      "id": "K48",
+      "title": "Codex 多会话并行开发架构与独立工作树验证",
+      "description": "Codex 多会话并行开发架构与独立工作树验证",
+      "status": "waiting_review",
+      "model": "gpt",
+      "risk": "high",
+      "complexity": "high",
+      "dependsOn": [],
+      "acceptance": "复现并确认“Codex 多会话并行开发架构与独立工作树验证”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [
+        "52537514c96c3e38420662bec0b0a0767586c348"
+      ],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-27T13:24:32.440Z",
+          "by": "gpt",
+          "note": "本地基线 9b31295。范围为协作脚本、测试、规范、CI。验证同模型不同会话、工作树端口隔离、越界拦截、双任务提交与整合。",
+          "gitHead": "9b31295a67b72bccaa04d1ffbf509cefb0e90a9f"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-27T13:24:08.376Z",
+      "previousStatus": "pending_claim",
+      "claimedAt": "2026-12-27T13:24:28.749Z",
+      "branch": "task/K48",
+      "worktree": ".worktrees\\K48",
+      "submittedBy": "gpt",
+      "reviewNotes": "协作工具首版通过任务池回归与文档检查。先进入本地候选供并行验证，完整验收待试点与回归。"
     }
   ],
   "decisions": [
@@ -3148,6 +3191,82 @@
       "taskId": "K47",
       "from": "gpt",
       "message": "gpt 认领 K47 @ task/K47"
+    },
+    {
+      "id": "evt-2026-12-27T13:20:08.939Z-135",
+      "at": "2026-12-27T13:20:08.939Z",
+      "type": "task.progress",
+      "taskId": "K47",
+      "from": "gpt",
+      "message": "已复现项目租约回归第31行遗漏时钟参数，实测到期前拒绝、到期及之后接管；限脚本与状态文档，不改生产逻辑。验证隔离断言、并发、完整 npm test 和 CI 相关回归，回退仅本次增量。"
+    },
+    {
+      "id": "evt-2026-12-27T13:22:06.121Z-136",
+      "at": "2026-12-27T13:22:06.121Z",
+      "type": "task.progress",
+      "taskId": "K47",
+      "from": "gpt",
+      "message": "隔离工作树通过默认、60 秒和 12 小时租约。添加立即拒绝、到期前 1ms 拒绝、到期接管保留进度、到期后接管和续租保护断言。四进程真实抢占保留。"
+    },
+    {
+      "id": "evt-2026-12-27T13:22:09.695Z-137",
+      "at": "2026-12-27T13:22:09.695Z",
+      "type": "review.requested",
+      "taskId": "K47",
+      "from": "gpt",
+      "to": "waiting_review",
+      "message": "仅任务租约测试和交接文档，隔离用例通过，待主工作区整套验证及用户验收。"
+    },
+    {
+      "id": "evt-2026-12-27T13:24:08.376Z-138",
+      "at": "2026-12-27T13:24:08.376Z",
+      "type": "task.intake",
+      "from": "deepseek",
+      "message": "录入需求：Codex 多会话并行开发架构与独立工作树验证",
+      "taskId": "K48"
+    },
+    {
+      "id": "evt-2026-12-27T13:24:25.823Z-139",
+      "at": "2026-12-27T13:24:25.823Z",
+      "type": "task.pending_claim",
+      "taskId": "K48",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "Level 3，工程协作工具及回归，隔离试点，不改业务或数据协议"
+    },
+    {
+      "id": "evt-2026-12-27T13:24:28.749Z-140",
+      "at": "2026-12-27T13:24:28.749Z",
+      "type": "task.claimed",
+      "taskId": "K48",
+      "from": "gpt",
+      "message": "gpt 认领 K48 @ task/K48"
+    },
+    {
+      "id": "evt-2026-12-27T13:24:32.440Z-141",
+      "at": "2026-12-27T13:24:32.440Z",
+      "type": "task.progress",
+      "taskId": "K48",
+      "from": "gpt",
+      "message": "本地基线 9b31295。范围为协作脚本、测试、规范、CI。验证同模型不同会话、工作树端口隔离、越界拦截、双任务提交与整合。"
+    },
+    {
+      "id": "evt-2026-12-27T13:28:41.741Z-142",
+      "at": "2026-12-27T13:28:41.741Z",
+      "type": "review.evidence",
+      "taskId": "K47",
+      "from": "gpt",
+      "message": "K47 测试修复在主工作区全链回归两次通过。并行集成会话提交 9b31295 已含相同修复。本会话无提交推送。详见 K47 工作树 TESTING 及主工作区 artifacts/test-results/2026-12-27T13-27-35-803Z-test。"
+    },
+    {
+      "id": "evt-2026-12-27T13:30:05.440Z-143",
+      "at": "2026-12-27T13:30:05.440Z",
+      "type": "review.requested",
+      "taskId": "K48",
+      "from": "gpt",
+      "to": "waiting_review",
+      "commit": "52537514c96c3e38420662bec0b0a0767586c348",
+      "message": "协作工具首版通过任务池回归与文档检查。先进入本地候选供并行验证，完整验收待试点与回归。"
     }
   ]
 }
