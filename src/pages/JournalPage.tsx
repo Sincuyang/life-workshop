@@ -176,15 +176,21 @@ function Journal() {
     <button data-mode="calendar" aria-pressed={!card} onClick={()=>setMode("calendar")}><CalendarDays size={16}/>日历</button>
     <button data-mode="card" aria-pressed={card} onClick={()=>open ? setMode("card") : show(day,true)}><GalleryHorizontal size={16}/>卡片</button>
   </div>;
-  return <main className="journal-page" data-journal>
+  return <main className="journal-page" data-journal style={{gridTemplateRows:"auto minmax(0,1fr) auto"}}>
     <div className="flex items-center justify-between gap-2">
       {switcher}
       <AgeBook/>
     </div>
     <JournalCalendar today={today} selectedDate={day} days={days} images={images} studioPhotos={studioPhotos} onSelectDate={show}/>
-    <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground" role="status">{status || "点日期记录 · 上下滑动浏览"}</span>
-      <Button className="h-11" title={"记录 "+day} onClick={()=>show(day,false,true)}><Plus size={16}/>写一条</Button>
+      <div className="ml-auto flex items-center gap-2">
+        {day !== today && <Button data-journal-write-today variant="secondary" className="h-11 px-3"
+          onClick={()=>show(today,false,true)}>写今天</Button>}
+        <Button data-journal-write-selected className="h-11 px-3" title={"记录 "+day} onClick={()=>show(day,false,true)}>
+          <Plus size={16}/>写一条 · {day === today ? "今天" : day}
+        </Button>
+      </div>
     </div>
 
     <Dialog open={open} onOpenChange={v=>{if(!v)close();}}>
