@@ -19,7 +19,7 @@ const topics={
  review:["TESTING DECISIONS KNOWN_ISSUES","review-merge"],
  dev:["PRODUCT FEATURES ARCHITECTURE","workflow"]
 };
-const docs="PRODUCT ARCHITECTURE DESIGN_SYSTEM INTERACTION FEATURES DATA_MODEL DECISIONS KNOWN_ISSUES CHANGELOG CURRENT_STATE TESTING HANDOFF MODULARIZATION_PROPOSAL".split(" ").map(n=>"docs/"+n+".md");
+const docs="PRODUCT ARCHITECTURE DESIGN_SYSTEM INTERACTION FEATURES DATA_MODEL DECISIONS KNOWN_ISSUES CHANGELOG CURRENT_STATE TESTING HANDOFF MODULARIZATION_PROPOSAL PARALLEL_DEVELOPMENT".split(" ").map(n=>"docs/"+n+".md");
 const skills=[...new Set(Object.values(topics).flatMap(v=>v[1].split(" ")))].map(s=>".agents/skills/lw-"+s+"/SKILL.md");
 const mode=process.argv[2]||"dev";
 function check(){
@@ -76,7 +76,8 @@ function audit(){
 }
 if(mode==="check")check();
 else if(mode==="audit")audit();
-else if(["status","sync","tasks","task","features","feature","lookup","intake","claim","worktree","release","heartbeat","progress","message","events","transition","reassign"].includes(mode))stateTool.cli(process.argv.slice(2));
+else if(require("./parallel.cjs").commands.has(mode))require("./parallel.cjs").cli(process.argv.slice(2));
+else if(["status","sync","tasks","task","features","feature","lookup","intake","message","events"].includes(mode))stateTool.cli(process.argv.slice(2));
 else{
  const queue=new Set(["AGENTS.md","docs/CURRENT_STATE.md"]);
  for(const t of process.argv.length>2?process.argv.slice(2):[mode]){

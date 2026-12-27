@@ -13,6 +13,7 @@ const COMPLEXITY = new Set(["low", "medium", "high"]);
 const MODEL = new Set(["deepseek", "gpt", "human", "unassigned"]);
 const ACTIVE = new Set(["in_progress", "waiting_review", "waiting_merge"]);
 const DEFAULT_TTL = Number(process.env.LW_LOCK_TTL_MS || 4 * 60 * 60 * 1000);
+if (!Number.isSafeInteger(DEFAULT_TTL) || DEFAULT_TTL < 2) throw Error("LW_LOCK_TTL_MS 必须为正整数且至少 2ms");
 const sleepCell = new Int32Array(new SharedArrayBuffer(4));
 
 // Normally completion needs a real commit. The only exception is a delivery the
@@ -47,7 +48,7 @@ function writeMirror(root, state) {
 }
 
 // Atomic across sessions/processes and linked worktrees sharing the same Git common dir.
-function mutateState(root, change, validationRoot = root) {
+function withLock(root, run) {
   const shared = sharedPaths(root);
   fs.mkdirSync(shared.dir, { recursive: true });
   const started = Date.now();
@@ -55,12 +56,17 @@ function mutateState(root, change, validationRoot = root) {
     try { fs.mkdirSync(shared.lock); fs.writeFileSync(path.join(shared.lock, "owner"), `${process.pid} ${new Date().toISOString()}`); break; }
     catch (error) {
       if (error.code !== "EEXIST") throw error;
-      try { if (Date.now() - fs.statSync(shared.lock).mtimeMs > 30000) { fs.rmSync(shared.lock, { recursive: true, force: true }); continue; } } catch {}
+      // Never steal a live lock based on its age (slow disks and concurrent Git checks).
       if (Date.now() - started > 8000) throw Error("项目状态锁被占用超过 8 秒；请检查其他 Agent 或过期锁目录 " + shared.lock);
       wait(25);
     }
   }
-  try {
+  try { return run(shared); }
+  finally { fs.rmSync(shared.lock, { recursive: true, force: true }); }
+}
+
+function mutateState(root, change, validationRoot = root) {
+  return withLock(root, shared => {
     const before = readShared(root);
     const next = change(before);
     const issues = validateState(next, { root: validationRoot, checkGit: true });
@@ -68,22 +74,20 @@ function mutateState(root, change, validationRoot = root) {
     const temp = shared.file + "." + process.pid + ".tmp";
     fs.writeFileSync(temp, JSON.stringify(next, null, 2) + "\n", "utf8");
     fs.renameSync(temp, shared.file);
-    writeMirror(root, next);
+    // Workers share state via git-common-dir. Only explicit sync publishes the mirror.
     return next;
-  } finally { fs.rmSync(shared.lock, { recursive: true, force: true }); }
+  });
 }
 
 function syncState(root = ROOT) {
-  const shared = sharedPaths(root);
-  if (!fs.existsSync(shared.file)) {
-    fs.mkdirSync(shared.dir, { recursive: true });
-    fs.copyFileSync(path.join(root, "docs", "project-state.json"), shared.file);
-  }
-  const state = readState(shared.file);
-  const issues = validateState(state, { root, checkGit: true });
-  if (issues.length) throw Error(issues.join("\n"));
-  writeMirror(root, state);
-  return state;
+  return withLock(root, shared => {
+    if (!fs.existsSync(shared.file)) fs.copyFileSync(path.join(root, "docs", "project-state.json"), shared.file, fs.constants.COPYFILE_EXCL);
+    const state = readState(shared.file);
+    const issues = validateState(state, { root, checkGit: true });
+    if (issues.length) throw Error(issues.join("\n"));
+    writeMirror(root, state);
+    return state;
+  });
 }
 
 function validateState(state, { root = ROOT, checkGit = true } = {}) {
@@ -113,6 +117,7 @@ function validateState(state, { root = ROOT, checkGit = true } = {}) {
     for (const id of item.dependsOn || []) if (!moduleIds.has(id)) issues.push(`${item.id}: unknown dependency ${id}`);
     for (const file of item.docs || []) if (!exists(file)) issues.push(`${item.id}: missing doc ${file}`);
   }
+  const references = new Map();
   let previousId = 0;
   for (const item of state.tasks) {
     const n = Number(String(item.id).replace(/^K/, ""));
@@ -129,7 +134,7 @@ function validateState(state, { root = ROOT, checkGit = true } = {}) {
     if (item.status === "completed" && !hasCompletionEvidence(item)) issues.push(`${item.id}: ${item.status} requires commit evidence or explicit user-approved uncommitted completion`);
     for (const sha of item.commits || []) {
       if (!/^[0-9a-f]{7,40}$/.test(sha)) issues.push(`${item.id}: invalid commit ${sha}`);
-      else if (checkGit) { try { git(root, ["cat-file", "-e", `${sha}^{commit}`], { stdio: "ignore" }); } catch { issues.push(`${item.id}: commit not found ${sha}`); } }
+      else if (checkGit) references.set(sha, item.id);
     }
   }
   for (const item of state.decisions) if (!/^D\d{2}$/.test(item.id) || !item.title || !item.status) issues.push(`invalid decision ${item.id}`);
@@ -145,9 +150,16 @@ function validateState(state, { root = ROOT, checkGit = true } = {}) {
     if (!event.id || !event.type || !event.at || !event.message) issues.push("invalid event");
     if (!/^[a-z][a-z0-9_.-]+$/.test(event.type || "")) issues.push(`event type ${event.type}`);
     if (event.taskId && !tasks.has(event.taskId)) issues.push(`event ${event.id}: unknown task ${event.taskId}`);
-    if (event.commit && checkGit) { try { git(root, ["cat-file", "-e", `${event.commit}^{commit}`], { stdio: "ignore" }); } catch { issues.push(`event ${event.id}: commit not found ${event.commit}`); } }
+    if (event.commit && checkGit) references.set(event.commit, "event " + event.id);
   }
-  if (state.latestRelease?.commit && checkGit) { try { git(root, ["cat-file", "-e", `${state.latestRelease.commit}^{commit}`], { stdio: "ignore" }); } catch { issues.push(`latestRelease.commit not found ${state.latestRelease.commit}`); } }
+  if (state.latestRelease?.commit && checkGit) references.set(state.latestRelease.commit, "latestRelease");
+  // Validate all references in one process while holding the cross-worktree lock.
+  if (references.size) {
+    const ids = [...references.keys()];
+    const input = ids.map(id => /^[a-f0-9]{7,40}$/.test(id) ? id + "^{commit}" : "invalid").join("\n") + "\n";
+    const results = git(root, ["cat-file", "--batch-check=%(objecttype)"], { input }).trim().split(/\r?\n/);
+    ids.forEach((id, i) => { if (results[i] !== "commit") issues.push(references.get(id) + ": commit not found " + id); });
+  }
   return issues;
 }
 
@@ -160,7 +172,7 @@ function addEvent(state, type, data, now = new Date().toISOString()) {
 }
 function activeIds(state) { return state.tasks.filter(x => x.status === "in_progress").map(x => x.id).sort(); }
 function refreshCurrent(state) { state.current.activeTaskIds = activeIds(state); state.current.nextTaskIds = (state.current.nextTaskIds || []).filter(id => state.tasks.some(x => x.id === id && ["pending_claim", "paused", "pending_analysis"].includes(x.status))); }
-function overlap(a, b) { const left = new Set(a.files || []); return (b.files || []).some(file => left.has(file)); }
+function overlap(a, b) { return require("./parallel.cjs").overlap(a, b); }
 
 function claimTask(state, id, model, branch, now = new Date().toISOString(), options = {}) {
   if (!["deepseek", "gpt", "human"].includes(model)) throw Error("认领模型必须是 deepseek/gpt/human");
@@ -177,8 +189,9 @@ function claimTask(state, id, model, branch, now = new Date().toISOString(), opt
   } else if (!["pending_claim", "paused"].includes(task.status)) throw Error(`${id} 当前状态 ${task.status} 不可认领`);
   if (!options.override && task.model !== "unassigned" && task.model !== model) throw Error(`${id} 推荐由 ${task.model} 执行；${model} 请先 reassign 或使用 --override 说明原因`);
   for (const dep of task.dependsOn || []) { const required = next.tasks.find(x => x.id === dep); if (required.status !== "completed") throw Error(`${id} 依赖 ${dep} 尚未 completed（当前 ${required.status}）`); }
-  const conflicts = next.tasks.filter(x => x.id !== id && x.status === "in_progress" && (Date.parse(x.leaseExpiresAt || "") > nowMs || !x.leaseExpiresAt) && overlap(task, x));
-  if (conflicts.length) throw Error(`${id} 与进行中任务 ${conflicts.map(x => x.id).join(",")} 修改重叠文件：${task.files.filter(f => conflicts.some(x => (x.files || []).includes(f))).join(", ")}`);
+  if (options.scope) task.writeScope = options.scope;
+  const conflicts = next.tasks.filter(x => x.id !== id && ((x.status === "in_progress" && (x.writeScope || Date.parse(x.leaseExpiresAt || "") > nowMs || !x.leaseExpiresAt)) || (x.writeScope && ["waiting_review", "waiting_merge"].includes(x.status))) && overlap(task, x));
+  if (conflicts.length) throw Error(`${id} 与进行中任务 ${conflicts.map(x => x.id).join(",")} 修改重叠文件：${(task.writeScope || task.files).join(", ")}`);
   if (takeover) addEvent(next, "lock.expired", { taskId: id, from: task.assignee, to: model, message: `租约 ${task.leaseExpiresAt} 过期，${model} 接管；保留已有进度。` }, now);
   if (task.status !== "in_progress") task.previousStatus = task.status;
   task.status = "in_progress";
@@ -186,6 +199,7 @@ function claimTask(state, id, model, branch, now = new Date().toISOString(), opt
   task.claimedAt = now;
   task.leaseExpiresAt = new Date(nowMs + ttl).toISOString();
   task.branch = branch;
+  if (options.session) task.session = options.session;
   if (options.worktree) task.worktree = options.worktree;
   addEvent(next, "task.claimed", { taskId: id, from: model, message: `${model} 认领 ${id} @ ${branch}${options.override ? "（override：" + (options.reason || "人工调整") + "）" : ""}` }, now);
   next.updatedAt = now; next.updatedBy = model;
@@ -194,12 +208,13 @@ function claimTask(state, id, model, branch, now = new Date().toISOString(), opt
   return next;
 }
 
-function requireOwner(task, model) {
+function requireOwner(task, model, now) {
+  if (task.session && Date.parse(task.leaseExpiresAt) <= Date.parse(now)) throw Error(task.id + " 租约过期，请在原工作树接管");
   if (task.status !== "in_progress" || task.assignee !== model) throw Error(`${task.id} 未由 ${model} 认领；当前 ${task.status}/${task.assignee || "无"}`);
 }
 function heartbeatTask(state, id, model, now = new Date().toISOString(), ttl = DEFAULT_TTL) {
   const next = structuredClone(state); const task = next.tasks.find(x => x.id === id); if (!task) throw Error(`未知任务 ${id}`);
-  requireOwner(task, model); task.leaseExpiresAt = new Date(Date.parse(now) + ttl).toISOString();
+  requireOwner(task, model, now); task.leaseExpiresAt = new Date(Date.parse(now) + ttl).toISOString();
   addEvent(next, "task.heartbeat", { taskId: id, from: model, message: `续租至 ${task.leaseExpiresAt}` }, now);
   next.updatedAt = now; next.updatedBy = model; return next;
 }
@@ -207,7 +222,7 @@ function releaseTask(state, id, model, now = new Date().toISOString()) {
   const next = structuredClone(state); const task = next.tasks.find(x => x.id === id); if (!task) throw Error(`未知任务 ${id}`);
   if (!task.assignee || (model && task.assignee !== model)) throw Error(`${id} 由 ${task.assignee} 认领，${model} 不能释放`);
   task.status = task.previousStatus === "paused" ? "paused" : "pending_claim";
-  for (const key of ["previousStatus", "assignee", "claimedAt", "leaseExpiresAt", "branch", "worktree"]) delete task[key];
+  for (const key of ["previousStatus", "assignee", "claimedAt", "leaseExpiresAt", "branch", "worktree", "session", "writeScope"]) delete task[key];
   addEvent(next, "task.released", { taskId: id, from: model, message: `${model} 释放 ${id}` }, now);
   refreshCurrent(next); next.current.nextTaskIds = [id, ...(next.current.nextTaskIds || []).filter(x => x !== id)];
   next.updatedAt = now; next.updatedBy = model; return next;
@@ -215,7 +230,7 @@ function releaseTask(state, id, model, now = new Date().toISOString()) {
 function progressTask(state, id, model, note, now = new Date().toISOString(), commit, gitHead) {
   if (!note || !note.trim()) throw Error("进度说明不能为空");
   const next = structuredClone(state); const task = next.tasks.find(x => x.id === id); if (!task) throw Error(`未知任务 ${id}`);
-  requireOwner(task, model);
+  requireOwner(task, model, now);
   task.progress = [...(task.progress || []), { at: now, by: model, note: note.trim(), ...(commit ? { commit } : {}), ...(gitHead ? { gitHead } : {}) }].slice(-50);
   addEvent(next, "task.progress", { taskId: id, from: model, ...(commit ? { commit } : {}), message: note.trim() }, now);
   next.updatedAt = now; next.updatedBy = model; return next;
@@ -237,7 +252,11 @@ function transitionTask(state, id, model, to, now = new Date().toISOString(), no
   };
   if (!(allowed[from] || []).includes(to)) throw Error(`不允许 ${id} 从 ${from} 转为 ${to}`);
   if (to === "blocked" && !note.trim()) throw Error("阻塞必须提供原因"); if (to === "completed" && !hasCompletionEvidence(task)) throw Error("完成必须提供提交证据，或记录用户明确同意未提交交付的验收依据");
-  if (from === "in_progress" && !["paused", "blocked"].includes(to)) { requireOwner(task, model); }
+  if (from === "in_progress") { requireOwner(task, model, now); }
+  if (from === "waiting_review" && to === "in_progress") {
+    task.assignee = task.submittedBy;
+    task.leaseExpiresAt = new Date(Date.parse(now) + DEFAULT_TTL).toISOString();
+  }
   task.status = to;
   if (["blocked", "paused"].includes(to)) { task.blockers = [...(task.blockers || []), note || `由 ${model} 暂停`].filter(Boolean); }
   if (["waiting_review", "waiting_merge", "completed"].includes(to)) { delete task.assignee; delete task.leaseExpiresAt; }
@@ -290,9 +309,10 @@ function statusText(state) {
 }
 function detailOf(item, kind) {
   const lines = [taskView(item)];
-  for (const key of ["description", "acceptance", "dependsOn", "commits", "assignee", "branch", "worktree", "claimedAt", "leaseExpiresAt", "blockers", "reviewNotes", "files"]) {
+  for (const key of ["description", "acceptance", "dependsOn", "commits", "assignee", "branch", "worktree", "claimedAt", "leaseExpiresAt", "blockers", "reviewNotes", "files", "writeScope"]) {
     const value = item[key]; if (value !== undefined && (!Array.isArray(value) || value.length)) lines.push(`${key}: ${Array.isArray(value) ? value.join(", ") : value}`);
   }
+  if (item.session) lines.push("session: " + JSON.stringify(item.session));
   if (kind === "feature") for (const key of ["summary", "entrypoints", "modules", "issues", "tests"]) if (item[key] !== undefined) lines.push(`${key}: ${Array.isArray(item[key]) ? item[key].join(", ") : item[key]}`);
   if (item.progress?.length) lines.push("progress:\n" + item.progress.map(x => `  ${x.at} ${x.by}${x.commit ? " @ " + x.commit : ""}: ${x.note}`).join("\n"));
   return lines.join("\n");
@@ -309,7 +329,7 @@ function cli(args, { root = ROOT } = {}) {
   const [command, ...rest] = args;
   const now = new Date().toISOString();
   try {
-    if (command === "sync") { syncState(root); console.log("已同步共享状态到 docs/project-state.json"); return; }
+
     if (command === "status") { console.log(statusText(readShared(root))); return; }
     if (command === "tasks") { const filter = rest[0]; for (const x of readShared(root).tasks.filter(x => !filter || x.status === filter || x.model === filter)) console.log(taskView(x)); return; }
     if (command === "task") {
@@ -326,35 +346,13 @@ function cli(args, { root = ROOT } = {}) {
       if (!add) { console.log("预览完成；确认新需求后加 --add 原子写入任务池。"); return; }
       if (preview.duplicates.length && !force) throw Error("发现可能重复任务 " + preview.duplicates.join(",") + "；先复用/更新现有任务；确需新建用 --force");
       let result;
-      const next = mutateState(root, s => { result = intake(s, text, now, true); return result.state; });
+      const next = mutateState(root, s => { result = intake(s, text, now, true); if (!force && result.duplicates.length) throw Error("已存在 " + result.duplicates); return result.state; });
       console.log("已录入：" + result.added.map(id => id + "·" + next.tasks.find(x => x.id === id).title).join(" | ")); return;
     }
-    if (command === "claim") {
-      const override = rest.includes("--override"); const cleaned = rest.filter(x => x !== "--override"); if (cleaned.length < 2) throw Error("用法：claim <任务ID> <deepseek|gpt|human> [branch] [--override]");
-      const branch = cleaned[2] || git(root, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
-      const next = mutateState(root, s => claimTask(s, cleaned[0], cleaned[1], branch, now, { override }));
-      const task = next.tasks.find(x => x.id === cleaned[0]); console.log(`已认领 ${task.id} → ${task.assignee} @ ${task.branch}；租约至 ${task.leaseExpiresAt}`); return;
-    }
-    if (command === "worktree") {
-      if (rest.length < 2) throw Error("用法：worktree <任务ID> <model>"); const id = rest[0], model = rest[1]; const task0 = readShared(root).tasks.find(x => x.id === id); if (!task0) throw Error(`未知任务 ${id}`);
-      const rel = path.join(".worktrees", id), target = path.join(root, rel), branch = `task/${id}`;
-      if (fs.existsSync(target)) throw Error(`worktree 目录已存在：${rel}`);
-      let next = mutateState(root, s => claimTask(s, id, model, branch, now, { worktree: rel }));
-      try { git(root, ["worktree", "add", "-b", branch, target, "HEAD"], { stdio: "pipe" }); }
-      catch (error) { next = mutateState(root, s => releaseTask(s, id, model, new Date().toISOString())); throw Error("创建 worktree 失败，已释放认领：" + (error.stderr || error.message)); }
-      console.log(`已认领 ${id} 并创建独立 worktree ${rel} @ ${branch}；进入该目录后先运行 node scripts/context.cjs sync`); return;
-    }
-    if (command === "release") { if (!rest[0]) throw Error("用法：release <任务ID> [model]"); const next = mutateState(root, s => releaseTask(s, rest[0], rest[1] || undefined, now)); console.log(`已释放 ${rest[0]}；当前：${next.tasks.find(x => x.id === rest[0]).status}`); return; }
-    if (command === "heartbeat") { if (rest.length < 2) throw Error("用法：heartbeat <任务ID> <model>"); const next = mutateState(root, s => heartbeatTask(s, rest[0], rest[1], now)); console.log(`已续租 ${rest[0]} 至 ${next.tasks.find(x => x.id === rest[0]).leaseExpiresAt}`); return; }
-    if (command === "progress") { if (rest.length < 3) throw Error("用法：progress <任务ID> <model> <说明>"); const note = rest.slice(2).join(" "); let head; try { head = git(root, ["rev-parse", "HEAD"]).trim(); } catch {} mutateState(root, s => progressTask(s, rest[0], rest[1], note, now, undefined, head)); console.log(`已记录 ${rest[0]} 进度`); return; }
+    if (command !== "reassign" && require("./parallel.cjs").commands.has(command)) return require("./parallel.cjs").cli(args, root);
     if (command === "message") { if (rest.length < 4) throw Error("用法：message <任务ID> <type> <from> <内容>"); mutateState(root, s => addMessage(s, rest[0], rest[2], rest[1], rest.slice(3).join(" "), now)); console.log("消息已记录"); return; }
     if (command === "events") { const state = readShared(root); const list = (state.events || []).filter(x => !rest[0] || x.taskId === rest[0]).slice(-30); for (const x of list) console.log(`${x.at} ${x.type} ${x.taskId || "-"} from=${x.from || "-"}${x.commit ? " @" + x.commit : ""} ${x.message}`); return; }
-    if (command === "transition") {
-      if (rest.length < 4) throw Error("用法：transition <任务ID> <model> <目标状态> <说明> [--commit <sha>]");
-      const ci = rest.indexOf("--commit"), commit = ci >= 0 ? rest[ci + 1] : undefined; const parts = ci >= 0 ? rest.filter((_, i) => i !== ci && i !== ci + 1) : rest;
-      const next = mutateState(root, s => transitionTask(s, parts[0], parts[1], parts[2], now, parts.slice(3).join(" "), commit)); console.log(`${parts[0]} → ${next.tasks.find(x => x.id === parts[0]).status}`); return;
-    }
-    if (command === "reassign") { if (rest.length < 3) throw Error("用法：reassign <任务ID> <新模型> <原因>"); const [id, model, ...why] = rest; if (!["deepseek", "gpt", "unassigned"].includes(model)) throw Error("非法模型"); mutateState(root, s => { const n = structuredClone(s); const t = n.tasks.find(x => x.id === id); if (!t) throw Error(`未知任务 ${id}`); if (["in_progress", "completed"].includes(t.status)) throw Error("进行中/已完成任务不能直接重分配；先 release 或走审查流程"); t.model = model; if (["pending_claim", "paused"].includes(t.status)) t.status = "pending_claim"; addEvent(n, "task.reassigned", { taskId: id, from: model, message: `建议执行模型调整为 ${model}：${why.join(" ")}` }, now); n.updatedAt = now; n.updatedBy = "integrator"; return n; }); console.log(`已重新分配 ${id} → ${model}`); return; }
+    if (command === "reassign") { if (rest.length < 3) throw Error("用法：reassign <任务ID> <新模型> <原因>"); const [id, model, ...why] = rest; if (!["deepseek", "gpt", "unassigned"].includes(model)) throw Error("非法模型"); mutateState(root, s => { const n = structuredClone(s); const t = n.tasks.find(x => x.id === id); if (!t) throw Error(`未知任务 ${id}`); if (["in_progress", "waiting_review", "waiting_merge", "completed"].includes(t.status)) throw Error("进行中/已完成任务不能直接重分配；先 release 或走审查流程"); t.model = model; if (["pending_claim", "paused"].includes(t.status)) t.status = "pending_claim"; addEvent(n, "task.reassigned", { taskId: id, from: model, message: `建议执行模型调整为 ${model}：${why.join(" ")}` }, now); n.updatedAt = now; n.updatedBy = "integrator"; return n; }); console.log(`已重新分配 ${id} → ${model}`); return; }
     throw Error("用法：status | sync | tasks [status/model] | task <ID> | features | feature <ID> | lookup <关键词...> | intake <需求> [--add] | claim <ID> <model> [branch] | worktree <ID> <model> | heartbeat <ID> <model> | release <ID> <model> | progress <ID> <model> <说明> | message <ID> <type> <from> <内容> | events [ID] | transition <ID> <model> <status> <说明> [--commit sha] | reassign <ID> <model> <原因>");
   } catch (error) { console.error(String(error.message || error)); process.exitCode = 1; }
 }

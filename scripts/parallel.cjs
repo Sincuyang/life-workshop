@@ -1,0 +1,278 @@
+// Codex session orchestration. Workers never write the tracked task mirror.
+const cp = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const state = require("./project-state.cjs");
+
+const commands = new Set(["board", "plan", "start", "worktree", "claim", "check-scope", "heartbeat",
+  "progress", "release", "transition", "submit", "integrate", "sync", "resume"]);
+const integration = "integration/lifeworkshop";
+const active = new Set(["in_progress", "waiting_review", "waiting_merge"]);
+const rootOf = (root, ...args) => cp.execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 16e6 });
+const git = (root, ...args) => rootOf(root, ...args).trim();
+const split = data => data.split("\0").filter(Boolean);
+const branch = root => git(root, "branch", "--show-current");
+const head = root => git(root, "rev-parse", "HEAD");
+const iso = () => new Date().toISOString();
+const sharedFile = /^(?:agents\.md|package(?:-lock)?\.json|vite\.config\.ts|tsconfig[^/]*\.json|index\.html|capacitor\.config\.ts|src\/(?:app\.tsx|main\.tsx|db\.ts|store\.ts|types\.ts|backup\.ts|index\.css|modules\/.*|features\/timeline\/(?:coords\.ts|timelinecanvas\.tsx))|docs\/(?:current_state|changelog|handoff|decisions|data_model|architecture|known_issues|testing|ai_workflow|parallel_development)\.md|(?:\.github|\.agents|cloudflare-sync|android)\/.*|scripts\/(?:context|project-state|parallel)\.cjs)$/i;
+
+function fail(reason) { throw Error(reason); }
+function task(s, id) { return s.tasks.find(t => t.id === id) || fail("未知任务 " + id); }
+function controller(root) {
+  if (branch(root) !== integration) fail("请从集成分支 " + integration + " 所在目录发起");
+}
+function identity() {
+  const value = process.env.LW_SESSION_ID || process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID;
+  if (!value?.trim()) fail("缺少会话标识，非 Codex 环境请为每个会话指定不同的 LW_SESSION_ID");
+  return crypto.createHash("sha256").update(value).digest("hex").slice(0, 24);
+}
+function clean(root) {
+  const dirty = split(rootOf(root, "status", "--porcelain=v1", "-z", "-uall"));
+  if (dirty.length) fail("工作树有未交付的改动，先保留并核对 " + dirty.slice(0, 5).join(", "));
+}
+function normalize(f) {
+  const file = f.replaceAll("\\", "/").normalize("NFC");
+  if (!file || /[:*?"<>|\x00-\x1f]/.test(file) ||
+      file.split("/").some(x => !x || /[. ]$/.test(x) || /^(?:\.git|\.worktrees|node_modules|dist|artifacts)$/i.test(x)) ||
+      /(^|\/)(?:\.env(?:\..*)?|\.npmrc|local\.properties|.*\.(?:key|jks|keystore|pem))$|^docs\/project-state\.json$/i.test(file))
+    fail("请填写允许的仓库相对文件路径 " + f);
+  return file;
+}
+function key(f) { return f.replaceAll("\\", "/").normalize("NFC").toLowerCase(); }
+function touches(a, b) { return a === b || a.startsWith(b + "/") || b.startsWith(a + "/"); }
+function overlap(a, b) {
+  const left = (a.writeScope || a.files || []).map(key);
+  return (b.writeScope || b.files || []).some(f => left.some(x => touches(x, key(f))));
+}
+function sessionOwner(root, t, model) {
+  if (!t.session || t.session.id !== identity() || branch(root) !== t.branch || t.assignee !== model)
+    fail(t.id + " 身份或分支不匹配，请在认领会话的工作树操作");
+  if (t.status !== "in_progress" || !(Date.parse(t.leaseExpiresAt) > Date.now())) fail(t.id + " 非活动或租约已过期");
+}
+function board(s) {
+  const rows = s.tasks.filter(t => active.has(t.status)).map(t => ({
+    id: t.id, status: t.status, title: t.title, branch: t.branch, model: t.assignee || t.submittedBy,
+    port: t.session?.port, base: t.session?.base, worktree: t.worktree, files: t.writeScope || t.files,
+    warnings: [
+      t.status === "in_progress" && !(Date.parse(t.leaseExpiresAt) > Date.now()) && "租约过期，核查进度后接管",
+      !(t.writeScope || t.files)?.length && "未声明文件",
+      !t.session && "旧任务，核对历史交接"
+    ].filter(Boolean)
+  }));
+  return rows;
+}
+function parse(args) {
+  const files = [], dependencies = [], acknowledged = new Set();
+  let mode, shared = false;
+  for (const arg of args) {
+    if (arg === "--shared") shared = true;
+    else if (arg === "--files" || arg === "--depends" || arg === "--ack") mode = arg;
+    else if (arg.startsWith("--") || !mode) fail("用法：start <需求或ID> [--shared] [--depends Kxx] [--ack Kxx] --files <文件...>");
+    else if (mode === "--files") files.push(normalize(arg));
+    else if (mode === "--depends") dependencies.push(arg);
+    else acknowledged.add(arg);
+  }
+  return { files, dependencies, acknowledged, shared };
+}
+function inspect(root, s, input, model, options) {
+  if (!input?.trim() || /[;；\r\n]/.test(input)) fail("每次分配一个需求");
+  const existing = /^K\d+$/.test(input) ? task(s, input) : null;
+  if (!existing) {
+    const preview = state.intake(s, input);
+    if (preview.duplicates.length) fail("疑似重复，请使用已有任务 ID 或先查明 " + preview.duplicates.join(","));
+  }
+  const scope = options.files.length ? options.files : (existing?.files || []).map(normalize);
+  if (!scope.length || new Set(scope.map(key)).size !== scope.length) fail("写任务必须明确列出非重复文件，含计划新增文件");
+  for (const f of scope) {
+    let cursor = root;
+    for (const part of f.split("/")) {
+      cursor = path.join(cursor, part);
+      const stat = fs.lstatSync(cursor, { throwIfNoEntry: false });
+      if (stat?.isSymbolicLink() || (cursor === path.join(root, f) && stat?.isDirectory())) fail("不接受链接或目录 " + f);
+    }
+  }
+  const shared = scope.filter(f => sharedFile.test(f));
+  if (shared.length && !options.shared) fail("公共路径需集成人明确分配 --shared " + shared.join(", "));
+  const blocked = [];
+  if (existing && !["pending_analysis", "paused", "pending_claim"].includes(existing.status)) blocked.push(existing.id + " " + existing.status);
+  if (existing && !["unassigned", model].includes(existing.model)) blocked.push("请先 reassign " + existing.id);
+  for (const id of [...(existing?.dependsOn || []), ...options.dependencies]) {
+    const dep = task(s, id);
+    if (dep.status !== "completed") blocked.push("依赖未完成 " + id);
+  }
+  for (const t of s.tasks.filter(t => t !== existing && active.has(t.status))) {
+    const hit = overlap({ writeScope: scope }, t);
+    // Pre-migration reviews may already be in the baseline. Never override a managed reservation.
+    if (t.session || t.writeScope) {
+      if (hit || (shared.length && t.writeScope?.some(f => sharedFile.test(f)))) blocked.push("修改重叠文件或公共接口占用 " + t.id);
+    } else if (t.status === "in_progress" && Date.parse(t.leaseExpiresAt) > Date.now()) {
+      if (!t.files?.length || hit) blocked.push("旧活动任务 " + t.id);
+    } else if (hit && !options.acknowledged.has(t.id)) blocked.push("核查旧任务后使用 --ack " + t.id);
+  }
+  return { scope, shared, blocked, legacyUnknown: board(s).filter(x => !x.files?.length).map(x => x.id) };
+}
+function reserve(root, input, model, options, attach, preview) {
+  if (attach) {
+    if (!/^K\d+$/.test(input) || branch(root) !== "task/" + input) fail("已有工作树须在对应 task/Kxx 分支");
+    if (head(root) !== git(root, "rev-parse", "refs/heads/" + integration)) fail("基线不一致");
+  } else controller(root);
+  const base = head(root);
+  if (preview) return { base, ...inspect(root, state.readShared(root), input, model, options) };
+  clean(root);
+  const idKey = identity();
+  let id, rel, target;
+  const next = state.mutateState(root, s => {
+    const now = iso();
+    const { scope, blocked } = inspect(root, s, input, model, options);
+    if (blocked.length) fail(blocked.join(" / "));
+    if (/^K\d+$/.test(input)) id = input;
+    else {
+      const result = state.intake(s, input, now, true);
+      id = result.added[0];
+      s = result.state;
+      task(s, id).model = model;
+      s.events.at(-1).from = model;
+    }
+    if (task(s, id).status === "pending_analysis")
+      s = state.transitionTask(s, id, model, "pending_claim", now, "已检查范围、依赖和历史任务");
+    const item = task(s, id);
+    item.dependsOn = [...new Set([...(item.dependsOn || []), ...options.dependencies])];
+    const ports = new Set(s.tasks.filter(t => active.has(t.status)).map(t => t.session?.port));
+    let port = 5200;
+    while (ports.has(port)) port++;
+    const session = { id: idKey, base, port, acknowledged: [...options.acknowledged] };
+    rel = ".worktrees/" + id;
+    target = path.join(root, rel);
+    if (!attach && fs.existsSync(target)) fail("已有工作树 " + rel + "，请先核查");
+    const n = state.claimTask(s, id, model, "task/" + id, now, { scope, session, worktree: attach ? "external/" + id : rel });
+    n.events.at(-1).message += " · " + base.slice(0, 10) + " · " + scope.join(", ");
+    return n;
+  });
+  const item = task(next, id);
+  if (!attach) {
+    try { git(root, "worktree", "add", "-b", item.branch, target, base); }
+    catch (error) {
+      state.mutateState(root, s => {
+        if (task(s, id).session?.id !== idKey) fail("任务已被接管，保留现场");
+        return state.releaseTask(s, id, model);
+      });
+      fail("创建工作树失败，已释放本次认领，保留已有文件 " + error.message);
+    }
+  }
+  return { id, directory: attach ? root : target, branch: item.branch, base, port: item.session.port,
+    files: item.writeScope, leaseExpiresAt: item.leaseExpiresAt };
+}
+
+function changed(root, base, tip) {
+  return split(rootOf(root, "diff", "--no-renames", "--name-only", "-z", base, tip, "--"));
+}
+function scopeCheck(root, t, tip, includeLocal) {
+  git(root, "merge-base", "--is-ancestor", t.session.base, tip);
+  const files = new Set(changed(root, t.session.base, tip));
+  if (includeLocal) {
+    for (const f of split(rootOf(root, "diff", "--name-only", "--no-renames", "-z", "HEAD", "--"))) files.add(f);
+    for (const f of split(rootOf(root, "ls-files", "--others", "--exclude-standard", "-z"))) files.add(f);
+  }
+  const excess = [...files].filter(f => !t.writeScope.includes(f));
+  if (excess.length) fail("越界文件 " + excess.join(", "));
+  if (!files.size && !includeLocal) fail("任务没有交付差异");
+  return [...files];
+}
+function reviewTip(root, t) {
+  controller(root);
+  const tip = git(root, "rev-parse", "refs/heads/" + t.branch);
+  if (tip !== t.session.submitted) fail("提交后分支发生变化，退回重审");
+  scopeCheck(root, t, tip, false);
+  return tip;
+}
+function integrate(root, id) {
+  controller(root);
+  clean(root);
+  const t = task(state.readShared(root), id);
+  if (!t.session || t.status !== "waiting_merge") fail("需先完成独立审查，当前 " + t.status);
+  const tip = reviewTip(root, t);
+  const before = head(root);
+  git(root, "merge-base", "--is-ancestor", t.session.base, before);
+  const overlapFiles = changed(root, t.session.base, before).filter(f => overlap(t, { files: [f] }));
+  if (overlapFiles.length) fail("基线已改动任务文件，请重新审查 " + overlapFiles.join(", "));
+  git(root, "merge-tree", "--write-tree", before, tip);
+  if (before !== head(root)) fail("集成分支已移动");
+  git(root, "merge", "--no-ff", "--no-edit", "-m", "integrate(" + id + "): " + t.title, tip);
+  return { id, before, head: head(root), next: "运行集成回归，通过后 transition completed 并同步状态" };
+}
+function transfer(root, s, id, model, to, note, commit, now) {
+  const t = task(s, id);
+  if (t.status === "in_progress") {
+    sessionOwner(root, t, model);
+    if (!["waiting_review", "paused", "blocked"].includes(to)) fail("必须经过独立审查");
+    if (to === "waiting_review") {
+      clean(root);
+      const tip = head(root);
+      if (commit && git(root, "rev-parse", "--verify", commit + "^{commit}") !== tip) fail("请提交当前 HEAD");
+      scopeCheck(root, t, tip, false);
+      commit = t.session.submitted = tip;
+    }
+  } else {
+    controller(root);
+    if (t.session && t.status === "waiting_review" && to === "waiting_merge") {
+      reviewTip(root, t);
+      if (t.session.id === identity()) fail("请由另一会话审查");
+    }
+    if (t.session && t.status === "waiting_merge" && to === "completed") {
+      clean(root);
+      if (head(root) !== commit) fail("需填写本次集成验收的完整 HEAD");
+      git(root, "merge-base", "--is-ancestor", t.session.submitted, commit);
+    }
+  }
+  if (!note.trim()) fail("请记录交接、验收或阻塞依据");
+  return state.transitionTask(s, id, model, to, now, note, commit);
+}
+function execute(root, [cmd, id, model, ...rest]) {
+  if (cmd === "board") return { current: branch(root), head: head(root), tasks: board(state.readShared(root)) };
+  if (cmd === "sync") {
+    controller(root);
+    const file = "docs/project-state.json";
+    if (git(root, "status", "--porcelain", "--", file)) fail("状态镜像存在未提交修改，请先核对，不覆盖");
+    return { updatedAt: state.syncState(root).updatedAt };
+  }
+  if (cmd === "start" || cmd === "plan")
+    return reserve(root, id, "gpt", parse([model, ...rest].filter(Boolean)), false, cmd === "plan");
+  if (cmd === "worktree" || cmd === "claim")
+    return reserve(root, id, model, parse(rest), cmd === "claim", false);
+  if (cmd === "integrate") return integrate(root, id);
+  if (cmd === "check-scope") {
+    const t = task(state.readShared(root), id);
+    sessionOwner(root, t, t.assignee);
+    return scopeCheck(root, t, head(root), true);
+  }
+  const result = state.mutateState(root, s => {
+    const t = task(s, id), now = iso();
+    if (cmd === "resume") {
+      if (!t.session || branch(root) !== t.branch || t.status !== "in_progress" ||
+        !(Date.parse(t.leaseExpiresAt) <= Date.now()) || !rest.join(" ").trim()) fail("仅可在原工作树核对现场后说明接管理由");
+      scopeCheck(root, t, head(root), true);
+      const next = state.claimTask(s, id, model, t.branch, now, { session: { ...t.session, id: identity() } });
+      return state.progressTask(next, id, model, rest.join(" "), now, undefined, head(root));
+    }
+    if (cmd === "submit") return transfer(root, s, id, t.assignee, "waiting_review", [model, ...rest].join(" "), undefined, now);
+    if (cmd === "transition") {
+      const to = rest.shift();
+      const ci = rest.indexOf("--commit");
+      const commit = ci < 0 ? undefined : rest.splice(ci, 2)[1];
+      return transfer(root, s, id, model, to, rest.join(" "), commit, now);
+    }
+    sessionOwner(root, t, model);
+    if (cmd === "progress") return state.progressTask(s, id, model, rest.join(" "), now, undefined, head(root));
+    if (cmd === "heartbeat") return state.heartbeatTask(s, id, model, now);
+    if (cmd === "release") return state.releaseTask(s, id, model, now);
+    fail("未知命令");
+  });
+  const t = task(result, id);
+  return { id, status: t.status, expires: t.leaseExpiresAt, submitted: t.session?.submitted };
+}
+function cli(args, root = state.ROOT) {
+  try { console.log(JSON.stringify(execute(root, args), null, 2)); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+module.exports = { commands, cli, execute, overlap, normalize, board, identity, scopeCheck };
