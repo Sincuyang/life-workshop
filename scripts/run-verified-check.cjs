@@ -1,8 +1,23 @@
 // Dependency-free local/CI check runner. Keeps full stdout/stderr and writes one uniform JSON record per run.
-// Browser checks manage their own isolated Vite process when port 5173 is free; an already-running app server is reused.
+// Managed tasks own a dedicated Vite port. Keep conventional 5173 reuse for ordinary local checks.
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs"), path = require("node:path"), net = require("node:net");
 const root = path.resolve(__dirname, ".."), artifacts = path.join(root, "artifacts", "test-results");
+// The three browser entry points also use this when invoked directly.
+function browserTarget() {
+  const branch = git(["branch", "--show-current"]);
+  const task = branch && require("./project-state.cjs").readShared().tasks.find(t => t.branch === branch && t.session);
+  const configured = process.env.LW_TEST_PORT;
+  const port = task ? task.session.port : Number(configured ?? 5173);
+  if (!Number.isInteger(port) || port < 1 || port > 65535 ||
+      (configured !== undefined && String(port) !== configured)) {
+    throw Object.assign(new Error("LW_TEST_PORT must be a decimal port (1–65535)" +
+      (task ? " matching " + task.id + " port " + task.session.port : "")), { classification: "D_environment_port_config" });
+  }
+  return { port, origin: "http://127.0.0.1:" + port, managed: Boolean(task) };
+}
+module.exports = { browserTarget };
+if (require.main !== module) return;
 const npm = process.platform === "win32" ? "npm.cmd" : "npm", node = process.execPath;
 const checks = {
   typecheck: { type: "typecheck", label: "TypeScript strict project check", command: [npm, ["run", "typecheck"]], timeoutMs: 120000 },
@@ -26,26 +41,36 @@ let stdout = "", stderr = "";
 function git(args) { try { return spawnSync("git", args, { cwd: root, encoding: "utf8", timeout: 15000 }).stdout?.trim() || ""; } catch { return ""; } }
 function display(command) { const [exe, args] = command; return [path.basename(exe), ...args].join(" "); }
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-function portOpen() { return new Promise(resolve => { const socket = net.createConnection({ host: "127.0.0.1", port: 5173 }); let done = false; const finish = value => { if (done) return; done = true; socket.destroy(); resolve(value); }; socket.setTimeout(500, () => finish(false)); socket.once("connect", () => finish(true)); socket.once("error", () => finish(false)); }); }
-async function serverIsLifeWorkshop() { try { const response = await fetch("http://127.0.0.1:5173/", { signal: AbortSignal.timeout(2500) }); if (!response.ok) return false; const text = await response.text(); return text.includes("人生工坊") || text.includes("/src/main.tsx") || text.includes("/src/main.js"); } catch { return false; } }
+function portOpen(port) { return new Promise(resolve => { const socket = net.createConnection({ host: "127.0.0.1", port }); let done = false; const finish = value => { if (done) return; done = true; socket.destroy(); resolve(value); }; socket.setTimeout(500, () => finish(false)); socket.once("connect", () => finish(true)); socket.once("error", () => finish(false)); }); }
+async function serverIsLifeWorkshop(origin) { try { const response = await fetch(origin, { signal: AbortSignal.timeout(2500) }); if (!response.ok) return false; const text = await response.text(); return text.includes("人生工坊") || text.includes("/src/main.tsx") || text.includes("/src/main.js"); } catch { return false; } }
 async function ensureServer() {
   if (!check.browser) return { mode: "not-needed" };
-  if (await portOpen()) {
-    if (!(await serverIsLifeWorkshop())) throw Object.assign(new Error("Port 5173 is occupied by a server that is not this LifeWorkshop Vite app"), { classification: "D_environment_port_conflict" });
-    return { mode: "reused-existing-app-server", port: 5173 };
+  const { port, origin, managed } = browserTarget();
+  report.server = { mode: "checking-port", port };
+  if (await portOpen(port)) {
+    if (managed || !(await serverIsLifeWorkshop(origin))) {
+      throw Object.assign(new Error("Port " + port + " is occupied; refusing to reuse this server"), { classification: "D_environment_port_conflict" });
+    }
+    return { mode: "reused-existing-app-server", port };
   }
   const log = fs.createWriteStream(viteFile, { flags: "a" });
-  log.write(`[${new Date().toISOString()}] Starting managed Vite on http://127.0.0.1:5173\n`);
-  const vite = spawn(node, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "5173", "--strictPort"], { cwd: root, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-  vite.stdout.on("data", chunk => log.write(chunk)); vite.stderr.on("data", chunk => log.write(chunk));
-  let exited = false; vite.once("exit", (code, signal) => { exited = true; log.write(`[${new Date().toISOString()}] Vite exited code=${code} signal=${signal}\n`); });
+  log.write(`[${new Date().toISOString()}] Starting managed Vite on ${origin}\n`);
+  const vite = spawn(node, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd: root, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  // A second runner can win the bind after the port check. Wait for our own
+  // strict-port process to announce its listener before probing that address.
+  let output = "";
+  vite.stdout.on("data", chunk => { log.write(chunk); output = (output + chunk).slice(-4096); }); vite.stderr.on("data", chunk => log.write(chunk));
+  let exited = false; vite.once("exit", (code, signal) => { exited = true; if (!log.writableEnded) log.write(`[${new Date().toISOString()}] Vite exited code=${code} signal=${signal}\n`); });
   const deadline = Date.now() + 60000;
   while (Date.now() < deadline) {
     if (exited) { log.end(); throw Object.assign(new Error("Managed Vite exited before becoming ready; see vite.log"), { classification: "D_environment_server_start" }); }
-    if (await portOpen()) { if (await serverIsLifeWorkshop()) return { mode: "spawned-managed-vite", port: 5173, process: vite, log }; break; }
+    if (require("node:util").stripVTControlCharacters(output).includes(origin + "/") &&
+        await serverIsLifeWorkshop(origin) && !exited) {
+      return { mode: "spawned-managed-vite", port, process: vite, log };
+    }
     await sleep(250);
   }
-  if (!exited) vite.kill(); log.end(); throw Object.assign(new Error("Managed Vite did not become ready on 127.0.0.1:5173 within 60 seconds"), { classification: "D_environment_server_start" });
+  if (!exited) vite.kill(); log.end(); throw Object.assign(new Error("Managed Vite did not become ready on " + origin + " within 60 seconds"), { classification: "D_environment_server_start" });
 }
 const results = [];
 let server = { mode: "not-started" };
@@ -53,7 +78,8 @@ const report = { schemaVersion: 1, id, type: check.type, label: check.label, sta
 function runCommand(command, label) {
   const started = Date.now(), displayCommand = display(command);
   console.log(`\n[run-verified-check] START ${label}: ${displayCommand}`);
-  const result = spawnSync(command[0], command[1], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: check.timeoutMs, shell: process.platform === "win32" && command[0] === npm, windowsHide: true });
+  const env = check.browser ? { ...process.env, LW_TEST_PORT: String(server.port) } : process.env;
+  const result = spawnSync(command[0], command[1], { cwd: root, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: check.timeoutMs, shell: process.platform === "win32" && command[0] === npm, windowsHide: true });
   if (result.stdout) { stdout += result.stdout; process.stdout.write(result.stdout); }
   if (result.stderr) { stderr += result.stderr; process.stderr.write(result.stderr); }
   const entry = { label, command: displayCommand, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started, exitCode: typeof result.status === "number" ? result.status : null, signal: result.signal || null, timedOut: Boolean(result.error && result.error.code === "ETIMEDOUT") };

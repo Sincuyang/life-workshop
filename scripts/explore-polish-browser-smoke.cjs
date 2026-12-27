@@ -1,4 +1,5 @@
-// K38.1 frontend polish verification. Requires Vite on 5173 and uses only temporary Edge profiles.
+// K38.1 frontend polish verification. Requires Vite on the test port and uses only temporary Edge profiles.
+const { origin } = require("./run-verified-check.cjs").browserTarget();
 const { spawn } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert/strict"), crypto = require("node:crypto");
 const fixtureDir = path.resolve(__dirname, "fixtures");
@@ -76,7 +77,7 @@ async function browser(width, height, touch, label, run) {
     ws.onmessage = ({ data }) => { const message = JSON.parse(data); if (message.method === "Runtime.exceptionThrown") { const detail = message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text; errors.push(detail); runLog.error(new Error(detail), { phase: "runtime_exception", exceptionDetails: message.params.exceptionDetails }); } if (message.id) { pending.get(message.id)?.(message); pending.delete(message.id); } };
     send = (method, params = {}) => new Promise((resolve, reject) => { const timer = setTimeout(() => reject(Error("CDP timeout " + method)), 30000); pending.set(++id, message => { clearTimeout(timer); message.error ? reject(Error(message.error.message)) : resolve(message.result); }); ws.send(JSON.stringify({ id, method, params })); });
     js = async expression => { const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text || "Runtime.evaluate failed"); return result.result.value; };
-    const navigate = async route => { await send("Page.navigate", { url: "http://127.0.0.1:5173" + route }); await until(() => js(`(document.querySelector('#root')?.innerText?.trim().length||0)>40`), route); await sleep(550); };
+    const navigate = async route => { await send("Page.navigate", { url: origin + route }); await until(() => js(`(document.querySelector('#root')?.innerText?.trim().length||0)>40`), route); await sleep(550); };
     const click = selector => js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('missing '+${JSON.stringify(selector)});e.click();})()`);
     const clickText = (selector, text) => js(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>e.textContent.trim()===${JSON.stringify(text)});if(!e)throw Error('missing text '+${JSON.stringify(text)});e.click();})()`);
     const fill = (selector, value) => js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('missing input '+${JSON.stringify(selector)});const p=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
