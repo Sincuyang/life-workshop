@@ -39,7 +39,7 @@ import type {
 import { AXIS, FIXED_CARD_SCREEN_SCALE, dateToAxisX } from "./features/timeline/coords";
 import { randomCardTint } from "./features/timeline/cardTints";
 import { buildDuplicateEvent, findStudioSummaryConflict, STUDIO_SUMMARY_CONFLICT_MESSAGE } from "./lib/studioLinks";
-import { findSettingsAssetUsage } from "./lib/assetUsage";
+import { findExploreAssetUsage, findSettingsAssetUsage } from "./lib/assetUsage";
 import { collectionSettingKeys } from "./lib/collectionSettings";
 
 interface EventPatch {
@@ -148,6 +148,7 @@ interface AppState {
   updateCollection: (id: string, patch: Pick<CollectionRecord, "name" | "type">) => Promise<void>;
   deleteCollection: (id: string) => Promise<boolean>;
   recordVisit: (type: GlobalEntityType, id: string) => Promise<void>;
+  setFavorites: (keys: string[], enabled: boolean) => Promise<void>;
   toggleFavorite: (type: GlobalEntityType, id: string) => Promise<void>;
   addRelation: (sourceEventId: string, targetType: RelationTargetType, targetId: string, relationType: RelationType, note: string) => Promise<void>;
   deleteRelation: (id: string) => Promise<void>;
@@ -318,6 +319,21 @@ function descendantIds(nodes: Array<{ id: string; parentId: string | null }>, ro
 }
 
 export const useAppStore = create<AppState>((set, get) => {
+  async function changeFavorites(keys: string[], enabled?: boolean) {
+    const next = await db.transaction("rw", db.settings, async () => {
+      const row = await db.settings.get("favorites");
+      const values = new Set<string>(Array.isArray(row?.value) ? row.value : []);
+      for (const key of keys) {
+        if (enabled ?? !values.has(key)) values.add(key);
+        else values.delete(key);
+      }
+      const favorites = [...values];
+      await db.settings.put({ key: "favorites", value: favorites });
+      return favorites;
+    });
+    set({ favorites: next });
+  }
+
   async function refreshFromDb() {
     const [events, assets, assetRefs, presentations, workspaces, collections, contentRelations, eventCategories, contentBlocks, eventTemplates, templateVersions, templateNodes, contentLibraryItems, eventContentNodes, importantEvents, timelineViews, activityIntervals, blobs] = await Promise.all([
       db.events.toArray(),
@@ -818,8 +834,9 @@ export const useAppStore = create<AppState>((set, get) => {
     deleteAsset: async (assetId) => {
       if (get().assetRefs.some((ref) => ref.assetId === assetId)) return false;
       let deleted = false;
-      await db.transaction("rw", [db.assets, db.blobs, db.settings], async () => {
-        if (findSettingsAssetUsage(await db.settings.toArray()).has(assetId)) return;
+      await db.transaction("rw", [db.assets, db.blobs, db.settings, db.presentations, db.exploreThemes, db.exploreMemberships], async () => {
+        if (findSettingsAssetUsage(await db.settings.toArray(), await db.presentations.toArray()).has(assetId)) return;
+        if (findExploreAssetUsage(await db.exploreThemes.toArray(), await db.exploreMemberships.where("targetId").equals(assetId).toArray()).has(assetId)) return;
         await db.assets.delete(assetId);
         await db.blobs.delete(assetId);
         deleted = true;
@@ -862,9 +879,10 @@ export const useAppStore = create<AppState>((set, get) => {
       const blockIds = get().contentBlocks.filter((block) => block.eventId === id).map((block) => block.id);
       const contentNodeIds = get().eventContentNodes.filter((node) => node.eventId === id).map((node) => node.id);
       const intervalIds = get().activityIntervals.filter((interval) => interval.eventId === id).map((interval) => interval.id);
-      await db.transaction("rw", [db.events, db.assets, db.assetRefs, db.contentRelations, db.contentBlocks, db.eventContentNodes, db.activityIntervals, db.blobs, db.settings], async () => {
-        const referencedBySettings = findSettingsAssetUsage(await db.settings.toArray());
-        const removableOrphans = orphanIds.filter((assetId) => !referencedBySettings.has(assetId));
+      await db.transaction("rw", [db.events, db.assets, db.assetRefs, db.contentRelations, db.contentBlocks, db.eventContentNodes, db.activityIntervals, db.blobs, db.settings, db.presentations, db.exploreThemes, db.exploreMemberships], async () => {
+        const referencedBySettings = findSettingsAssetUsage(await db.settings.toArray(), await db.presentations.toArray());
+        const referencedByExplore = findExploreAssetUsage(await db.exploreThemes.toArray(), await db.exploreMemberships.toArray());
+        const removableOrphans = orphanIds.filter((assetId) => !referencedBySettings.has(assetId) && !referencedByExplore.has(assetId));
         await db.events.delete(id);
         await db.assetRefs.bulkDelete(eventRefs.map((ref) => ref.id));
         await db.contentRelations.bulkDelete(relationIds);
@@ -1134,12 +1152,8 @@ export const useAppStore = create<AppState>((set, get) => {
       await db.settings.put({ key: "recentVisits", value: next });
     },
 
-    toggleFavorite: async (type, id) => {
-      const key = `${type}:${id}`;
-      const next = get().favorites.includes(key) ? get().favorites.filter((item) => item !== key) : [...get().favorites, key];
-      set({ favorites: next });
-      await db.settings.put({ key: "favorites", value: next });
-    },
+    setFavorites: (keys, enabled) => changeFavorites(keys, enabled),
+    toggleFavorite: (type, id) => changeFavorites([type + ":" + id]),
 
     addRelation: async (sourceEventId, targetType, targetId, relationType, note) => {
       if (targetType === "event" && sourceEventId === targetId) return;

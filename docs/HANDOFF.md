@@ -333,3 +333,82 @@ node --experimental-websocket scripts/studio-smoke.cjs spaces
 - **验证：** `npm test`（含 `calendar-regression.cjs`）、`npm run typecheck`、`npm run build` 通过（1846模块；CSS117.04kB/gzip24.14kB；JS1,238.13kB/gzip387.58kB）。真实Edge `journal-calendar-browser-smoke.cjs` 输出 `JOURNAL_CALENDAR_BROWSER_CHECK_PASSED`：初始对齐、虚拟窗口/全range、跨年滚动与标题、真实鼠标滚轮双方向、年月跳转、2028闰日29、点击新建/再编辑日期与标题、今天仅显露不改选择、显式点今天才选中、390模拟真实touch上下滑与外层不滚。临时Vite已停。
 - **状态：** K31 已 completed，真实提交 `c33a1472b35c8d54e8cece28c026ea90a3d86c0c`；同模型自查，无独立第二模型审查；临时Vite已停。
 - **限制：** 固定每月360px（不足/六行月份保留统一空间）便于虚拟定位；没有动态紧凑折叠空白周。无实体手机/平板测试、无帧率/超长持续惯性量化；仅当前活动 collection 的全局数据已有内存 map，虚拟化只限制月份DOM，日期查询仍按原 Map get。未重发 APK。
+
+## 34. 全览/演示双模式与相机恢复 · 2026-12-27（K32，已完成并验收；范围 STABLE，未提交）
+
+- **状态与基线：** 分支 dev/deepseek，HEAD `a2581c07fb8ad7c1c96c0e39417fec9d407786ec`（a2581c0 为 K31 docs）。用户已完成 K32 最终审阅并原则上通过交付：任务池最终 **completed**，`engineeringState:"STABLE"` 仅适用于 `acceptedStableScopes` 的 K32-A Timeline Overview 与 K32-B Studio 模式相机恢复/ResizeObserver 事务。K32 所有代码/文档仍未提交、未推送（用户明确禁止 commit/push）；`commits:[]` 并记录 `completionEvidence.kind="user-approved-uncommitted-delivery"`，没有伪造提交SHA。为支持该窄例外，scripts/project-state.cjs 的完成校验接受明确用户批准依据（正常仍须真实 commits），AGENTS 已同步规则；无业务/样式/测试逻辑修改。其他模块不自动 STABLE，U1–U5/V1–V2/K31-OBS/K09 等保持开放。K30、K31 已提交成果保持；K30 展示方案/K31 日历无回退。完整 K32 前后恢复快照在 artifacts/context/k32-pre-stage-a-snapshot、k32-pre-stage-b-snapshot；后者含 Stage A 后所有 tracked/untracked 原件与 SHA256。最终目录/阶段不要当作提交历史。
+- **阶段 A Timeline：** `src/features/timeline/timelineOverview.ts` 纯 free/fixed 投影、重投影不变量、全部可见卡+完整轴 extents、`.08..1` 最大可读 fit、inset 居中、不可容纳时 readability clamp 居中。`TimelineCanvas.tsx` Overview 临时 free-scale，用户 fixed 偏好不改、不 reproject/不持久事件坐标或 Overview camera，wheel/pinch/drag/zoom/fit/Quick Create等统一 effective 策略；`useLayoutEffect` 最终 DOM/viewport 一次 fit，Overview 隐藏水平 footer、ResizeObserver不写相机，退出恢复原 camera/panel/selection/quick-create/viewport；Edit fixed reproject/导航仍原行为。纵向仅 chrome+滚动+提示，不自动 fit。
+- **阶段 B Studio：** 仅 `src/pages/Studio.tsx` 为生产改动。`commitCamera` 是唯一 camera 写入口，`camRef.current` 同步权威、React cam仅镜像；仅 `commitViewMode` 写 viewMode ref+state。`modeTransactionRef` 每次进入/切换/退出递增；首次进入保存 camera/viewport/panel/ids/multi/tool/ai 快照，Overview↔Presentation 保留原 Edit 快照；layout effect 在最终布局 fit，退出同步恢复+layout effect记录stage尺寸，旧 token 不可提交。删除 pendingCameraRestore/postExitCamera/modeTransitionTimer/animateModeCamera/modeTransition、70/330ms、rAF mode fit、CSS transition。ResizeObserver仅普通 Edit 且无恢复事务时做一次半差补偿。Studio.tsx 内 `data-studio-mode-switch` 第二行使直接互切实用；未改 CanvasModeBar/index.css。Studio Presentation拖卡片只 pan/Delete不改数据；Overview有意拖卡仍正常保存。
+- **测试/证据：** `scripts/timeline-overview-regression.cjs`、`scripts/studio-modes-browser-smoke.cjs` 新增；`scripts/canvas-modes-regression.cjs` 保留并纳入 npm test；旧未通过 WIP `scripts/overview-modes-browser-smoke.cjs` 已由两份分工脚本替代并从工作区删除，原文件仍在快照。纯回归矩阵见 TESTING；真实 Edge Timeline 输出 `TIMELINE_OVERVIEW_STAGE_A_BROWSER_PASSED`；Studio 输出 `STUDIO_MODES_STAGE_B_BROWSER_PASSED: 67 checks`。最终 `npm test/typecheck/build` exit0、两新浏览器回归 exit0、既有 studio-smoke exit0（分组/剪贴板/连线/箭头/刷新/媒体/触屏/Blueprint）；`git diff --check`、`context.cjs check` exit0。补充复核 K30 presentation browser 通过；K31 journal calendar browser 两次在最终移动触控 `Input.dispatchTouchEvent` 上 CDP 45秒 timeout，K31 未改且纯回归通过，登记 K31-OBS/K09，不声称最终所有旧浏览器全绿。截图 artifacts/visual/studio-stage-b-*.png、timeline-overview-stage-a-*.png 已实际查看。此为桌面 Edge + CDP 390×844，不是实体真机；一次通过不关闭 K09。
+- **文档收尾：** ARCHITECTURE 记录模块职责、两种坐标/相机、store/local state、事务/observer；DESIGN_SYSTEM 记录模式视觉/共享条/布局/触控/组件使用；INTERACTION 记录入口、拖缩、只读、互切、退出/刷新/数据规则；DECISIONS D23记录根因与拒绝方案；FEATURES/TESTING/KNOWN_ISSUES/CURRENT_STATE 同步。KNOWN_ISSUES 的 K32 收尾登记不得删：U1 移动共享条右裁切及 Studio 第二行视觉未整合；U2 旧 Timeline navigation smoke 间歇（阶段A首次日期交接断言失败、原样重跑过，根因未确认/K09未关）；U3 模式动画移除暂不做；U4 纵向 Timeline 不自动 fit；U5 默认种子 Studio 卡原位置重叠，Overview边界正确但不自动避让；V1 无实体机；V2 非编辑持续期间 resize 退出补偿已实现但缺专项浏览器证据/模式中刷新未专项验证；K31-OBS 为最终补充复跑 touch CDP timeout，产品回归未证实。K01/K04/K06/K08/K09 等原开问题不关闭。
+- **下一步：** K32 最终审阅已通过，状态收口到 completed/范围 STABLE 并暂停；未授权没有 commit/push，后续一旦提交推送应补真实提交证据并将交付状态更新为已提交。U1–U5/V1–V2/K31-OBS 等不因 completed 自动关闭，需另立范围处理；不要把未提交工作树写成已有交付提交或公开发布。
+
+
+## K33 · 艺术轴方案复用 · 2026-12-27
+
+GPT 在已有 K32 工作树上新增 src/components/ArtLibrary.tsx，局部修改 ArtDesk.tsx、TimelineCanvas.tsx、Studio.tsx。保持原 settings 写入协议，未提交。npm test、npm run typecheck、npm run build（体积提示）、node scripts/timeline-contracts.cjs 288 项通过。临时 artifacts/k33-smoke.cjs 用 node --experimental-websocket 执行，隔离 Edge 通过保存并展示、下拉选回、方案库选用、Studio 起点及 390px 返回按钮右界检查。未覆盖完整移动端。继续前 node scripts/context.cjs task K33，优先设计使用位置持久关联和版本的备份、追加恢复与同步兼容。
+
+
+## K34 · 首页 · 2026-12-27
+
+K34 · GPT 在 a2581c0 加原有未提交工作树上修改 DashboardPage.tsx、新增 home.css。typecheck、build（包体提示）、scripts/regression.cjs、隔离 Edge 六尺寸与记录/取消/导入/关联通过。未提交，等待人工验收。
+
+## K35 · 资料库 · 2026-12-27
+
+K35 在 a2581c0 和原工作树上修改 AssetLibraryPage、store 收藏写入、smoke.ps1，新增 libraryEntries.ts 和 library.css。typecheck、build（包体提示）、regression.cjs、隔离 Edge 六尺寸布局及影像切换、搜索、收藏持久化、手机详情关闭、关联保护通过。未跑完整 smoke.ps1。
+
+## K36 · Explore 探索空间 · 2026-12-27（待验收，未提交）
+
+- 基于 a2581c0 + 保留的既有 K32/K33/K34/K35 工作树新增 Explore。生产改动仅 new `src/pages/ExplorePage.tsx`、`src/pages/explore.css`、`src/lib/explore.ts`，加 `/explore` 注册/图标与模块回归更新，package新纯回归。没有改 Home/Library/Timeline/Studio业务实现或CSS，未提交/推送。
+- 可验收：大厅真实封面卡/数量/搜索排序/创建编辑/确认移除/无结果空态；详情六视图读取真实事件素材计划作品并调用既有入口；内容选择临时预览取消去重确认、关联移出、无原件写入；桌面/平板/手机、底部sheet与原五项移动主导航；空库不造记录。真实Edge验证脚本 scripts/explore-browser-smoke.cjs，纯模型 scripts/explore-regression.cjs。
+- **非持久化：** 主题与关联只在模块内存，SPA导航可保留、刷新重置。未新增数据库/同步/备份/迁移/回收站，不改原始事件/日记/照片/作品。未来正式主题须先评审持久模型、回收、同步备份兼容。实体机/真实键盘/暗色视觉/实际上传asset动态路径未充分验收；一次CDP截图偶发超时已记录K36-V2/K09。
+- 状态：K36 waiting_review，任务有租约；下一步人工看 `/explore` 与脚本证据，未授权不进入持久化或后续模块。
+
+## K38 · Explore 本地持久化 · 2026-12-27（待验收，未提交）
+
+- **已落地：** Dexie v11 exploreThemes/exploreMemberships；Repository事务写/校验与 liveQuery catalog；K36接入本机真实主题，档案/回收站/恢复/永久清理；多主题、多套去重、移出重入；同space目标与显式global资源；失效引用；素材引用保护。数据合同和阶段边界见 DATA_MODEL/K38、ARCHITECTURE/K38、DECISIONS D25；K37设计仍描述后续阶段。
+- **范围红线：** 仅 IndexedDB 本地；没有改 Cloudflare/D1/Worker/同步 allowlist，主题不会跨设备同步；仍备份 v5 不含新表；原件硬删除/回收、作品迁移、权限重构不做；deleteAsset/deleteEvent 仅追加引用判据。不要把这些未交付项写成已完成。
+- **验证：** npm test（含 explore-regression、explore-persistence-regression）、npm run typecheck、npm run build。真实 Edge node --experimental-websocket scripts/explore-persistence-browser-smoke.cjs：完整本机生命周期、失效事件/计划/作品、素材保护、空间隔离与显式global、删除空间保留全局素材及原主题、合成旧 v10数据库升级、桌面/粗指针390/320/820/844；通过输出 EXPLORE_PERSISTENCE_BROWSER_PASSED。截图 artifacts/visual/k38（忽略目录）。旧 explore-browser-smoke 命令转发到新脚本。
+- **未验收/边界：** 非实体设备，暗色未独立截图；CDP截图偶发超时脚本有限重试，K09仍开放。K38 waiting_review / IN_PROGRESS，commits[]，未提交未推送。下一步由用户验收当前本地范围，未经授权不进行备份v6或云同步。
+
+## K40 · 测试体系与 CI/CD 工程规范 · 2026-12-27（待验收，未提交）
+
+- docs/TESTING.md 已重写为权威总则（十部分）+既有模块历史附录。AGENTS追加统一测试与CI约束，ARCHITECTURE/FEATURES/KNOWN_ISSUES/DECISIONS D26/CHANGELOG同步。
+- 新增 scripts/run-verified-check.cjs：命令级统一报告 artifacts/test-results/<time>-<id>/report.json + stdout/stderr log，浏览器命令检测5173、已有app复用或空闲自启自有Vite并清理；未修改业务。package新增 test:* 别名。
+- 新增 .github/workflows/ci.yml：verify ubuntu (npm ci/typecheck/test/context/build) → browser-smoke windows (Explore本地持久化) → delivery-package仅main push或手动、非PR且前两者成功，只传候选artifact/SHA，无部署。YAML已yaml package解析。未commit/push，远端Actions未触发、npm ci/runner实际安装/受管Vite/Windows Edge/delivery未在云验证；仓库现无Pages或部署环境，不称Remote CI绿/CD已部署。
+- 实际验证：runner typecheck exit0；test(npm test 12脚本) exit0；context exit0；build exit0；explore exit0(total2 passed2)；media-fixture exit0；browser-explore-persistence exit0；npm aliases test:explore/test:context exit0。browser-explore-polish exit1：桌面通过、移动主按钮实测44<47.5已知K38.1 A产品CSS回归，未绕过且不纳入阻塞CI。报告路径见artifacts/test-results；tests logs完整保留。
+- K40 waiting_review/IN_PROGRESS，未提交未推送；旧K38.1产品修复阶段遗留与用户未提交工作全部保留。下一步用户验收工程规范，若批准commit/push再观察首次远程CI；产品CSS修复需另行授权。
+
+## K38.1-R1 · Explore 手机端触控尺寸回归 · 2026-12-27（waiting_review，未提交）
+
+- 根因：粗指针通用 `.explore-page [data-ui-button] min-height:44px` 后置覆盖hero48规则。仅explore.css增加更具体 `.explore-page .explore-hero-actions [data-ui-button]{min-height:48px}`。无数据/Repository/测试runner/CI/断言修改。
+- 新实测390/320/820浅暗色均48px、中心偏移0，measure artifacts/test-results-r1-touch-measure.json；browser-explore-polish新报告exit1但桌面/移动完整/768组通过，最后1024横屏布局断言B类不一致（要求单列而产品舒适两栏）需另行授权；原失败证据保留。persistence浏览器/typecheck/explore/build exit0。K41待验收。
+
+## K41.1 · Explore 1024px 横屏响应式测试断言校准 · 2026-12-27（waiting_review，未提交）
+
+- 仅改scripts/explore-polish-browser-smoke.cjs，产品CSS/数据/Runner/CI未改。真实DOM确认1024×768触摸横屏值得保留两栏：952内容宽，主644px+26间隙+282px sticky档案，rootScroll/docW=1024，列内无溢出，操作44px且命中。768/820保持单列档案下移。
+- 拆分校准断言：768一列；1024两栏宽/高间隙/位置/sticky/主列≥600且≥2×档案/列内无溢出；共同验证4操作44px可达不重叠、6标签44px、无页面溢出、hero=内容布局宽。新增small-320（暗色Sheet、16px字段、48px创建主按钮及底部两按钮、6 tabs/4详情操作44、无溢出）补全明确验证要求。
+- 最终完整runner browser-explore-polish exit0（report2026-12-27T00-06-42-460Z…），六组all passed、161 events/0 errors；typecheck/explore/build exit0。旧失败报告/日志保留。K42待人工验收；K38.1-POLISH-B待验收关闭，无技术上未决。
+
+## K33 · 艺术轴展示方案整合 · 2026-12-27
+
+验收修复：PresentationDialog 现在先持久化艺术轴再返回。presentation-mode-browser-smoke.cjs 补测内置方案直接应用、更新同一艺术轴、取消和事件不变。修前复现回退，修后浏览器全套展示用例、390px 刷新、方案回归、类型与构建通过。未改时间轴引擎或数据协议。
+
+基于 dev/deepseek a2581c0 叠加既有修改完成 K33 展示方案整合。PresentationDialog / ArtDesk / presentationSchemes / TimelineCanvas 与两向渲染层、素材引用保护及相关用例。回退只撤本轮改动，保留原 K32–K42 工作，不需要迁移。typecheck、build（包体提示）、连线 288 例、回归与隔离 Edge 的方案、导航、概览、创作 spaces 通过。开发服热更新下直接导入 store 超时，使用独立无热更新 Vite 5188 复跑展示、导航和概览，保留全部断言。另验导入、保存并展示、拖卡不改日期。npm test 遇任务时钟问题，其余套件分开通过。待人工验收及真机复核，未验跨设备或追加恢复中的艺术素材映射。
+
+## K43 · 沉浸式时间轴展示 · 2026-12-27
+
+dev/deepseek a2581c0 上保留既有修改。K43 仅接入 TimelineCanvas、PresentationDialog、presentationSchemes、types 和 timeline 下 Memory*、memory* 文件，扩展展示回归。回退仅撤 K43 增量，无迁移。Level 2 类型、构建、288 连线、方案与时间轴专项、隔离 Edge 展示/导航/概览通过。首次缩放值警告已修正，截图超时后隔离 Vite 缓存原断言通过。npm test 的固定租约问题仍在。桌面、平板及手机模拟通过，待人工真机验收，未提交。
+
+## K44 · 自动回忆播放统一时钟 · 2026-12-27（waiting_review，未提交）
+
+- 修改src/lib/memoryPlayback.ts（新纯时钟/周分组）、src/components/ArtDesk.tsx（rAF统一elapsed，替换interval；进度/日期/主图/周拼贴派生；末尾停止重播）、src/components/artDesk.css（进度/单图/周拼贴/手机）、package.json、新测试脚本及文档。未改数据/Repository/DB/备份同步/其他模块。
+- 验证：memory-playback-regression exit0；Edge focus smoke exit0并复跑通过（单图、同日两事件date不变、自动跨天、暂停/继续、拖动到帧内、4+2张周拼贴完整周一至周日、结束停止19200、显式重播、源events无diff、原edit toolbar恢复、runtime errors0、390手机无溢出且照片显示）；typecheck/build/presentation-schemes等纯回归通过。npm test仅既有project-state lease失败；旧presentation-mode-browser smoke Timeout store ready（动态import HMR实例，未改该旧测试）不冒充通过。证据artifacts/visual/memory-playback/browser-result.json与截图。K44待人工验收。
+
+## K45 · 展示模式自动回忆 · 2026-12-27
+
+dev/deepseek a2581c0 上接续 K44，K45 等人工验收。保留旧 ArtDesk 和 K43 浏览布局。新增展示播放器及局部样式、专项测试，TimelineCanvas 添加入口并暂停后台视口处理，memoryPlayback 提取共用定位。回退仅撤 K45 增量，保留既有未提交文件。新播放器、旧艺术轴、类型、构建通过。旧导航/展示脚本以实际加载模块复测通过，npm test 租约问题见 KNOWN_ISSUES。下一步验收本人照片和视频、真机横竖屏。
+
+## K46 · 绳索自动回忆 · 2026-12-27
+
+用户已验收，task/K46 的播放增量已在主工作区 dev/deepseek 整合并于 5173 验证。TimelineCanvas 传递展示布局，PlaybackStage 复用当前幕，RopePlayback 负责挂卡、换行和手势。单绳与多绳共用 K45 的播放时钟及聚合队列。未改公共接口、存储或相机。保留原未提交工作、独立工作树及历史测试证据。未暂存、提交、推送或部署。无需重复应用补丁。如需回退，仅核对并反向撤销 K46 增量，保留 K43–K45 基线。

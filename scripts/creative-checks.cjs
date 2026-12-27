@@ -60,7 +60,7 @@ module.exports=async({js,click,button,set,point,press,mouse,count,fitPage,reload
   await button("‹ 作品");
  }
  await send("Page.navigate",{url:"http://127.0.0.1:5173/timeline"});await sleep(650);
- await click("[data-axis-art]");await wait("[data-art-scene]");await shot("desk-1440");
+ await click("[data-axis-art]");await wait("[data-legacy-art]");await click("[data-legacy-art]");await wait("[data-art-scene]");await shot("desk-1440");
  const art=t=>button(t,".art-desk");
  assert.equal(await count(".art-themes button"),13);
  await click(".art-themes button:nth-child(2)");await art("形状");
@@ -78,16 +78,16 @@ module.exports=async({js,click,button,set,point,press,mouse,count,fitPage,reload
  await shot("movie-1440");
  await art("播放回忆");await until(()=>js("document.querySelector('.art-controls').innerText.includes('2 /')"));await art("暂停");
  assert(await js("document.querySelector('.art-controls').innerText.includes('2 /')"));
- await send("Page.reload");await sleep(650);await click("[data-axis-art]");await wait('[data-art-scene="人生电影"]');
+ await send("Page.reload");await sleep(650);await click("[data-axis-art]");await wait("[data-legacy-art]");await click("[data-legacy-art]");await wait('[data-art-scene="人生电影"]');
  await js(`(()=>{const s=document.querySelector('[aria-label="切换美术方案"]');s.selectedIndex=2;s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
  await art("形状");await wait(handle);
  assert(Math.abs((await point(handle)).x-x.x-40)<2);
  await size(390,844,true);await shot("desk-390");
  await fitPage();
- await click('.art-desk>button:last-child');await wait('[data-axis-art]');
+ await click('.art-desk>button:last-child');await click('[data-presentation-studio]>button:last-child');await wait('[data-axis-art]');
  if(!await count("[data-vertical-event]"))await button(await count("[data-mobile-timeline-toolbar]")?"竖向":"竖向排列","body");
  await wait("[data-vertical-event]");await shot("vertical-390");
- await click("[data-axis-art]");await wait("[data-art-scene]");
+ await click("[data-axis-art]");await wait("[data-legacy-art]");await click("[data-legacy-art]");await wait("[data-art-scene]");
  await art("主题");await click(".art-themes button:nth-child(3)");
  await shot("train-390");await click(".art-desk>button:last-child");
  assert.equal(await total(),before);

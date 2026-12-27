@@ -97,3 +97,90 @@ DeepSeek 接管基线未关闭 K01–K19；后续 **K02、K03、K05、K07、K10�
 
 - `public/service-worker.js` 新增 `CACHE_PREFIX="life-workshop-"`；activate 只清除此前缀下非当前版本的壳缓存，保留其它同源应用缓存，与 `src/main.tsx` 原生清理前缀一致。保留现有安装预缓存、导航网络优先/离线回退与 fetch 策略不变。
 - 验证：`npm test` 内新增 `testServiceWorkerCacheScope`，用 Node VM 按真实 service-worker 代码注册 activate，模拟现有 `life-workshop-shell-winter-v3`、旧 `life-workshop-shell-v2` 与无关 `other-app-cache-v1`；断言仅旧本应用缓存被删除、当前与其它应用缓存保留，输出 `Service worker only removes obsolete life-workshop caches and preserves same-origin other apps`。未改缓存名/安装清单/同步协议，未部署或刷新发布包；真实浏览器同源多应用缓存升级留待发布环境验证（不重新打开全部缓存测试）。K03 关闭。
+
+## K32 收尾登记 · 2026-12-27
+
+阶段 A（Timeline Overview 坐标与恢复）与阶段 B（Studio 单一 camera writer、事务恢复）已分别完成并通过真实 Edge 回归；用户完成最终审阅并原则上通过交付，任务最终为 `completed`，仅 K32-A/K32-B 已验收范围标记 `STABLE`。工作树未提交、未推送，`commits:[]` 的完成依据是用户明确要求不提交的 `user-approved-uncommitted-delivery`（见 AGENTS/CURRENT_STATE）。以下未关闭/未验证事项全部保留，不得被任务 completed 或范围 STABLE 掩盖，也不得据此将其他模块自动标为 STABLE。
+
+| 编号 / 状态 | 已确认事实与影响 | 下一步 / 不做什么 |
+|---|---|---|
+| K32-U1 · 已确认 · 未修 | 移动端共用 `.canvas-mode-bar` 右侧“退出全览/退出演示”初始部分裁切。`scripts/studio-modes-browser-smoke.cjs` 实测 390×844 模式按钮高度 ≥44px、栏可横向滚动，fit/退出功能本身通过；Timeline/Studio 实看截图仍见边缘裁剪。Studio 额外的 `[data-studio-mode-switch]` 第二行（top:62px）是为直接切模式临时复用样式，未与主条合并。 | 若要完整美观的移动单手操作，单独做共享模式条响应式/换行/溢出提示及 Studio 两行布局设计评审；必须重跑两真实浏览器脚本和 390×844 实看截图。不要在本阶段为了视觉删退出按钮、减触控尺寸或只改一个画布。 |
+| K32-U2 / K09 · 旧 timeline navigation browser smoke 间歇失败 · 根因未确认 | 阶段 A 后运行既有 `scripts/timeline-navigation-browser-smoke.cjs`：一次在纵向→横向日期交接失败，断言 `horizontal switch keeps nearby visible date (2026-12-28 → 2027-01-18)`，exit 1；未改该模块后原样重跑 exit 0。K09 已登记更大范围浏览器间歇失败/等待竞态未关闭。Stage B 新脚本与 Stage A 新脚本最终通过，不等于修复旧 flake。 | 独立测试可靠性任务为 CDP 截图、滚动 settle、focus/帧调度分阶段计时，优先条件等待/取消旧锚定，不删断言、不用无条件重试冒充通过、不改已验收的 K29 导航算法来“消除”测试噪声。 |
+| K32-U3 · 已确认行为变化 · 暂不实现动画 | 为解决相机多 writer、DOM 插值测量和定时补偿，阶段 B 移除了 Studio 非编辑模式 CSS transform 过渡（原 320ms）、rAF mode fit、70/330ms 延迟；现在模式切换立即到最终态。Timeline Overview fit 也改为 layout effect 一次提交。 | 已向用户报告并获接受遗留；当前不做动画。未来若做须为不写权威 camera 的纯视觉层（如 WAAPI），有取消/快速切换/重绘与 reduced-motion 验证，不能恢复旧 timer 方案。 |
+| K32-U4 · 已确认范围限制 · 未修 | Timeline Overview 的自动自由比例 fit 仅用于横向；纵向继续只收 chrome + 原生上下滚动 + 提示“纵向时间线可上下滑动浏览”，不会把完整纵向列表压缩到一屏。 | 作为独立产品/交互任务评估纵向是否要整表 fit、分页或只读浏览策略，不改当前横向纯数学和已验收业务。文档不得写“所有布局完整 fit”。 |
+| K32-U5 · 实际视觉观察 · 非相机缺陷 | 默认 Studio 种子画板的多张卡在既有 Edit 位置就是重叠簇；Overview 截图只明显看见上层卡。Stage B 真实 DOM 核对全部卡片命中边界、fit camera、可交互/可导航；没有自动避让重排。 | 若要全览每张卡同时可辨，需单独设计布局/避让/聚簇展开，可能改变用户已排位置，必须单独确认。不要称当前全览已解决内容重叠。 |
+| K32-V1 · 未验证，不是已证缺陷 | 自动化是桌面 Edge + 390×844 CDP 触控模拟；没有实体 Android/平板、真实手指惯性、软键盘或跨设备性能。K04/K06/K08 原发布/跨端/大媒体未验仍保留。 | 实机阶段按 TESTING 矩阵补验；现阶段只可按模拟范围陈述，不宣称真机验收。 |
+| K32-V2 · 代码路径有覆盖，缺专项浏览器证据 | Studio“非编辑模式持续期间外部窗口变更尺寸，退出按快照 viewport 与新 stage 差值一次补偿”的实现已在 layout effect；Stage B 自动矩阵实测普通 Edit resize 为 1440→1280→1440、1160×780、390×844 及退出后的 ResizeObserver，但没有单列“在 Overview 保持打开时连续改窗口再退出”的完整用例。处于模式时直接刷新也不是本阶段通过用例，代码上模式为内存态会回 Edit。 | 后续如要关闭 V2，新增真实浏览器专项：Overview/Presentation 保持时改 desktop→mobile→desktop、退出 camera/UI/data 断言；模式中刷新回归 Edit 且已保存数据完整。不得写成已验证。 |
+| K31-OBS / K09 · 最终收尾的补充浏览器复跑异常 · 根因未确认 | 最终收尾额外复核旧成果：K30 `presentation-mode-browser-smoke.cjs` 通过 `PRESENTATION_MODE_BROWSER_CHECK_PASSED`。K31 `journal-calendar-browser-smoke.cjs` 的此次收尾补充复跑连续两次 exit 1，日志先输出 INITIAL 后报 `Error: CDP timeout Input.dispatchTouchEvent`（`journal-calendar-browser-smoke.cjs:23` 的 45 秒 CDP 计时）；最终只读核对无该脚本遗留 msedge/temp profile，收尾期间未改 K31 任何代码，上一交付轮该脚本曾通过且 `npm test` 的 calendar 回归仍通过。 | 暂按测试/浏览器环境间歇问题登记，不能据此断言 K31 产品回归或根除；也不把历史通过与纯函数通过写成“最终浏览器全绿”。独立可靠性任务需复现 CDP touch dispatch 挂起、分阶段日志/进程排查后处理；不在 K32 收尾扩大修改 K31/测试逻辑。 |
+
+既有 K01（旧脚本合同漂移）、K04（跨端窄屏/粗指针）、K06（发布环境）、K08（媒体容量/兼容）、K09（浏览器回归间歇）等仍保持原状态；K32 不关闭它们。已关闭的 K02/K03/K05/K07/K10–K31 记录保留。测试修复/新增仅覆盖 K32 新路径，没有把“一次通过”当作旧 flake 根除。
+
+
+## K33 · 艺术轴方案复用 · 2026-12-27
+
+艺术轴以独立沉浸层播放，关闭后恢复普通展示。当前没有持久位置绑定、固定历史版本、引用统计、收藏标签或统一删除管理。跨场景不带照片及个别节点设置，未验证真机和复杂跨栏目数据。创作空间按节点顺序播放，不保留原画布空间布局。
+
+
+## K34 · 首页 · 2026-12-27
+
+K34 尚未实测实体设备相册、系统文件选择器及软键盘；Edge 模拟只覆盖布局和页面内操作。
+
+## K35 · 资料库 · 2026-12-27
+
+现有普通记录没有独立日记标识。收藏不跨设备同步。实体触屏、系统文件选择器及大规模视频库性能待验证。
+
+## K36 Explore 预览边界 · 2026-12-27
+
+| 项 | 状态与证据 | 处理 |
+|---|---|---|
+| K36-PREVIEW · 主题与成员关系不持久化 | **明确原型范围，不是已实现持久主题。** ExplorePage 模块内存按栏目持有主题，SPA导航保留，整页刷新重置为从真实记录生成的初始建议。未改 Dexie/D1/同步/备份/回收站；`commits`不含此任务，waiting_review。 | 若产品批准正式主题，先按前置报告做 schema/备份/同步/删除恢复评审；不得以当前内存主题当作持久能力。 |
+| K36-V1 · 环境与未覆盖面 | 实测桌面Edge+390/320/820/844 CDP触控模拟，无实体设备/真实软键盘；暗色只沿语义变量实现未列截图验收；新profile无上传资产，直接asset相册/资料库跳转未用真实上传文件动态覆盖，事件/计划/Studio作品路径已覆盖。 | 实机、暗色视觉、真实上传素材及大数据量性能由后续验收补；不据此宣称所有阵型生产就绪。 |
+| K36-V2 / K09 · 新冒烟截图偶发超时 | 新Explore浏览器脚本一次在 `Page.captureScreenshot` 30秒CDP超时exit1，未改产品/脚本逻辑后完整重跑通过；之前K09等旧间歇仍开放。 | 独立测试可靠性任务分阶段计时；不将一次通过写成彻底修复。 |
+
+## K38 Explore 本地持久化边界 · 2026-12-27
+
+| 项 | 现状/证据 | 后续边界 |
+|---|---|---|
+| K38-LOCAL-ONLY · 仅本地 | K38 明确只新增 Dexie v11 两表；云同步 allowlist/Worker/D1 未改，主题/关联不会跨设备同步，不同步失败不存在冲突处理。 | K39+/K37 第三阶段经授权再做 capability 与同步；不得称已同步。 |
+| K38-BACKUP-V6 · 未备份 | 备份仍 v5，createBackup 不导出 Explore；旧 replace 不清理新表；merge不会映射。已在页面提示“云端同步与备份 v6 尚未接入”。 | 后续独立备份 v6 实现和验收前，保持本地试验边界，不把 K38 当作完整备份安全。 |
+| K38-NO-ORIGINAL-RESTORE · 原件硬删除 | 主题恢复仅恢复主题及 active 成员关系；原件仍由既有机制硬删，事件/计划/作品失联显示明确 invalid，不重建。图片来源失效可能回退自然色封面。 | 全局原件回收站/Studio迁移恢复是独立阶段，不在 K38。 |
+| K38-ASSET-GUARD · 素材引用保护有边界 | 仅主题有效直接 asset 成员及封面进入现有用途检查；被删事件内间接附件不落直接关系（事件无效后不另保附件），未使用的主题外素材按原逻辑。同步写入绕过本地 store 守卫属于未改同步范围。 | 未来全局回收/同步删除处理另行设计；不得用本保护承诺防止所有外部写删。 |
+| K38-TOMBSTONE · 墓碑不物理回收 | purge 是普通本地记录更新为最小脱敏主题/成员行，不调用同步 deleted=1；工作空间丢失的主题保留隐藏，尚无 UI 清理。 | 后续同步阶段按K37处理晚到成员/墓碑门禁。 |
+| K38-TEST · Edge/CDP 模拟 | 桌面1440×900、粗指针390×844/320×568/820×1180/844×390，真实 IndexedDB + 合成 v10 升级；非实体设备/真软键盘。浏览器脚本对已知 Page.captureScreenshot 30秒超时最多重试3次后通过。 | K09 自动化间歇仍开放，不称根除；实体/暗色独立验收未覆盖。 |
+
+## K40 · 测试体系与 CI/CD 的真实边界 · 2026-12-27
+
+| 项 | 现状/证据 | 后续边界 |
+|---|---|---|
+| K40-CI-REMOTE · 远端未验证 | 新增 .github/workflows/ci.yml 本地YAML解析通过；无gh/act，未commit/push，公共API审查时Actions0/workflows、无Pages/environments。npm ci/ubuntu/windows runner/受管Vite启动关闭/delivery job未在远端执行。 | 用户明确授权提交推送后再观察首次真实CI；失败按TESTING A-D分类，不宣称已成功。 |
+| K40-RUNNER-MANAGED · 本地只实测复用路径 | runner typecheck/test/context/build/media-fixture/browser-explore-persistence exit0；本机5173已有用户Vite，浏览器报告server.mode=reused-existing-app-server。空闲时自启/关闭自有Vite路径未本机动态覆盖；CI预期走该分支。 | 若远端Windows runner证明环境差异，按D环境修复runner；不杀未知进程。 |
+| K40-FRAMEWORK-GAPS · 测试能力有限 | 无Vitest/Playwright/组件测试/ESLint/coverage阈值/完整E2E/Android CI/真实Worker-D1多设备自动化；既有大量cjs/ps1 harness未逐一重跑；报告counts按命令步骤，非断言数。 | 逐步迁移高风险模块到runner/JSONL；引入新框架另立任务评估依赖成本，不用“已有CI”等同全覆盖。 |
+| K38.1-POLISH-A · 真实产品CSS回归（已修复，待验收） | K40时实测createH=44：后置粗指针通用44px规则覆盖主按钮48px。K41/K38.1-R1仅在explore.css增加更具体Explore作用域规则恢复min-height48px；新测量390/320/820浅/暗均实际48px、中心偏移0，手机/桌面/768组通过。原exit1报告保留。 | 修复无全局面板依赖；new browser report仍整体exit1另因下方B类1024断言，不把局部修复写成polish全绿。待人工验收K41。 |
+| K38.1-POLISH-B · 1024横屏布局断言假设冲突（B类，已校准待验收） | R1重跑暴露：脚本原统一要求768/1024详情单列；真实1024×768触摸横屏为952px内容区，主列644px+26px间隙+282px sticky档案，页面scrollWidth=innerWidth=1024，主要操作44px且hit-test可达，截图无溢出，设计合理。K42/K41.1仅校准测试：768一列档案下移；1024两栏宽度/并排/间隙/sticky/自身无溢出/主列不挤压；另补320×568真实覆盖。最终browser-explore-polish exit0，原失败报告/日志保留。 | 保留两栏产品CSS不动；待人工验收K42。若未来设计更改，按实际布局重新校准并保留真实缺陷测试，不强制产品迎合旧断言。 |
+| K40-CD · 没有部署 | 只输出web-delivery-candidate artifact（CI构建下载+metadata+sha），无云凭据/环境/回滚流程，未启用Pages，不发Release。 | 由用户选部署目标、审批/密钥/回滚；在此之前仅人工下载候选包，不称Continuous Deployment。 |
+
+## K33 · 艺术轴展示方案整合 · 2026-12-27
+
+scripts/project-state-regression.cjs:31 的重复认领检查以固定 2026-12-27 01:00 UTC 建立四小时租约，却用系统时间重试。运行时已过期，npm test 断言失败。隔离进程设为同日 01:05 UTC 后原断言及过期接管均通过。本轮未改无关任务工具或降低测试标准。
+
+## K33 · 艺术轴应用回退 · 2026-12-27
+
+已复现并修复。彩虹方案下选择人生列车后直接点完成，原操作只关闭对话框并清空草稿。现由应用按钮等待写入成功后关闭，390×844 模拟窗口中按钮完整可见且刷新保留艺术效果。
+
+## K43 · 沉浸式时间轴展示 · 2026-12-27
+
+未验真机全屏权限、移动端视频解码及大量真实媒体性能。万条测试仅覆盖投影聚合与可见范围筛选。艺术轴在新布局复用配色和节点等视觉参数，路径由布局决定。npm test 仍受 K33 所述固定时钟用例影响，隔离进程以 01:05 UTC 验证原任务断言通过，其他套件独立通过。
+
+## K44 · 自动回忆播放当前边界 · 2026-12-27
+
+- 播放照片沿用ArtDesk现有事件主图解析（封面或mockImage），一个事件在当前播放计划中只贡献一个主图；同一事件在图库中的多张附加图片不会各自成为独立帧。按周拼贴包含该周每个有主图的事件照片；重要事项无图则保留文字。
+- 按周按周一到周日的日历键分组，未标注/无效日期的条目不出现在有日期的周中，按原输入顺序作为独立未定帧；换周/换模式会从新计划起点暂停，拖动会暂停当前播放，需继续再启动。
+- 当前只在无头Edge 1440×900与390×844触控模拟中验证，未验证实体手机、系统休眠/后台限制下长时间精度或声音解说（本功能未新增声音）。旧presentation-mode-browser-smoke.cjs因动态import取到HMR后独立store实例Timeout，未改旧harness；新聚焦真实浏览器验证通过。npm test既有project-state租约用例失败仍见K33/K40记录，与播放逻辑无关。
+
+## K45 · 展示模式自动回忆 · 2026-12-27
+
+新播放器只保留会话偏好。视频在自动播放中静音、按分配时间播放，点击可单独查看。未验证真机全屏权限、不同设备的视频编解码和大量真实影像的性能。既有 npm test 任务时钟问题仍在。旧导航与展示脚本需注意 Vite 热更新下 store 模块 URL 差异，K45 使用实际加载模块与重载就绪等待在同一 5173 端口复核，未改旧脚本。
+
+## K46 · 2026-12-27 · 绳索自动回忆
+
+沿用 K45 的历史日期过滤。浏览布局中可选的未定日期素材不会被赋予虚构日期参与自动回忆。真机视频、全屏与大量真实影像的长期性能待验收。在 task/K46 工作树一次无头 Edge 多绳视频等待超时（replay-1798376288871），另一次切单位时记录到页面 hidden（replay-1798376476990）。前者未捕获可见性，不能断言同一根因。前台测试显式启用焦点模拟后通过（replay-1798376530318）。不改产品的后台暂停。主工作区 5173 浏览器复测通过，完整 npm test 仍受原有租约时间断言影响。

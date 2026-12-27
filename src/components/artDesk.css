@@ -66,3 +66,32 @@
  .art-caption{margin:0;padding:4px}
  .art-caption p,.art-caption img{display:none}
 }
+/* Memory playback: one clock drives the progress range, date, photograph(s) and caption. */
+.art-controls{flex-wrap:wrap}
+.memory-playback-bar{display:grid;gap:3px;padding:0 14px 10px;font-size:11px;color:hsl(var(--muted-foreground))}
+.memory-playback-heading,.memory-playback-time{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.memory-playback-heading b{color:hsl(var(--foreground));font-weight:600}
+.art-desk .memory-playback-bar input[type=range]{display:block;width:100%;min-width:0;max-width:none;height:20px;margin:0;accent-color:#118370;cursor:pointer}
+.memory-caption-copy{min-width:0;flex:1}
+.art-caption .memory-playback-photo{display:block;width:100%;max-width:340px;height:auto;max-height:220px;flex:0 1 340px;object-fit:contain;border-radius:10px;background:hsl(var(--background))}
+.art-caption.has-collage{display:block}
+.memory-week-collage{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;max-height:230px;overflow:auto;padding-bottom:6px}
+.memory-week-collage figure{min-width:0;margin:0;padding:5px;border:1px solid hsl(var(--border));border-radius:10px;background:hsl(var(--background))}
+.art-caption .memory-week-collage img{display:block;width:100%;height:105px;object-fit:cover;border-radius:6px}
+.memory-week-collage figcaption{display:grid;gap:2px;padding:5px 2px 1px;min-width:0}
+.memory-week-collage figcaption :is(time,span){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.memory-week-collage figcaption time{font-size:10px;color:hsl(var(--muted-foreground))}
+.memory-week-collage figcaption span{font-size:11px;font-weight:600}
+.art-caption.has-collage .memory-caption-copy{margin-top:8px}
+@media(max-width:700px) and (orientation:portrait){
+ .memory-playback-bar{padding:0 6px 5px}
+ .art-caption .memory-playback-photo{display:block;max-height:150px;flex-basis:130px}
+ .memory-week-collage{max-height:165px;grid-template-columns:repeat(auto-fit,minmax(94px,1fr))}
+ .art-caption .memory-week-collage img{height:82px}
+}
+@media(max-height:480px){
+ .memory-playback-bar{padding:0 4px 3px}
+ .art-caption .memory-playback-photo{display:block;max-height:105px;flex-basis:105px}
+ .memory-week-collage{max-height:110px}
+ .art-caption .memory-week-collage img{height:68px}
+}

@@ -200,7 +200,7 @@ export type PresentationDensity = "compact" | "balanced" | "airy";
 export type PresentationFont = "sans" | "editorial" | "rounded";
 export type PresentationShadow = "none" | "soft" | "strong";
 export type PresentationLayout = "horizontal" | "vertical";
-export type PresentationPreset = "modern" | "magazine" | "album" | "journal" | "custom";
+export type PresentationPreset = "modern" | "magazine" | "album" | "journal" | "custom" | "art";
 export type PresentationBackgroundStyle =
   | { type: "theme" }
   | { type: "solid"; color: string }
@@ -209,9 +209,41 @@ export type PresentationBackgroundStyle =
 export type PresentationNodeStyle = "circle" | "ring" | "diamond";
 export type PresentationTickStyle = "full" | "short" | "minimal";
 export type PresentationTodayStyle = "pill" | "line" | "hidden";
+/** Optional read-only projection. The editor's orientation and camera stay separate. */
+export interface RopeStyle {
+  color: string;
+  weight: number;
+  bend: number;
+  opacity: number;
+  clip: "wood" | "metal" | "simple" | "none";
+  clipSize: number;
+  clipColor: string;
+}
+
+export interface MemoryLayout {
+  mode: "bottom" | "single" | "wall";
+  rule: "strict" | "even";
+  group: "year" | "type" | "sequence";
+  linked: boolean;
+  size: number;
+  gap: number;
+  tilt: number;
+  rowGap: number;
+  rim: number;
+  links: "solid" | "dashed" | "none";
+  years: boolean;
+  highlight: boolean;
+  includeImportant: boolean;
+  includeUnplaced: boolean;
+  rope: RopeStyle;
+  rows: Record<string, Partial<RopeStyle>>;
+}
+
 export interface PresentationDisplayConfig {
+  memory?: MemoryLayout;
   version: 1;
   preset: PresentationPreset;
+  art?: import("./lib/axisArt").Art;
   layout: PresentationLayout;
   background: PresentationBackgroundStyle;
   axis: { color: string; thickness: number; nodeStyle: PresentationNodeStyle; tickStyle: PresentationTickStyle; todayStyle: PresentationTodayStyle };
@@ -396,3 +428,63 @@ export interface EventContentNode {
   createdAt: string;
   updatedAt: string;
 }
+
+/* K38: Explore local persistence. These records never embed or copy original content. */
+export type ExploreTargetType = "event" | "asset" | "plan" | "work";
+export type ExploreAccessScope = "workspace" | "global";
+export interface ExploreTargetRef {
+  targetType: ExploreTargetType;
+  targetId: string;
+  /** Only work references use this as part of their identity. */
+  targetCollectionId?: string;
+  /** Evidence captured at add time; never a read authorization. */
+  accessScope: ExploreAccessScope;
+  sourceWorkspaceId?: string;
+}
+export type ExploreMembershipOrigin = "picker" | "created_in_theme" | "created_in_work" | "backup_merge" | "migration";
+export interface ExploreThemeRecord {
+  schemaVersion: 1;
+  id: string;
+  workspaceId: string;
+  name: string;
+  description: string;
+  cover?: ExploreTargetRef;
+  createdAt: string;
+  updatedAt: string;
+  sortKey: string;
+  archivedAt?: string;
+  deletedAt?: string;
+  purgedAt?: string;
+}
+export interface ExploreMembershipRecord extends ExploreTargetRef {
+  schemaVersion: 1;
+  id: string;
+  relationKey: string;
+  themeId: string;
+  workspaceId: string;
+  sortKey: string;
+  addedAt: string;
+  updatedAt: string;
+  origin: ExploreMembershipOrigin;
+  removedAt?: string;
+  removedReason?: "user" | "theme_purged";
+  purgedAt?: string;
+}
+/** Synced/persisted only as a redacted marker after explicit permanent deletion. */
+export interface ExploreThemeTombstone {
+  schemaVersion: 1;
+  id: string;
+  workspaceId: string;
+  purgedAt: string;
+  updatedAt: string;
+}
+export interface ExploreMembershipTombstone {
+  schemaVersion: 1;
+  id: string;
+  themeId: string;
+  workspaceId: string;
+  purgedAt: string;
+  updatedAt: string;
+}
+export type ExploreThemeStoredRecord = ExploreThemeRecord | ExploreThemeTombstone;
+export type ExploreMembershipStoredRecord = ExploreMembershipRecord | ExploreMembershipTombstone;

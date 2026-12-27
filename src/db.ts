@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { ActivityIntervalRecord, AssetRecord, AssetReference, BlobRecord, CollectionRecord, ContentBlock, ContentLibraryItemRecord, ContentRelation, EventCategoryRecord, EventContentNode, EventTemplateRecord, ImportantEventRecord, PresentationRecord, SettingRecord, TemplateNodeRecord, TemplateVersionRecord, TimelineEvent, TimelineViewRecord, WorkspaceRecord } from "./types";
+import type { ActivityIntervalRecord, AssetRecord, AssetReference, BlobRecord, CollectionRecord, ContentBlock, ContentLibraryItemRecord, ContentRelation, EventCategoryRecord, EventContentNode, EventTemplateRecord, ExploreMembershipRecord, ExploreThemeRecord, ImportantEventRecord, PresentationRecord, SettingRecord, TemplateNodeRecord, TemplateVersionRecord, TimelineEvent, TimelineViewRecord, WorkspaceRecord } from "./types";
 import { builtInPresentations } from "./presentations";
 import { defaultContentEngine } from "./contentDefaults";
 import { defaultImportantEvents } from "./importantEvents";
@@ -21,6 +21,10 @@ class LifeWorkshopDatabase extends Dexie {
   eventContentNodes!: EntityTable<EventContentNode, "id">;
   importantEvents!: EntityTable<ImportantEventRecord, "id">;
   timelineViews!: EntityTable<TimelineViewRecord, "id">;
+  // Normal records are the typed contract. Explicit permanent deletion stores
+  // redacted tombstones through validated casts in exploreRepository.
+  exploreThemes!: EntityTable<ExploreThemeRecord, "id">;
+  exploreMemberships!: EntityTable<ExploreMembershipRecord, "id">;
   activityIntervals!: EntityTable<ActivityIntervalRecord, "id">;
   blobs!: EntityTable<BlobRecord, "id">;
   settings!: EntityTable<SettingRecord, "key">;
@@ -258,6 +262,31 @@ class LifeWorkshopDatabase extends Dexie {
       importantEvents: "id, startDate, endDate, kind, priority, updatedAt",
       timelineViews: "id, builtIn, sortOrder, updatedAt",
       activityIntervals: "id, eventId, startTime, endTime, updatedAt",
+      blobs: "id",
+      settings: "key",
+    });
+    // K38: additive local-only persistence. Existing rows are not rewritten and
+    // no starter themes are seeded here. Backup format and sync allowlists stay unchanged.
+    this.version(11).stores({
+      events: "id, date, updatedAt, workspaceId, collectionId, categoryId, templateVersionId",
+      assets: "id, kind, category",
+      assetRefs: "id, assetId, eventId, targetType, targetId",
+      presentations: "id, builtIn, updatedAt",
+      workspaces: "id, updatedAt",
+      collections: "id, workspaceId, type",
+      contentRelations: "id, sourceEventId, targetType, targetId",
+      eventCategories: "id, sortOrder, name",
+      contentBlocks: "id, eventId, type, order",
+      eventTemplates: "id, status, categoryId, publishedVersionId",
+      templateVersions: "id, templateId, state, version",
+      templateNodes: "id, templateVersionId, parentId, kind, order",
+      contentLibraryItems: "id, parentId, kind, archived, sortOrder",
+      eventContentNodes: "id, eventId, templateVersionId, templateNodeId, parentId, kind, order",
+      importantEvents: "id, startDate, endDate, kind, priority, updatedAt",
+      timelineViews: "id, builtIn, sortOrder, updatedAt",
+      activityIntervals: "id, eventId, startTime, endTime, updatedAt",
+      exploreThemes: "id, workspaceId, updatedAt, archivedAt, deletedAt, sortKey",
+      exploreMemberships: "id, &relationKey, themeId, workspaceId, targetType, targetId, updatedAt, removedAt, [themeId+sortKey]",
       blobs: "id",
       settings: "key",
     });

@@ -1,6 +1,6 @@
 # 数据合同与迁移检查
 
-当前为 **Dexie v10**（库名 life-workshop，src/db.ts）和 **备份 v5**（src/backup.ts）。下列为关系摘要，字段可选性以 src/types.ts 为准。两套版本号和蓝图版本独立。
+当前为 **Dexie v11**（库名 life-workshop，src/db.ts）和 **备份 v5**（src/backup.ts）。v11 仅新增 Explore 两张本地表；备份仍为 v5，尚未包含 Explore，见 K38。下列为关系摘要，字段可选性以 src/types.ts 为准。两套版本号和蓝图版本独立。
 
 | 数据域 | 记录与关联 |
 |---|---|
@@ -43,4 +43,22 @@ StudioBox 的独立事件副本只写画布可承载的快照字段（标题、�
 - `PresentationRecord` 保留原有 `id/name/builtIn/theme/cardStyle/accentColor/fontFamily/density/radius/shadow/createdAt/updatedAt`；新增可选 `display?: PresentationDisplayConfig`、`collectionId?: string`、`timelineViewId?: string`。
 - `display.version: 1`：`preset`（modern/magazine/album/journal/custom）、`layout`（horizontal/vertical）；`background`（theme/solid/gradient/imageAssetId+overlay）；`axis`（color/thickness/nodeStyle/tickStyle/todayStyle）；`card`（background/border/gap/density/radius/shadow）；`image`（ratio/size/fit/radius/density）；`content`（categoryMode+categoryIds、eventMode+eventIds、showDescription/showDate/showImages）。缺省/非法颜色、数值、枚举均由纯归一化修复并钳制。
 - 关联：新方案写入当前 `activeCollectionId` 与 `activeTimelineViewId`；内置/旧无 scope 方案保持全局，非内置方案按存在的 collectionId/timelineViewId 过滤。默认方案存 Dexie settings `timelinePresentationDefaults.v1`，值为 `{ [collectionId]: presentationId }`；仍保留原全局 `activePresentationId` 作为当前选择。删除方案只操作 `presentations`，并清理指向它的默认映射，不碰 `events/assets/assetRefs/blobs`。背景图片用已有 `AssetRecord.id` + `assetUrls` 读取，缺图回退主题背景，不复制/删除素材。
+
+## K38 Explore 本地持久化（Dexie v11）
+
+- **新增表（无原件回填）**：`exploreThemes` 索引 `id, workspaceId, updatedAt, archivedAt, deletedAt, sortKey`；`exploreMemberships` 索引 `id, &relationKey, themeId, workspaceId, targetType, targetId, updatedAt, removedAt, [themeId+sortKey]`。`relationKey` 唯一。v10→v11 只建空表，不播种主题，不修改已有 events/assets/settings/栏目。
+- **主题**：`ExploreThemeRecord`（`src/types.ts`）记录 schemaVersion1、id、必填不可变的 workspaceId、name、description、纯引用 cover、createdAt/updatedAt、sortKey、archivedAt/deletedAt/purgedAt。永久清理存最小 `ExploreThemeTombstone`（id/workspaceId/purgedAt/updatedAt），不再保留名称/介绍/封面。状态由时间字段推导：purged > deleted > archived > active。
+- **直接成员**：`ExploreMembershipRecord` 一份关系一行，含稳定 hash ID、relationKey、themeId、所属 workspaceId、targetType/targetId、仅 work 使用的 targetCollectionId、加入时的 accessScope/sourceWorkspaceId、sortKey、addedAt/updatedAt、origin、removedAt/removedReason/purgedAt。哈希 ID 使多设备/重试幂等；移除不物理删行，重入清 removedAt。只存真实对象 ID 和来源证据，不复制标题、照片、Body 或作品。
+- **四类稳定身份**：event=事件 ID，由 collection→workspace 核当前归属并记录 workspace/sourceWorkspaceId；work=workspaceId+collectionId+Board.id，作品仍在 `studio.v1.<collectionId>`，不另存；asset 与 importantEvents 是现有全局资源，只有用户显式选择才写 accessScope global 且不伪造 sourceWorkspaceId。global 是来源标记，不是权限；每次读取重新解析归属和可读性。目标缺失/越权只显示失效占位，不算正常计数、不重建原件、不自动删关系。
+- **Repository/投影**：`src/lib/exploreRepository.ts` 是写/校验入口；`src/features/explore/useExploreCatalog.ts` 只读 liveQuery。K36 `ExplorePage.tsx` 不再有 exploreMemory，按当前 workspace 展示主题和有效内容。Archive/softDelete/restore 只改主题自己的时间；软删保留关系及归档状态；restore 清 deletedAt。purge 仅限已软删主题，同一 Dexie 事务把主题和所有成员改成脱敏墓碑。删除/归档/恢复/移出绝不调用原件删除，原件的既有硬删除语义未重构。
+- **引用保护**：`findExploreAssetUsage` 把未永久清理主题的有效直接 asset 成员与封面视为用途；`deleteAsset` 拒绝删除，`deleteEvent` 的孤立素材清理与工作空间/栏目删除经它跳过被保护 asset/blob。移出最后关联或永久清理主题后，原流程可再删除未用素材。仅追加引用判据，不新增原件软删除或作品回收。
+- **不变的范围**：SYNC_COLLECTIONS/LOCAL_TABLES、Worker、D1、BackupPayload/BACKUP_VERSION/备份 v5 代码均未改。新表只在当前浏览器 IndexedDB 本地持久化，不同步、不被 v5 完整备份导出、不参与 v5 replace 的全库清空；这是第一阶段明确边界，不得宣称跨设备或已有备份保护。
 - 草稿只在 React `presentationPreview` 中存在；保存当前用 `updatePresentation(patch,id)` 更新同名记录，另存/复制用 `savePresentation(name, sourceOverride)` 生成新 id，来源记录不改；内置不可覆盖/删除。内容规则只在渲染前产生新数组；展示坐标/标题/描述/日期/图片原始字段未写。
+
+## K33 · 艺术轴展示方案整合 · 2026-12-27
+
+PresentationDisplayConfig v1 新增可选 art 样式快照及 art 模板标识。仅记录样式和素材、事件 ID 引用，沿用 presentations 和既有默认选择设置。旧 axis.art.v1.* 保留，跨栏目导入沿用 portableArt。删除素材及清理孤立图片时检查展示背景与艺术节点引用。
+
+## K43 · 沉浸式时间轴展示 · 2026-12-27
+
+PresentationDisplayConfig.memory 为可选展示配置。mode、rule、group、rope、rows 等仅保存视觉偏好，未设置时使用原横纵布局。每行覆盖按分组方式和行标签匹配。相机、聚合、目录与临时切换均不写回事件。沿用原方案保存，不改库表和同步协议。

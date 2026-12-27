@@ -1,9 +1,10 @@
 import type { ComponentType } from "react";
-import { BarChart3, BookOpen, CalendarDays, Cloud, DatabaseBackup, Download, FileText, Images, LayoutDashboard, LayoutTemplate, Milestone, Search, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, CalendarDays, Cloud, Compass, DatabaseBackup, Download, FileText, Images, LayoutDashboard, LayoutTemplate, Milestone, Search, type LucideIcon } from "lucide-react";
 import registry from "./registry.json";
 import { DashboardPage } from "../pages/DashboardPage";
 import { JournalPage } from "../pages/JournalPage";
 import { TimelinePage } from "../pages/TimelinePage";
+import { ExplorePage } from "../pages/ExplorePage";
 import { InsightsPage } from "../pages/InsightsPage";
 import { AssetLibraryPage } from "../pages/AssetLibraryPage";
 import { SearchPage } from "../pages/SearchPage";
@@ -42,6 +43,7 @@ const COMPONENTS: Record<string, ComponentType> = {
   home: DashboardPage,
   journal: JournalPage,
   timeline: TimelinePage,
+  explore: ExplorePage,
   insights: InsightsPage,
   library: AssetLibraryPage,
   search: SearchPage,
@@ -58,6 +60,7 @@ const ICONS: Record<string, LucideIcon> = {
   LayoutDashboard,
   CalendarDays,
   Milestone,
+  Compass,
   BarChart3,
   Images,
   Search,

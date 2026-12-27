@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type {
+  MemoryLayout, RopeStyle,
   PresentationBackgroundStyle,
   PresentationDisplayConfig,
   PresentationLayout,
@@ -7,6 +8,7 @@ import type {
   PresentationRecord,
   TimelineEvent,
 } from "../types";
+import { preset as artPreset, themes, type Art } from "./axisArt";
 import { canvasThemes } from "../presentations";
 
 export const PRESENTATION_PRESETS: Array<{ id: PresentationPreset; label: string; description: string }> = [
@@ -14,17 +16,54 @@ export const PRESENTATION_PRESETS: Array<{ id: PresentationPreset; label: string
   { id: "magazine", label: "杂志编辑", description: "衬线标题、纸张底色与画报式排版" },
   { id: "album", label: "照片纪念册", description: "暖色相纸、圆角照片与柔和阴影" },
   { id: "journal", label: "时间记录", description: "紧凑记录、冷静配色与细刻度" },
+  { id: "art", label: "艺术轴", description: "渐变轨迹、个性节点与沉浸播放" },
   { id: "custom", label: "自定义主题", description: "保留当前视觉，自由组合下面的参数" },
 ];
 
 export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 export const isHexColor = (value: unknown): value is string => typeof value === "string" && HEX_COLOR.test(value);
 
+const numberIn = (n: unknown, min: number, max: number, fallback: number) =>
+  typeof n === "number" && Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+
+function ropeStyle(s?: Partial<RopeStyle>): RopeStyle {
+  return {
+    color: isHexColor(s?.color) ? s.color : "",
+    weight: numberIn(s?.weight, 1, 9, 3),
+    bend: numberIn(s?.bend, 0, 20, 14),
+    opacity: numberIn(s?.opacity, 15, 100, 92),
+    clip: s?.clip === "metal" || s?.clip === "simple" || s?.clip === "none" ? s.clip : "wood",
+    clipSize: numberIn(s?.clipSize, 60, 130, 95),
+    clipColor: isHexColor(s?.clipColor) ? s.clipColor : "#c9975f",
+  };
+}
+
+export function memoryLayout(mode: MemoryLayout["mode"], raw?: Partial<MemoryLayout>): MemoryLayout {
+  const rows: MemoryLayout["rows"] = {};
+  for (const [key, patch] of Object.entries(raw?.rows ?? {})) {
+    if (!/^(year|type|sequence):/.test(key) || !patch || typeof patch !== "object") continue;
+    const safe = ropeStyle(patch);
+    rows[key] = Object.fromEntries(Object.entries(safe).filter(([k]) => Object.hasOwnProperty.call(patch, k)));
+  }
+  return {
+    mode, rule: raw?.rule === "strict" || raw?.rule === "even" ? raw.rule : mode === "bottom" ? "strict" : "even",
+    group: raw?.group === "type" || raw?.group === "sequence" ? raw.group : "year",
+    linked: raw?.linked === true, size: numberIn(raw?.size, 65, 135, 100),
+    gap: numberIn(raw?.gap, 16, 120, 46), rim: numberIn(raw?.rim, 3, 18, 9),
+    tilt: numberIn(raw?.tilt, 0, 5, 3), rowGap: numberIn(raw?.rowGap, 20, 105, 38),
+    links: raw?.links === "solid" || raw?.links === "none" ? raw.links : "dashed",
+    years: raw?.years !== false, highlight: raw?.highlight !== false,
+    includeImportant: raw?.includeImportant === true, includeUnplaced: raw?.includeUnplaced === true,
+    rope: ropeStyle(raw?.rope), rows,
+  };
+}
+
 export function defaultDisplay(record: PresentationRecord, fallbackLayout: PresentationLayout = "horizontal"): PresentationDisplayConfig {
   const outline = record.cardStyle === "outline";
   const editorial = record.cardStyle === "editorial";
   return {
     version: 1,
+    ...(record.display?.memory ? { memory: record.display.memory } : {}),
     preset: "custom",
     layout: fallbackLayout,
     background: { type: "theme" },
@@ -57,14 +96,21 @@ export function normalizePresentation(record: PresentationRecord, fallbackLayout
   const card = candidate?.card;
   const image = candidate?.image;
   const content = candidate?.content;
+  const art = candidate?.preset === "art" ? candidate.art : undefined;
+  const validArt = art && themes[art.theme] && art.node && art.overrides &&
+    Array.isArray(art.points) && art.points.length >= 2 && Array.isArray(art.tracks) &&
+    Array.isArray(art.stops) && art.stops.length >= 2 && art.stops.every(stop => isHexColor(stop?.color));
+  const memory = candidate?.memory;
   const display: PresentationDisplayConfig = {
+    ...(memory && ["single", "wall", "bottom"].includes(memory.mode) ? { memory: memoryLayout(memory.mode, memory) } : {}),
+    ...(candidate?.preset === "art" ? { art: validArt ? art : artPreset(4) } : {}),
     version: 1,
     preset: candidate?.preset && PRESENTATION_PRESETS.some(item => item.id === candidate.preset) ? candidate.preset : base.preset,
     layout: candidate?.layout === "vertical" || candidate?.layout === "horizontal" ? candidate.layout : fallbackLayout,
     background,
     axis: {
       color: isHexColor(axis?.color) ? axis.color : "",
-      thickness: Math.max(1, Math.min(24, Math.round(axis?.thickness ?? base.axis.thickness))),
+      thickness: Math.max(1, Math.min(art ? 36 : 24, Math.round(axis?.thickness ?? base.axis.thickness))),
       nodeStyle: axis?.nodeStyle === "ring" || axis?.nodeStyle === "diamond" ? axis.nodeStyle : "circle",
       tickStyle: axis?.tickStyle === "short" || axis?.tickStyle === "minimal" ? axis.tickStyle : "full",
       todayStyle: axis?.todayStyle === "line" || axis?.todayStyle === "hidden" ? axis.todayStyle : "pill",
@@ -158,6 +204,7 @@ export function presentationBackgroundStyle(record: PresentationRecord, dark: bo
 }
 
 export function presentationSwatch(record: PresentationRecord): CSSProperties {
+  if (record.display?.art) return { background: "linear-gradient(120deg," + record.display.art.stops.map(s => s.color).join(",") + ")" };
   const background = record.display?.background;
   if (background?.type === "solid") return { background: background.color };
   if (background?.type === "gradient") return { background: `linear-gradient(${background.angle ?? 135}deg, ${background.from}, ${background.to})` };
@@ -166,7 +213,20 @@ export function presentationSwatch(record: PresentationRecord): CSSProperties {
   return { background: `linear-gradient(135deg, ${theme.light}, ${record.accentColor})` };
 }
 
+export function applyAxisArt(record: PresentationRecord, art: Art, layout: PresentationLayout) {
+  const next = normalizePresentation(record, layout);
+  const display = next.display!;
+  display.preset = "art";
+  display.art = structuredClone(art);
+  display.axis = { ...display.axis, color: "", thickness: art.width,
+    nodeStyle: art.node.marker === 1 ? "diamond" : "circle" };
+  display.background = art.photo ? { type: "image", imageAssetId: art.photo, overlay: 0 }
+    : { type: "solid", color: art.bg };
+  return next;
+}
+
 export function applyPresentationPreset(record: PresentationRecord, preset: PresentationPreset, fallbackLayout: PresentationLayout = "horizontal"): PresentationRecord {
+  if (preset === "art") return applyAxisArt(record, record.display?.art ?? artPreset(4), fallbackLayout);
   if (preset === "custom") return normalizePresentation({ ...record, display: { ...normalizePresentation(record, fallbackLayout).display!, preset: "custom" } }, fallbackLayout);
   const layout = record.display?.layout ?? fallbackLayout;
   const shared = { id: record.id, name: record.name, builtIn: record.builtIn, createdAt: record.createdAt, updatedAt: new Date().toISOString(), collectionId: record.collectionId, timelineViewId: record.timelineViewId };

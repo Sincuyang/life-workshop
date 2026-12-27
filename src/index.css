@@ -126,6 +126,7 @@
 .canvas-exit { @apply absolute right-5 top-5 z-40 border bg-card/95 shadow-sm; }
 [data-canvas-focus=true] { position:fixed; inset:0; z-index:49; }
 [data-canvas-focus=true] [data-event-card] { pointer-events:none; }
+[data-canvas-focus=true][data-canvas-overview=true] [data-event-card] { pointer-events:auto; }
 body:has([data-canvas-focus=true]) :is([data-desktop-sidebar],[data-event-inspector]) { display:none; }
 @container timeline (max-width: 760px) {
   .canvas-name, .canvas-tool span { display:none; }
@@ -251,3 +252,14 @@ body:has([data-canvas-focus=true]) :is([data-desktop-sidebar],[data-event-inspec
   .journal-sheet[data-card-mode=true] .journal-scroll > * { grid-column:2; }
   .journal-sheet[data-card-mode=true] .journal-scroll .journal-stage { grid-column:1; grid-row:1 / span 8; align-self:start; position:sticky; top:0; padding:4px; }
 }
+
+/* Unified mode controls: overview keeps navigation; presentation is full screen and read-only. */
+.canvas-mode-bar { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:90; display:flex; align-items:center; gap:4px; max-width:calc(100vw - 16px); overflow-x:auto; padding:5px; border:1px solid hsl(var(--border)); border-radius:16px; background:hsl(var(--card) / .96); color:hsl(var(--foreground)); box-shadow:0 8px 30px hsl(220 30% 15% / .16); backdrop-filter:blur(12px); white-space:nowrap; }
+.canvas-mode-bar button { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:36px; min-width:36px; flex:0 0 auto; padding:0 9px; border-radius:11px; font-size:12px; font-weight:500; }
+.canvas-mode-bar button:hover { background:hsl(var(--secondary)); }
+.canvas-mode-label { display:inline-flex; align-items:center; gap:6px; padding:0 7px; font-size:12px; font-weight:650; color:hsl(var(--primary)); flex:0 0 auto; }
+.canvas-mode-divider { width:1px; height:22px; background:hsl(var(--border)); flex:0 0 auto; }
+.canvas-mode-scale { min-width:44px; text-align:center; font-size:11px; font-variant-numeric:tabular-nums; color:hsl(var(--muted-foreground)); flex:0 0 auto; }
+.canvas-mode-notice { flex:0 0 auto; font-size:10px; color:hsl(var(--muted-foreground)); padding:0 4px; }
+.canvas-mode-exit { color:hsl(var(--destructive)); background:hsl(var(--secondary)); }
+@media(max-width:640px), (pointer:coarse) { .canvas-mode-bar { top:8px; padding:4px; gap:2px; } .canvas-mode-bar button { min-height:44px; min-width:44px; padding:0 10px; } .canvas-mode-label { font-size:11px; padding:0 4px; } }

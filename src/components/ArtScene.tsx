@@ -12,7 +12,7 @@ function ribbon(points:Point[],w:number){
  });
  return [...side(1),...side(-1).reverse()].join(" ");
 }
-function Track({art,points,paint,track}:{art:Art;points:Point[];paint:string;track:number}){
+export function Track({art,points,paint,track}:{art:Art;points:Point[];paint:string;track:number}){
  const {texture:t,width:w,finish}=art;
  const d="M"+points.map(p=>p.x.toFixed(2)+" "+p.y.toFixed(2)).join("L");
  const line=(stroke:string,width:number,dash?:string,opacity=1,offset=0)=>

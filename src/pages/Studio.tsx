@@ -1,8 +1,12 @@
 import {Assistant} from "./Assistant";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {liveQuery} from "dexie";
 import {Link,useSearchParams} from "react-router-dom";
-import {Copy,ClipboardPaste,Group,Link2,MousePointer2,PenLine,LockKeyhole,Unlink} from "lucide-react";
+import {Copy,ClipboardPaste,Group,Link2,MousePointer2,PenLine,LockKeyhole,Unlink,Eye,Maximize2} from "lucide-react";
+import { ArtLibrary, useArtLibrary } from "../components/ArtLibrary";
+import { ArtDesk } from "../components/ArtDesk";
+import {CanvasModeBar} from "../components/CanvasModeBar";
+import {contentBoundsFromClientRects,fitContentToViewport,unionBounds,type CanvasViewMode,type ContentBounds} from "../lib/canvasModes";
 import {stringify} from "yaml";
 import {db,createId} from "../db";
 import {useAppStore} from "../store";
@@ -43,6 +47,10 @@ export function Studio(){
  return <Editor key={id} storage={"studio.v1."+id}/>
 }
 function Editor({storage}:{storage:string}){
+ const [artRef,setArtRef]=useState("");
+ const [libraryOpen,setLibraryOpen]=useState(false);
+ const artLibrary=useArtLibrary(libraryOpen || !!artRef);
+ const selectedArt=artLibrary.entries.find(s=>s.refId===artRef);
  const [projects,setProjects]=useState<Project[]>([]),[ready,setReady]=useState(false),[active,setActive]=useState(""),[message,msg]=useState(""),[history,remember]=useState<Project[]>([]),[redoHistory,rememberRedo]=useState<Project[]>([]);
  const [search,setSearch]=useSearchParams();
  const [panel,show]=useState(""),[ids,setIds]=useState<string[]>([]),[code,setCode]=useState("");
@@ -54,8 +62,24 @@ function Editor({storage}:{storage:string}){
  const touches=useRef(new Map<number,Point>());
  const pinch=useRef<{anchor:Point;distance:number;z:number}|null>(null);
  const pending=useRef<Promise<unknown>>(Promise.resolve());
- const [cam,move]=useState({x:180,y:180,z:.85}),stage=useRef<HTMLDivElement>(null);
-
+ const [cam,setCamState]=useState({x:180,y:180,z:.85}),stage=useRef<HTMLDivElement>(null);
+ const camRef=useRef(cam);
+ const [viewMode,setViewModeState]=useState<CanvasViewMode>("edit"),[modeNotice,setModeNotice]=useState("");
+ const viewModeRef=useRef<CanvasViewMode>("edit");
+ const modeTransactionRef=useRef(0);
+ const stageSizeRef=useRef({width:0,height:0});
+ const modeSnapshot=useRef<{camera:{x:number;y:number;z:number};viewport:{width:number;height:number};panel:string;ids:string[];multi:boolean;tool:string;ai:boolean}|null>(null);
+ const modeRestoreRef=useRef<{token:number;snapshot:NonNullable<typeof modeSnapshot.current>}|null>(null);
+ const modeFitRequestRef=useRef<number|null>(null);
+ // The only camera writer: ref is synchronously authoritative; React state mirrors it for rendering.
+ function commitCamera(next:{x:number;y:number;z:number}|((current:{x:number;y:number;z:number})=>{x:number;y:number;z:number})){
+  const value=typeof next==="function"?next(camRef.current):next;
+  camRef.current=value;setCamState(value);
+ }
+ function commitViewMode(next:CanvasViewMode){
+  if(viewModeRef.current===next)return;
+  viewModeRef.current=next;setViewModeState(next);
+ }
  const drag=useRef<{pointer:number;start:Point;id:string;origin:Point;before:Project;add?:Card;moved:boolean;moving:string[];path?:Point[]}|null>(null);
  const current=useRef(projects);current.current=projects;
  const savedProjects=useRef<Project[]>([]),savedChars=useRef(0),savedRaw=useRef("");
@@ -115,11 +139,20 @@ function Editor({storage}:{storage:string}){
  },[active,watched]);
  useEffect(()=>{
   const el=stage.current;if(!el)return;
-  let width=el.clientWidth,height=el.clientHeight;
+  const measure=()=>({width:el.clientWidth,height:el.clientHeight});
+  stageSizeRef.current=measure();
   const observer=new ResizeObserver(()=>{
-   const dx=(el.clientWidth-width)/2,dy=(el.clientHeight-height)/2;
-   width=el.clientWidth;height=el.clientHeight;
-   if(dx||dy)move(c=>({...c,x:c.x+dx,y:c.y+dy}));
+   const previous=stageSizeRef.current,next=measure();
+   stageSizeRef.current=next;
+   if(viewModeRef.current!=="edit")return;
+   const restore=modeRestoreRef.current;
+   if(restore){
+    if(restore.token!==modeTransactionRef.current){modeRestoreRef.current=null;return}
+    if(previous.width===restore.snapshot.viewport.width&&previous.height===restore.snapshot.viewport.height)modeRestoreRef.current=null;
+    else return;
+   }
+   const dx=(next.width-previous.width)/2,dy=(next.height-previous.height)/2;
+   if(dx||dy)commitCamera(current=>({...current,x:current.x+dx,y:current.y+dy}));
   });
   observer.observe(el);return ()=>observer.disconnect();
  },[active]);
@@ -173,10 +206,10 @@ function Editor({storage}:{storage:string}){
  const left=Math.min(...xs),top=Math.min(...ys),right=Math.max(...xs),bottom=Math.max(...ys);
  if(reading&&w<700&&cards.length&&right-left>w){
   const z=Math.min(1,(w-32)/386,Math.max(.65,(h-92)/(bottom-top+12)));
-  move({x:Math.min(w/2,16+83*z)-cards[0].x*z,y:h/2-(top+bottom)*z/2,z});return;
+  commitCamera({x:Math.min(w/2,16+83*z)-cards[0].x*z,y:h/2-(top+bottom)*z/2,z});return;
  }
  const z=boundZoom(Math.min(1,(w-32)/(right-left+80),(h-108)/(bottom-top+12)));
- move({x:w/2-(left+right)*z/2,y:h/2-(top+bottom)*z/2,z});
+ commitCamera({x:w/2-(left+right)*z/2,y:h/2-(top+bottom)*z/2,z});
  }
  function enter(b:Project){
  setCode("");
@@ -211,8 +244,51 @@ function Editor({storage}:{storage:string}){
    }catch(e){msg("读取失败 "+String(e))}
  }
  function zoom(k:number){
- const x=(stage.current?.clientWidth??0)/2,y=(stage.current?.clientHeight??0)/2,z=boundZoom(cam.z*k);
- move({x:x-(x-cam.x)*z/cam.z,y:y-(y-cam.y)*z/cam.z,z});
+  const current=camRef.current,x=(stage.current?.clientWidth??0)/2,y=(stage.current?.clientHeight??0)/2,z=Math.min(6,Math.max(viewModeRef.current==="edit"?.005:.08,current.z*k));
+  commitCamera({x:x-(x-current.x)*z/current.z,y:y-(y-current.y)*z/current.z,z});
+ }
+ function studioContentBounds():ContentBounds|null{
+  const el=stage.current;if(!el)return null;
+  const origin=el.getBoundingClientRect();
+  const rects=[...el.querySelectorAll<HTMLElement>("[data-leaf]")].map(node=>node.getBoundingClientRect()).filter(rect=>rect.width>0&&rect.height>0);
+  const latest=camRef.current;
+  const dom=contentBoundsFromClientRects(rects,origin,{zoom:latest.z,panX:latest.x,panY:latest.y});
+  const extras:ContentBounds[]=[];
+  if(map)extras.push({left:0,top:0,right:2000,bottom:1000});
+  if(axis)extras.push({left:left-8,top:-14,right:right+8,bottom:14});
+  const measured=unionBounds([dom,...extras]);
+  if(measured)return measured;
+  return unionBounds(cards.map(c=>({left:c.x-95*c.size,top:c.y-100*c.size,right:c.x+95*c.size,bottom:c.y+100*c.size})));
+ }
+ function fitModeCanvas(token=modeTransactionRef.current){
+  if(token!==modeTransactionRef.current||viewModeRef.current==="edit")return;
+  const el=stage.current;if(!el)return;
+  const result=fitContentToViewport(studioContentBounds(),{width:el.clientWidth,height:el.clientHeight},{minZoom:.08,maxZoom:1,insets:{top:64,right:24,bottom:24,left:24}});
+  if(token!==modeTransactionRef.current)return;
+  setModeNotice(result.fullyVisible?"":"内容较大，已保留可读比例");
+  commitCamera({x:result.panX,y:result.panY,z:result.zoom});
+ }
+ function enterCanvasMode(mode:"overview"|"presentation"){
+  if(!p||viewModeRef.current===mode)return;
+  cancelDrag();
+  if(viewModeRef.current==="edit"&&!modeSnapshot.current){
+    modeSnapshot.current={camera:{...camRef.current},viewport:{...stageSizeRef.current},panel,ids:[...ids],multi,tool,ai};
+  }
+  const token=++modeTransactionRef.current;
+  modeRestoreRef.current=null;modeFitRequestRef.current=token;
+  setModeNotice("");setAi(false);show("");chooseTool("");setMulti(false);setStroke([]);setGuide({});
+  commitViewMode(mode);
+ }
+ function exitCanvasMode(){
+  if(viewModeRef.current==="edit")return;
+  const saved=modeSnapshot.current;
+  modeSnapshot.current=null;
+  const token=++modeTransactionRef.current;
+  modeFitRequestRef.current=null;
+  modeRestoreRef.current=saved?{token,snapshot:saved}:null;
+  setModeNotice("");
+  if(saved){commitCamera(saved.camera);show(saved.panel);setIds([...saved.ids]);setMulti(saved.multi);chooseTool(saved.tool);setAi(saved.ai)}
+  commitViewMode("edit");
  }
  function act(fn:()=>void){try{fn()}catch(e){msg(String(e))}}
  const io=<><p>蓝图含文字、照片、背景和视频，分享前请检查。最多 24 MB，导入会创建副本。引用只保留添加时的名称等本地展示信息，原始记录、关联文件和跳转不会导出。</p>
@@ -225,6 +301,24 @@ function Editor({storage}:{storage:string}){
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([value]));a.download=p.name+".life."+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  })}>导出 {ext.toUpperCase()}</button>)}</>;
  const [ai,setAi]=useState(false);
+ useLayoutEffect(()=>{
+  const el=stage.current;if(!el)return;
+  const measure=()=>({width:el.clientWidth,height:el.clientHeight});
+  if(viewModeRef.current==="edit"){
+   const restore=modeRestoreRef.current;
+   if(restore&&restore.token===modeTransactionRef.current){
+    modeRestoreRef.current=null;
+    const next=measure();stageSizeRef.current=next;
+    const saved=restore.snapshot,dx=(next.width-saved.viewport.width)/2,dy=(next.height-saved.viewport.height)/2;
+    if(dx||dy)commitCamera({x:saved.camera.x+dx,y:saved.camera.y+dy,z:saved.camera.z});
+   }else stageSizeRef.current=measure();
+   return;
+  }
+  const token=modeFitRequestRef.current;
+  if(token===null||token!==modeTransactionRef.current)return;
+  modeFitRequestRef.current=null;stageSizeRef.current=measure();
+  fitModeCanvas(token);
+ },[viewMode]);
  const assistant=<><button className="ai-open" onClick={()=>setAi(true)}>{p?"✦ AI":"✦ AI 创作助手"}</button>{ai&&<Assistant original={p} selectedId={selected} create={create} apply={p?applyAssistant:undefined} close={()=>setAi(false)}/>}</>;
  const status=message&&<button role="status" onClick={()=>msg("")}>{message} ×</button>;
  if(!p)return <div className="studio lobby"><main><small>STUDIO　/　创作空间</small><h2>把经历放进画布</h2>{status}
@@ -293,8 +387,8 @@ function Editor({storage}:{storage:string}){
   arrange(mode,[...order,...cards.filter(c=>!isNode(c))]);
  }
  function world(x:number,y:number){
-  const r=stage.current!.getBoundingClientRect();
-  return {x:(x-r.left-cam.x)/cam.z,y:(y-r.top-cam.y)/cam.z};
+  const r=stage.current!.getBoundingClientRect(),current=camRef.current;
+  return {x:(x-r.left-current.x)/current.z,y:(y-r.top-current.y)/current.z};
  }
  function center(){
   const r=stage.current!.getBoundingClientRect();
@@ -319,8 +413,8 @@ function Editor({storage}:{storage:string}){
    if(!arrange(mode,[...cards,n]))return false;
    if(axis&&stage.current&&stage.current.clientWidth<700){
     const next=axisLayout([...cards,n],mode).find(v=>v.id===n.id)!;
-    const z=Math.min(1,Math.max(.65,cam.z));
-    move({x:stage.current.clientWidth/2-next.x*z,y:stage.current.clientHeight/2,z});
+    const z=Math.min(1,Math.max(.65,camRef.current.z));
+    commitCamera({x:stage.current.clientWidth/2-next.x*z,y:stage.current.clientHeight/2,z});
    }
   }
   select(n.id);show("");setMulti(false);chooseTool("");return true;
@@ -368,6 +462,7 @@ function Editor({storage}:{storage:string}){
  }
  function keydown(e:React.KeyboardEvent){
   if((e.target as HTMLElement).closest("input,textarea,select,[contenteditable],dialog")||drag.current)return;
+  if(viewModeRef.current!=="edit"){if(e.key==="Escape"){e.preventDefault();exitCanvasMode()}return}
   if(e.key==="Escape"){show("");chooseTool("");setMulti(false);select("");return}
   if(e.ctrlKey||e.metaKey){
    const key=e.key.toLowerCase();
@@ -386,6 +481,7 @@ function Editor({storage}:{storage:string}){
  }
  function begin(e:React.PointerEvent,id="",add?:Card){
   if(e.button!==0)return;
+  if(viewModeRef.current==="presentation"&&id)id="";
   e.stopPropagation();
   if(e.isTrusted)e.currentTarget.setPointerCapture(e.pointerId);
   const start={x:e.clientX,y:e.clientY};
@@ -394,7 +490,7 @@ function Editor({storage}:{storage:string}){
    if(touches.current.size>=2){
     cancelDrag();
     const [a,b]=touches.current.values(),m=middle(a,b);
-    pinch.current={anchor:world(m.x,m.y),distance:Math.max(1,distance(a,b)),z:cam.z};
+    pinch.current={anchor:world(m.x,m.y),distance:Math.max(1,distance(a,b)),z:camRef.current.z};
     return;
    }
   }
@@ -405,16 +501,16 @@ function Editor({storage}:{storage:string}){
   const moving=toggle&&ids.includes(id)?ids:members;
   const path=tool&&!add?[world(e.clientX,e.clientY)]:undefined;
   if(id&&!path&&!toggle)setIds([...members.filter(k=>k!==id),id]);
-  drag.current={pointer:e.pointerId,start,id,origin:origin??cam,before:p!,add,moved:false,moving,path};
+  drag.current={pointer:e.pointerId,start,id,origin:origin??camRef.current,before:p!,add,moved:false,moving,path};
  }
  function motion(e:React.PointerEvent){
-  const pos={x:e.clientX,y:e.clientY};
+  const pos={x:e.clientX,y:e.clientY};const current=camRef.current;
   if(touches.current.has(e.pointerId))touches.current.set(e.pointerId,pos);
   const gesture=pinch.current;
   if(gesture&&touches.current.size>=2){
    const [a,b]=touches.current.values(),m=middle(a,b),r=stage.current!.getBoundingClientRect();
-   const z=boundZoom(gesture.z*distance(a,b)/gesture.distance);
-   return move({x:m.x-r.left-gesture.anchor.x*z,y:m.y-r.top-gesture.anchor.y*z,z});
+   const z=Math.min(6,Math.max(viewModeRef.current==="edit"?.005:.08,gesture.z*distance(a,b)/gesture.distance));
+   return commitCamera({x:m.x-r.left-gesture.anchor.x*z,y:m.y-r.top-gesture.anchor.y*z,z});
   }
   const d=drag.current;if(!d||d.pointer!==e.pointerId)return;
   const dx=e.clientX-d.start.x,dy=e.clientY-d.start.y;
@@ -422,23 +518,23 @@ function Editor({storage}:{storage:string}){
   d.moved=true;
   if(d.path){
    const point=world(e.clientX,e.clientY);
-   if(d.path.length<4096&&distance(d.path[d.path.length-1],point)*cam.z>=2){d.path.push(point);setStroke([...d.path])}
+   if(d.path.length<4096&&distance(d.path[d.path.length-1],point)*current.z>=2){d.path.push(point);setStroke([...d.path])}
    return;
   }
   if(d.add){
-   if(tree)highlight(nearestBranch(limbs,world(pos.x,pos.y),32/cam.z)?.point);
+   if(tree)highlight(nearestBranch(limbs,world(pos.x,pos.y),32/current.z)?.point);
    return hover(pos);
   }
-  if(!d.id)return move({...cam,x:d.origin.x+dx,y:d.origin.y+dy});
+  if(!d.id)return commitCamera({...current,x:d.origin.x+dx,y:d.origin.y+dy});
   const original=d.before.cards;
   if(original.some(c=>d.moving.includes(c.id)&&c.locked))return;
-  const delta={x:dx/cam.z,y:dy/cam.z},lines:Partial<Point>={};
+  const delta={x:dx/current.z,y:dy/current.z},lines:Partial<Point>={};
   if(snap&&!e.altKey){
    const others=original.filter(c=>!d.moving.includes(c.id));
    for(const key of ["x","y"] as const){
     const at=d.origin[key]+delta[key];
     const nearest=others.reduce((a,c)=>Math.abs(c[key]-at)<Math.abs(a-at)?c[key]:a,0);
-    if(Math.abs(nearest-at)*cam.z<6){lines[key]=nearest;delta[key]=nearest-d.origin[key]}
+    if(Math.abs(nearest-at)*current.z<6){lines[key]=nearest;delta[key]=nearest-d.origin[key]}
    }
   }
   setGuide(lines);
@@ -469,7 +565,7 @@ function Editor({storage}:{storage:string}){
    const under=(document.elementsFromPoint(e.clientX,e.clientY).find(el=>el.hasAttribute("data-leaf")) as HTMLElement|undefined)?.dataset.leaf;
    const hit=cards.find(c=>c.id===under)??(!tree?cards.find(c=>Math.abs(c.x-x)<85*c.size&&Math.abs(c.y-y)<67*c.size):undefined);
    if(tree){
-    const near=nearestBranch(limbs,{x,y},32/cam.z);
+    const near=nearestBranch(limbs,{x,y},32/camRef.current.z);
     if(hit&&isNode(hit))branch(hit,d.add);
     else if(near)branch(near.limb.card,d.add,near.at);
     else add(d.add);
@@ -482,6 +578,7 @@ function Editor({storage}:{storage:string}){
     update(movedNode?{cards,treeMode:"自由塑形"}:{cards},d.before);
    }
   }else if(!d.moved){
+   if(viewModeRef.current!=="edit"){if(viewModeRef.current==="overview"&&d.id)select(d.id);return}
    if(d.id&&(multi||e.shiftKey||e.ctrlKey||e.metaKey)){
     const item=cards.find(c=>c.id===d.id);
     const group=cards.filter(c=>c===item||item?.group&&item.group===c.group).map(c=>c.id);
@@ -513,7 +610,7 @@ function Editor({storage}:{storage:string}){
   const value=chosen.reduce((n,c)=>n+c[key],0)/chosen.length;
   batch({[key]:value});
  }
- return <div className="studio editor" tabIndex={-1} onKeyDown={keydown} onPointerMove={motion} onPointerUp={end} onPointerCancel={e=>{touches.current.delete(e.pointerId);pinch.current=null;cancelDrag()}}>
+ return <div className="studio editor" data-canvas-focus={viewMode!=="edit"?true:undefined} data-canvas-mode={viewMode} data-studio-view-mode={viewMode} tabIndex={-1} onKeyDown={keydown} onPointerMove={motion} onPointerUp={end} onPointerCancel={e=>{touches.current.delete(e.pointerId);pinch.current=null;cancelDrag()}}>
  <header><button onClick={()=>{setSearch({});setActive("");show("");setCode("")}}>‹ 作品</button>
  <input aria-label="作品名" value={p.name} onChange={e=>update({name:e.target.value})} onBlur={()=>{if(!p.name.trim())update({name:mode})}}/>
  <button disabled={!history.length} onClick={undo}>撤销</button><button disabled={!redoHistory.length} onClick={redo}>重做</button>{assistant}
@@ -591,8 +688,8 @@ function Editor({storage}:{storage:string}){
    {clip&&<button onClick={()=>paste()}><ClipboardPaste size={14}/>粘贴</button>}
   </>}
  </div>
- <div className="camera"><button aria-label="缩小" onClick={()=>zoom(.8)}>−</button><button onClick={()=>fit(cards,false,map)}>{Math.round(cam.z*100)}% · 全览</button><button aria-label="放大" onClick={()=>zoom(1.25)}>＋</button>
- {mode==="故事册"&&<><button disabled={index<=0} onClick={()=>page(index-1)}>上一页</button><button disabled={index>=cards.length-1} onClick={()=>page(index+1)}>下一页</button></>}</div>
+ <div className="camera"><button aria-label="缩小" onClick={()=>zoom(.8)}>−</button><button onClick={()=>fit(cards,false,map)}>{Math.round(cam.z*100)}% · 适配</button><button aria-label="放大" onClick={()=>zoom(1.25)}>＋</button>
+ {mode==="故事册"&&<><button disabled={index<=0} onClick={()=>page(index-1)}>上一页</button><button disabled={index>=cards.length-1} onClick={()=>page(index+1)}>下一页</button></>}<button data-enter-studio-overview onClick={()=>enterCanvasMode("overview")} title="收起工具栏和面板，自动适配整个画布"><Maximize2 size={15}/>全览</button><button data-enter-studio-presentation onClick={()=>enterCanvasMode("presentation")} title="全屏只读展示，保留缩放与平移"><Eye size={15}/>演示</button></div>
  <footer><button className="prime" onClick={()=>{if(add(fresh("")))show("编辑")}}>＋ {mode==="人生树"?"分支":"卡片"}</button>
  {toolbar.map(t=><button key={t} aria-pressed={t===panel} onClick={()=>{chooseTool("");if(t==="蓝图"&&panel!=="蓝图")setCode(JSON.stringify(blueprint(p),null,2));show(panel===t?"":t)}}>{t==="素材"?"素材箱":t}</button>)}</footer>
  {panel&&<aside key={panel} className={ghost?"faded":""}><header><b>{panel==="素材"?"人生素材箱":panel} · {mode}</b><button onClick={()=>show("")}>完成</button></header>
@@ -671,5 +768,12 @@ function Editor({storage}:{storage:string}){
  </>}
  </aside>}
  {ghost&&<span style={{position:"fixed",left:ghost.x,top:ghost.y,zIndex:99,pointerEvents:"none",fontSize:28}}>{drag.current?.add?.icon}</span>}
+ {viewMode!=="edit"&&<div className="canvas-mode-bar" data-studio-mode-switch role="group" aria-label="切换画布模式" style={{top:62}}><button type="button" data-switch-studio-mode="overview" aria-pressed={viewMode==="overview"} onClick={()=>enterCanvasMode("overview")}>全览</button><button type="button" data-switch-studio-mode="presentation" aria-pressed={viewMode==="presentation"} onClick={()=>enterCanvasMode("presentation")}>演示</button>
+   {viewMode==="presentation"&&<button onClick={()=>setLibraryOpen(true)}>艺术轴方案库</button>}</div>}
+ {libraryOpen&&<ArtLibrary {...artLibrary} close={()=>setLibraryOpen(false)} select={entry=>{setLibraryOpen(false);setArtRef(entry.refId)}}/>}
+ {selectedArt&&<ArtDesk key={selectedArt.refId} source={selectedArt} events={[]} important={[]}
+   boardItems={display.filter(isNode).map(c=>({id:c.id,title:c.title,date:c.date||"",note:c.note||"",photo:c.photo,type:"normal"}))}
+   close={()=>setArtRef("")} openItem={()=>{}}/>}
+ {viewMode!=="edit"&&<CanvasModeBar mode={viewMode} scale={cam.z} notice={modeNotice} onFit={()=>fitModeCanvas()} onZoomIn={()=>zoom(1.25)} onZoomOut={()=>zoom(.8)} onExit={exitCanvasMode}/>}
  </div>;
 }

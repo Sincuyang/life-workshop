@@ -1,0 +1,131 @@
+name: CI
+
+# Continuous integration only. This workflow never deploys or publishes a release.
+# The final job prepares a downloadable web build after CI passes; production
+# release remains a human-controlled action outside this repository workflow.
+on:
+  push:
+    branches:
+      - main
+      - dev/deepseek
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Locally exercised Node used for this repository; README also recommends newer Node 22.x.
+  NODE_VERSION: 20.19.0
+  TZ: Asia/Shanghai
+  CI: true
+
+jobs:
+  verify:
+    name: Types, regressions, context and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Set up Node.js and npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript strict project check
+        run: node scripts/run-verified-check.cjs typecheck
+      - name: Pure logic and mock-backed regressions
+        run: node scripts/run-verified-check.cjs test
+      - name: Project state and documentation integrity
+        run: node scripts/run-verified-check.cjs context
+      - name: Production build
+        run: node scripts/run-verified-check.cjs build
+      - name: Upload verification logs and result records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/test-results/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload verified web build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  browser-smoke:
+    name: Explore persistence browser regression
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Set up Node.js and npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run Explore local persistence browser regression
+        run: node scripts/run-verified-check.cjs browser-explore-persistence
+      - name: Upload browser reports, logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-explore-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/test-results/
+            artifacts/visual/k38/
+          if-no-files-found: warn
+          retention-days: 14
+
+  delivery-package:
+    name: Prepare web delivery package (no deployment)
+    needs:
+      - verify
+      - browser-smoke
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download CI-verified web build
+        uses: actions/download-artifact@v4
+        with:
+          name: web-build-${{ github.sha }}
+          path: release/web
+      - name: Record delivery metadata and checksums
+        run: |
+          mkdir -p release
+          printf 'commit=%s\nref=%s\nrun=%s\nnode=%s\n' "${{ github.sha }}" "${{ github.ref }}" "${{ github.run_id }}" "${{ env.NODE_VERSION }}" > release/release-candidate.txt
+          find release/web -type f -print0 | sort -z | xargs -0 sha256sum > release/SHA256SUMS.txt
+      - name: Upload delivery package for manual approval
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-delivery-candidate-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 14

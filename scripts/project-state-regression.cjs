@@ -23,20 +23,29 @@ const stateTool = require("./project-state.cjs");
   assert.ok(stateTool.lookup(state, ["恢复"]).some(line => line.startsWith("[K02]")));
 
   const t0 = "2026-12-27T01:00:00.000Z";
+  // Keep lease checks on the fixture clock, including when LW_LOCK_TTL_MS is configured.
+  const leaseMs = Number(process.env.LW_LOCK_TTL_MS || 4 * 60 * 60 * 1000);
+  const expiryMs = Date.parse(t0) + leaseMs;
+  const atExpiry = new Date(expiryMs).toISOString();
   const claimed = stateTool.claimTask(state, "K01", "deepseek", "task/K01", t0);
+  assert.equal(claimed.tasks.find(t => t.id === "K01").leaseExpiresAt, atExpiry);
   assert.equal(claimed.tasks.find(t => t.id === "K01").status, "in_progress");
   assert.ok(claimed.current.activeTaskIds.includes("K01"));
   assert.equal(state.tasks.find(t => t.id === "K01").status, "pending_claim", "pure claim must not mutate input");
   assert.equal(claimed.events.at(-1).type, "task.claimed");
-  assert.throws(() => stateTool.claimTask(claimed, "K01", "deepseek", "other"), /已由 deepseek 认领/);
+  assert.throws(() => stateTool.claimTask(claimed, "K01", "deepseek", "other", t0), /已由 deepseek 认领/);
+  const justBefore = new Date(expiryMs - 1).toISOString();
+  assert.throws(() => stateTool.claimTask(claimed, "K01", "deepseek", "other", justBefore), /已由 deepseek 认领/);
 
   const parallel = stateTool.claimTask(claimed, "K09", "deepseek", "task/K09", t0);
   assert.deepEqual(parallel.current.activeTaskIds, ["K01", "K09"], "independent paths may be claimed in parallel");
   const together = stateTool.progressTask(parallel, "K01", "deepseek", "已定位旧脚本失败点", t0, "1cea779");
   assert.equal(together.tasks.find(t => t.id === "K01").progress.at(-1).commit, "1cea779");
   assert.throws(() => stateTool.heartbeatTask(parallel, "K01", "gpt", t0), /未由 gpt 认领/);
-  const beat = stateTool.heartbeatTask(parallel, "K01", "deepseek", "2026-12-27T01:30:00.000Z");
+  const halfway = new Date(Date.parse(t0) + Math.floor(leaseMs / 2)).toISOString();
+  const beat = stateTool.heartbeatTask(parallel, "K01", "deepseek", halfway);
   assert.ok(Date.parse(beat.tasks.find(t => t.id === "K01").leaseExpiresAt) > Date.parse(claimed.tasks.find(t => t.id === "K01").leaseExpiresAt));
+  assert.throws(() => stateTool.claimTask(beat, "K01", "deepseek", "other", atExpiry), /已由 deepseek 认领/);
   assert.throws(() => stateTool.claimTask(parallel, "K04", "deepseek", "task/K04", t0), /推荐由 gpt 执行/);
   const gptTask = stateTool.claimTask(parallel, "K04", "gpt", "task/K04", t0);
   assert.equal(gptTask.tasks.find(t => t.id === "K04").assignee, "gpt");
@@ -45,10 +54,13 @@ const stateTool = require("./project-state.cjs");
   const firstClaim = stateTool.claimTask(overlapping, "K09", "deepseek", "task/K09", t0);
   assert.throws(() => stateTool.claimTask(firstClaim, "K01", "deepseek", "task/K01", t0), /修改重叠文件/);
 
-  const expired = stateTool.claimTask(parallel, "K01", "deepseek", "task/K01-takeover", "2026-12-27T06:00:00.000Z");
+  const takeover = stateTool.claimTask(together, "K01", "deepseek", "task/K01-takeover", atExpiry);
+  assert.equal(takeover.tasks.find(t => t.id === "K01").progress.at(-1).commit, "1cea779");
+  assert.deepEqual(takeover.events.slice(-2).map(e => e.type), ["lock.expired", "task.claimed"]);
+  const expired = stateTool.claimTask(parallel, "K01", "deepseek", "task/K01-takeover", new Date(expiryMs + 1).toISOString());
   assert.equal(expired.tasks.find(t => t.id === "K01").assignee, "deepseek");
   assert.ok(expired.events.some(e => e.type === "lock.expired"));
-  const released = stateTool.releaseTask(expired, "K01", "deepseek", "2026-12-27T06:01:00.000Z");
+  const released = stateTool.releaseTask(expired, "K01", "deepseek", new Date(expiryMs + 60000).toISOString());
   assert.equal(released.tasks.find(t => t.id === "K01").status, "pending_claim");
   assert.equal(released.tasks.find(t => t.id === "K09").status, "in_progress", "releasing one task leaves the parallel claim intact");
 

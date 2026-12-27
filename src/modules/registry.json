@@ -26,6 +26,14 @@
       "nav": { "label": "时间线", "primary": true, "mobileOrder": 3, "count": "events" }
     },
     {
+      "id": "explore",
+      "route": "/explore",
+      "title": "探索",
+      "subtitle": "围绕喜欢的生活主题，整理已有的记录、影像与作品",
+      "icon": "Compass",
+      "nav": { "label": "探索", "mobileOrder": 6 }
+    },
+    {
       "id": "insights",
       "route": "/insights",
       "title": "自我洞察",
@@ -47,7 +55,7 @@
       "title": "搜索",
       "subtitle": "跨工作空间、栏目与素材快速定位",
       "icon": "Search",
-      "nav": { "label": "搜索", "mobileLabel": "全局搜索", "mobileOrder": 9 }
+      "nav": { "label": "搜索", "mobileLabel": "全局搜索", "mobileOrder": 10 }
     },
     {
       "id": "backup",
@@ -55,7 +63,7 @@
       "title": "备份与恢复",
       "subtitle": "完整导出、校验、恢复与独立保存",
       "icon": "DatabaseBackup",
-      "nav": { "label": "备份与恢复", "mobileOrder": 10 }
+      "nav": { "label": "备份与恢复", "mobileOrder": 11 }
     },
     {
       "id": "sync",
@@ -63,7 +71,7 @@
       "title": "云同步",
       "subtitle": "Cloudflare Workers、D1、KV 多设备增量同步",
       "icon": "Cloud",
-      "nav": { "label": "云同步", "mobileOrder": 11 }
+      "nav": { "label": "云同步", "mobileOrder": 12 }
     },
     {
       "id": "studio",
@@ -71,7 +79,7 @@
       "title": "创作空间",
       "subtitle": "主题画布与故事",
       "icon": "BookOpen",
-      "nav": { "label": "创作空间", "mobileOrder": 6 }
+      "nav": { "label": "创作空间", "mobileOrder": 7 }
     },
     {
       "id": "materials",
@@ -79,7 +87,7 @@
       "title": "人生素材箱",
       "subtitle": "管理事件分类与多级模板，发布后可在时间线上直接使用",
       "icon": "LayoutTemplate",
-      "nav": { "label": "人生素材箱", "mobileOrder": 7 }
+      "nav": { "label": "人生素材箱", "mobileOrder": 8 }
     },
     {
       "id": "content-library",
@@ -87,7 +95,7 @@
       "title": "内容库",
       "subtitle": "沉淀可重复使用的服装、道具、动作和菜品定义",
       "icon": "BookOpen",
-      "nav": { "label": "内容库", "mobileOrder": 8 }
+      "nav": { "label": "内容库", "mobileOrder": 9 }
     },
     {
       "id": "download",
@@ -95,7 +103,7 @@
       "title": "下载应用",
       "subtitle": "Web/PWA 安装、平台状态、源代码与正式发布包",
       "icon": "Download",
-      "nav": { "label": "下载应用", "mobileOrder": 12 }
+      "nav": { "label": "下载应用", "mobileOrder": 13 }
     },
     {
       "id": "event-content",

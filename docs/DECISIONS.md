@@ -91,3 +91,25 @@ K23 的六个局部动作与 `scopeRootId` 子树校验曾偏人生树；K28 新
 ## D22 · 2026-12-27 · 记录页日期选择改为原生纵向滚动 + 固定高度虚拟月份轴（DeepSeek，K31）
 
 现状审查：事件记录页 `JournalPage` 的“记录”主日历是自定义月格（原有左右按钮/横向触摸换月），是本次连续滚动目标；`EventDialog` 主日期仍是原生 input[type=date]，未改其新增/编辑存储流程。新 `JournalCalendar` 使用真实 overflow-y:auto 原生滚动容器驱动固定的 2000-01..2100-12（1212个月）虚拟轴，不拦截 wheel/touch，不模拟滚动；每月份固定 360px 高、仅挂载可视窗口加减1个月的 overscan（通常3–6个月），末尾加小于一屏的尾部可滚动空间以便最后一个月能对齐到顶部。滚动事件 rAF 节流更新两个 state；顶部标题用视口顶部内 64px 的阅读线所属月份，不依赖最后一帧/逐月 observer，故连续滚轮/惯性时仍与真实 scrollTop 同步。日期仍由 `monthCells` 的本地年月/本地 Date 计算（无 UTC 字符串偏移），复用原来的天格、事件标记、照片、选中高亮和 `show(date)` 打开记录表单。今天/年月跳转只改变 scrollTop，不写 selectedDate；月份快捷跳转用 Dialog 的年份/月份 selects。页面外容器 overflow hidden，滚动仅 calendar 内、overscroll-behavior:contain、touch-action:pan-y、-webkit-overflow-scrolling:touch；旧的左右按钮/水平滑动手势移除。
+
+## D23 · 2026-12-27 · 全览/演示采用纯投影与单写相机，放弃延时补偿（DeepSeek，K32）
+
+K32 查实两个独立根因。Timeline：固定卡片模式的相对日期锚点屏幕偏移不随 zoom 缩小，旧 Overview 将其当可缩放世界坐标，低 zoom fit 计算把轴和卡片推出视口。Studio：退出后 ResizeObserver 将全屏→编辑的负尺寸差加到已恢复相机，旧 rAF/70ms/330ms 多个写者互相补偿，无法保证最终值。
+
+决定：Timeline 把渲染实际公式抽成 `timelineOverview.ts` 的 free/fixed 纯投影，Overview 临时使用 free-scale 并按实际可见卡片+轴完整边界二分 fit，保留 `.08` 可读下限与居中提示；不持久改 fixedCardZoom 偏好、不重投影/不写事件坐标。Studio 相机以同步 `camRef.current` 为权威，React state 镜像，所有写入统一 `commitCamera`；模式用单调 `modeTransactionRef`，layout effect 在最终 DOM 上 fit/恢复一次，ResizeObserver 只记录尺寸且仅普通编辑无恢复事务时中心补偿。删除 pending/post-exit/timer/transition 补偿，不删除业务逻辑；为直接模式切换只在 Studio.tsx 内加临时切换条，不改公共组件/CSS。
+
+拒绝方案：为 Timeline 继续调小 zoom 或增加 padding（固定偏移常数不消失、文字不可读）；在 Overview 保留固定屏幕卡片再移动事件位置（污染用户数据/坐标语义）；为 Studio 新增更多延迟、观察器排除列表或给每个定时器再加一次恢复（仍多写者、依赖调度）。平滑 CSS/rAF 动画也退出恢复正确性路径，当前暂不实现，未来只能是独立视觉层。
+
+验证边界与后果：接受桌面真实 Edge+390×844 模拟的数学/交互/恢复证据；不据纯函数或编译通过宣称动画/真机完成。移动模式栏右裁切、旧 navigation smoke 间歇、纵向 Timeline 不自动 fit、默认卡重叠、非编辑中 resize/模式中刷新缺专项等登记 KNOWN_ISSUES。用户已完成最终审阅并原则上通过：K32 任务最终 `completed`，`STABLE` 仅用于已验收的 Timeline Overview 与 Studio 模式恢复/ResizeObserver 事务范围；其他模块与上述遗留不自动 STABLE。用户明确禁止 commit/push，阶段 A/B 与状态收口仍未提交；任务 `commits:[]` 采用具名用户批准未提交交付的 completionEvidence，不把 completed/STABLE 写成已发布或已有交付提交。
+
+## D24 · 2026-12-27 · Explore 先交付只读真实聚合与内存主题预览（DeepSeek，K36）
+
+Explore 首批实现不新增/修改 Dexie、D1、同步、备份或删除协议。前置高保真评审明确主题通用成员关系是尚未实现的数据能力，回收站与跨端冲突未定，因此不把 Collection 当主题、不复制内容建假模型。`explore.ts` 的 Theme/Member仅UI内存契约；真实数据源只读当前栏目事件、importantEvents、全局assets/assetUrls与现有 studio.v1 settings作品。搜索/排序/六视图/预览关联全部基于这些真实refs；空库保持空态，不填虚构内容。重命名/删除仅操作预览，并明确原件不受影响。可写能力仍沿用原记录/Studio编辑器。若未来持久化，先完成此前报告的数据边界评审及备份/同步兼容，不把本D24当持久化方案。
+
+## D25 · 2026-12-27 · K38 先本地持久化 Explore，不借机重构原件生命周期（DeepSeek）
+
+采纳 K37 修订第一阶段：Dexie v11 新增两张本地表，主题/关系写入通过 Repository，K36保留 UI；只承诺主题及关系自身的归档、软删除、恢复与墓碑。asset/plan 的无 workspaceId 按现有产品明确为全局可见资源，仅用户显式选择后关联并记录 global 来源，不将其当权限或自动成员；event/work 当前归属必须等于主题空间。原件硬删除不改，关系失效诚实展示；只追加素材用途引用保护避免误清理。不同步、不改 D1/Worker、不做备份 v6、不引入作品迁移或权限系统。本任务不得把本地保存或旧备份说成完整数据安全交付。
+
+## D26 · 2026-12-27 · 测试治理先统一规范与可审计运行，不引入新框架、不绕过失败（DeepSeek K40）
+
+保留脚本型Node断言、CDP/Edge、现有npm scripts，不引入Vitest/Playwright/ESLint依赖；以TESTING为唯一标准、runner保留完整报告、CI分层verify先于Windows浏览器和交付候选包。CI暂不含已知A类CSS回归的polish诊断，是明确范围而非通过；远端未验证不写绿。无实际部署目标故不新增发布动作，正式发布保持人工。该工程决策不改产品数据/架构/功能。

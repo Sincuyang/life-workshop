@@ -15,6 +15,13 @@ const ACTIVE = new Set(["in_progress", "waiting_review", "waiting_merge"]);
 const DEFAULT_TTL = Number(process.env.LW_LOCK_TTL_MS || 4 * 60 * 60 * 1000);
 const sleepCell = new Int32Array(new SharedArrayBuffer(4));
 
+// Normally completion needs a real commit. The only exception is a delivery the
+// user explicitly accepted while forbidding commit/push: keep commits empty and
+// require a recorded approval basis rather than inventing or borrowing a SHA.
+function hasCompletionEvidence(task) {
+ return Boolean((task.commits || []).length || (task.completionEvidence?.kind === "user-approved-uncommitted-delivery" && task.completionEvidence.approvedBy === "user" && task.completionEvidence.noCommitRequested === true && task.completionEvidence.recordedAt && task.completionEvidence.approval && task.completionEvidence.worktreeHead));
+}
+
 function wait(ms) { Atomics.wait(sleepCell, 0, 0, ms); }
 function git(root, args, options = {}) { return cp.execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 16e6, ...options }); }
 function readState(file = STATE_PATH) { return JSON.parse(fs.readFileSync(file, "utf8")); }
@@ -119,7 +126,7 @@ function validateState(state, { root = ROOT, checkGit = true } = {}) {
     for (const id of item.dependsOn || []) if (!tasks.has(id)) issues.push(`${item.id}: unknown dependency ${id}`);
     for (const file of item.files || []) if (!exists(file)) issues.push(`${item.id}: missing file ${file}`);
     if (item.status === "in_progress" && (!item.assignee || !item.claimedAt || !item.leaseExpiresAt)) issues.push(`${item.id}: in_progress requires assignee/claimedAt/leaseExpiresAt`);
-    if (["completed"].includes(item.status) && !(item.commits || []).length) issues.push(`${item.id}: ${item.status} requires commit evidence`);
+    if (item.status === "completed" && !hasCompletionEvidence(item)) issues.push(`${item.id}: ${item.status} requires commit evidence or explicit user-approved uncommitted completion`);
     for (const sha of item.commits || []) {
       if (!/^[0-9a-f]{7,40}$/.test(sha)) issues.push(`${item.id}: invalid commit ${sha}`);
       else if (checkGit) { try { git(root, ["cat-file", "-e", `${sha}^{commit}`], { stdio: "ignore" }); } catch { issues.push(`${item.id}: commit not found ${sha}`); } }
@@ -229,7 +236,7 @@ function transitionTask(state, id, model, to, now = new Date().toISOString(), no
     waiting_review: ["waiting_merge", "in_progress", "paused"], waiting_merge: ["completed"], completed: [],
   };
   if (!(allowed[from] || []).includes(to)) throw Error(`不允许 ${id} 从 ${from} 转为 ${to}`);
-  if (to === "blocked" && !note.trim()) throw Error("阻塞必须提供原因"); if (to === "completed" && !(task.commits || []).length) throw Error("完成必须提供提交证据");
+  if (to === "blocked" && !note.trim()) throw Error("阻塞必须提供原因"); if (to === "completed" && !hasCompletionEvidence(task)) throw Error("完成必须提供提交证据，或记录用户明确同意未提交交付的验收依据");
   if (from === "in_progress" && !["paused", "blocked"].includes(to)) { requireOwner(task, model); }
   task.status = to;
   if (["blocked", "paused"].includes(to)) { task.blockers = [...(task.blockers || []), note || `由 ${model} 暂停`].filter(Boolean); }

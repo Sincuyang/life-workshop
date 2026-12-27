@@ -10,11 +10,50 @@ function load(file, imports = {}) {
   return result;
 }
 const pres = load("presentations.ts");
-const schemes = load("lib/presentationSchemes.ts");
+const schemes = load("lib/presentationSchemes.ts", { "./axisArt": load("lib/axisArt") });
 const { builtInPresentations, presentationGradients, canvasThemes } = pres;
 const builtins = builtInPresentations("2026-01-01T00:00:00.000Z");
 const legacy = builtins[1];
 const original = JSON.stringify(legacy);
+{
+  const coords=load("features/timeline/coords");
+  const p=load("features/timeline/memoryProjection",{"./coords":coords});
+  const {MemoryCamera}=load("features/timeline/memoryCamera",{"./memoryProjection":p});
+  const items=["2020-01-01","2020-01-02","2021-01-01","2021-01-01",""].map((date,id)=>({date,id:String(id),u:p.datePosition(date)}));
+  assert.equal(items[4].u,null);
+  assert.equal(p.datePosition("2025-02-29"),null);
+  assert.equal(schemes.normalizePresentation(legacy).display.memory,undefined);
+  for(const mode of ["bottom","single","wall"])for(const rule of ["strict","even"]){
+    const memory=schemes.memoryLayout(mode,{rule,rows:{"year:2020 年":{weight:900}}});
+    assert.equal(memory.includeImportant||memory.includeUnplaced,false);
+    const scheme=schemes.normalizePresentation({...legacy,display:{memory}});
+    const styled=schemes.applyPresentationPreset(scheme,"art","horizontal");
+    assert.deepEqual(styled.display.memory,memory);
+    assert.deepEqual(schemes.applyPresentationPreset(styled,"modern").display.memory,memory);
+    styled.display.memory.rows["year:2020 年"].weight=999;
+    assert.ok(scheme.display.memory.rows["year:2020 年"].weight<900);
+    const rows=p.splitRows(items,memory),m=p.memoryMetrics(390,310,memory);
+    assert.equal(rows.flatMap(r=>r.items).length,rule==="strict"?4:5);
+    const cam=new MemoryCamera(rows,m,false);
+    const u=p.inverse(185,cam.lens,m.width);
+    cam.zoom(cam.lens.zoom*1.5,185);
+    assert.ok(Math.abs(p.project(u,cam.lens,m.width)-185)<1e-6);
+    const first=cam.row.items[0],x=()=>p.project(m.strict?first.u:0,cam.lenses[0],m.width);
+    const a=x();
+    cam.pan(25,false);
+    assert.ok(Math.abs(x()-a-25)<1e-6);
+    if(m.wall){
+      assert.equal(cam.lenses[1].zoom,m.initial);
+      assert.ok(cam.pan(-300,true));
+      assert.ok(Math.abs(x()-a-25)<1e-6);
+    }
+  }
+  const crowded=Array.from({length:10000},(_,i)=>({u:Math.floor(i/2)}));
+  const packed=p.pack(crowded,true,2,10);
+  assert.equal(packed.reduce((sum,g)=>sum+g.end-g.start+1,0),crowded.length);
+  assert.ok(p.visibleStacks(packed,{center:2500,zoom:30},390,90).length<10);
+  console.log("Memory scheme, geometry, per-row camera and 10k aggregation passed");
+}
 const normalized = schemes.normalizePresentation(legacy, "vertical");
 assert.equal(JSON.stringify(legacy), original, "normalization must not mutate a legacy saved record");
 assert.equal(normalized.display.version, 1);
@@ -39,7 +78,15 @@ assert.deepEqual(repaired.display.content.eventIds, ["x"]);
 assert.equal(repaired.display.content.showImages, false);
 assert.equal(repaired.display.background.type, "theme");
 const presetIds = schemes.PRESENTATION_PRESETS.map(p => p.id);
-assert.deepEqual(presetIds, ["modern", "magazine", "album", "journal", "custom"]);
+assert.deepEqual(presetIds, ["modern", "magazine", "album", "journal", "art", "custom"]);
+const artScheme = schemes.applyPresentationPreset(legacy, "art", "vertical");
+const variant = schemes.applyAxisArt(artScheme, artScheme.display.art, "horizontal");
+variant.display.art.stops[0].color = "#112233";
+assert.notEqual(artScheme.display.art.stops[0].color, "#112233");
+assert.deepEqual(schemes.normalizePresentation(JSON.parse(JSON.stringify(variant))), variant);
+for (const id of ["modern","magazine","album","journal","custom"]) {
+  assert.equal(schemes.applyPresentationPreset(variant, id, "horizontal").display.art, undefined);
+}
 const presetResults = presetIds.map(id => schemes.applyPresentationPreset(legacy, id, "horizontal"));
 for (const result of presetResults) {
   assert.equal(result.display.version, 1);
@@ -87,4 +134,4 @@ assert.match(schemes.presentationBackgroundStyle(gradient, false, {}).background
 const image = { ...solid, display: { ...solid.display, background: { type: "image", imageAssetId: "asset1", overlay: 0.2 } } };
 assert.match(schemes.presentationBackgroundStyle(image, false, { asset1: "blob:demo" }).backgroundImage, /url\("blob:demo"\)/);
 assert.equal(schemes.presentationBackgroundStyle(image, true, {}).backgroundColor, canvasThemes[legacy.theme].dark, "missing image asset safely falls back to theme background");
-console.log("Presentation schemes regression passed: legacy defaults, versioned normalization/round-trip, five presets, scope resolution, list-only content filters and theme/solid/gradient/image backgrounds");
+console.log("Presentation schemes regression passed: legacy defaults, versioned normalization/round-trip, six presets including independent art variants, scope resolution, list-only content filters and theme/solid/gradient/image backgrounds");

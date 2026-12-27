@@ -50,3 +50,13 @@
 .studio .studio-box b{display:block;touch-action:none;cursor:grab;font-size:22px;padding:5px;user-select:none}
 .studio .studio-box img{height:32px;width:100%;object-fit:cover;border-radius:6px}
 .studio .studio-box small{display:block;letter-spacing:0;font-weight:400;opacity:.68;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Overview / presentation reuse the same canvas, camera and board data. Chrome is only hidden at render level. */
+.studio[data-canvas-mode="overview"], .studio[data-canvas-mode="presentation"] { background:hsl(var(--background)); }
+.studio[data-canvas-mode="overview"] > :is(header,footer,.studio-actions,aside,.camera), .studio[data-canvas-mode="presentation"] > :is(header,footer,.studio-actions,aside,.camera) { display:none !important; }
+.studio[data-canvas-mode="overview"] .scene { cursor:grab; }
+.studio[data-canvas-mode="presentation"] .scene { cursor:default; }
+.studio[data-canvas-mode="presentation"] .leaf { cursor:default !important; }
+.studio[data-canvas-mode="presentation"] .studio-lock { display:none; }
+.studio[data-canvas-mode="overview"] .scene, .studio[data-canvas-mode="presentation"] .scene { background-color:var(--background); }
+.studio.editor[data-canvas-focus="true"] { position:fixed; inset:0; width:100vw; height:100dvh; z-index:49; }

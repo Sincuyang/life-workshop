@@ -1,9 +1,9 @@
-import type { SettingRecord } from "../types";
+import type { PresentationRecord, ExploreMembershipStoredRecord, ExploreThemeStoredRecord, SettingRecord } from "../types";
 
 export interface AssetUsage {
   key: string;
   label: string;
-  kind: "canvas" | "art";
+  kind: "canvas" | "art" | "explore";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -17,8 +17,18 @@ function addUsage(usage: Map<string, AssetUsage[]>, assetId: unknown, item: Asse
   usage.set(assetId, list);
 }
 
-export function findSettingsAssetUsage(settings: readonly SettingRecord[]) {
+export function findSettingsAssetUsage(settings: readonly SettingRecord[], presentations: readonly PresentationRecord[] = []) {
   const usage = new Map<string, AssetUsage[]>();
+  for (const { id, name, display } of presentations) {
+    const ref = { key: "presentation:" + id, kind: "art" as const };
+    const label = "展示方案「" + name + "」";
+    const background = { ...ref, label: label + " · 背景照片" };
+    const node = { ...ref, label: label + " · 节点照片" };
+    if (display?.background?.type === "image") addUsage(usage, display.background.imageAssetId, background);
+    addUsage(usage, display?.art?.photo, background);
+    addUsage(usage, display?.art?.node?.asset, node);
+    for (const patch of Object.values(display?.art?.overrides ?? {})) addUsage(usage, patch?.asset, node);
+  }
   for (const setting of settings) {
     if (setting.key.startsWith("studio.v1.") && Array.isArray(setting.value)) {
       for (const project of setting.value) {
@@ -50,6 +60,33 @@ export function findSettingsAssetUsage(settings: readonly SettingRecord[]) {
         }
       }
     }
+  }
+  return usage;
+}
+
+/**
+ * Explore references are usage, not ownership. Retained themes (including
+ * archived or recycled ones) protect the original asset/Blob from destructive
+ * cleanup. A purged theme or a removed membership no longer protects it.
+ */
+export function findExploreAssetUsage(
+  themes: readonly ExploreThemeStoredRecord[],
+  memberships: readonly ExploreMembershipStoredRecord[],
+): Map<string, AssetUsage[]> {
+  const usage = new Map<string, AssetUsage[]>();
+  const themeNames = new Map<string, string>();
+  for (const theme of themes) {
+    if (!("name" in theme) || !theme.name || theme.purgedAt) continue;
+    themeNames.set(theme.id, theme.name);
+    if (theme.cover?.targetType === "asset") {
+      addUsage(usage, theme.cover.targetId, { key: `explore-cover:${theme.id}`, label: `探索主题「${theme.name}」· 封面`, kind: "explore" });
+    }
+  }
+  for (const membership of memberships) {
+    if (!("relationKey" in membership) || membership.removedAt || membership.purgedAt || membership.targetType !== "asset") continue;
+    const name = themeNames.get(membership.themeId);
+    if (!name) continue;
+    addUsage(usage, membership.targetId, { key: `explore-member:${membership.id}`, label: `探索主题「${name}」· 直接成员`, kind: "explore" });
   }
   return usage;
 }

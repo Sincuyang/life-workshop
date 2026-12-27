@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import {Palette,Play,Pause,ChevronLeft,ChevronRight} from "lucide-react";
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from "./ui/dialog";
 import {useAppStore} from "../store";
@@ -11,8 +11,8 @@ import {ArtScene} from "./ArtScene";
 import {preset,shapes,modes,textures,markers,finishes,themes,lanes,usesDynamicNodeColors,type Art,type ArtItem,type ArtNode} from "../lib/axisArt";
 import "./artDesk.css";
 
-type Scheme={name:string;id:string;art:Art};
-type Library={list:Scheme[];chosen:string};
+import { portableArt, type Library, type Scheme, type SavedArt } from "./ArtLibrary";
+import { buildMemoryPlaybackPlan, formatMemoryPlaybackTime, locateMemoryPlayback, memoryPlaybackStartForItem, type MemoryPlaybackMode } from "../lib/memoryPlayback";
 const stages=["#f7ce72","#abd674","#74c4eb","#5466bd","#9b75d1","#ed865e","#187a7a","#a97954"];
 const tabs=["主题","形状","色彩","材质","节点"];
 const pageSize=6;
@@ -23,7 +23,7 @@ function Range({label,value,min=0,max=100,change}:{label:string;value:number;min
 function Options({values,value,change}:{values:string[];value:number;change:(v:number)=>void}){
  return <div className="art-options">{values.map((label,i)=><button key={label} aria-pressed={value===i} onClick={()=>change(i)}>{label}</button>)}</div>
 }
-function usePhotoPalette(url?:string){
+export function usePhotoPalette(url?:string){
  const [colors,set]=useState<string[]>([]);
  useEffect(()=>{
   set([]);if(!url||!url.startsWith("blob:"))return;
@@ -44,29 +44,40 @@ function usePhotoPalette(url?:string){
  },[url]);
  return colors;
 }
-export function ArtDesk({events,important,close,openItem}:{events:TimelineEvent[];important:ImportantEventRecord[];close:()=>void;openItem:(id:string)=>void}){
+export function ArtDesk({events,important,close,openItem,source,boardItems,onShow,initialArt,onApply}:{initialArt?:Art;onApply?:(art:Art)=>void;source?:SavedArt;boardItems?:ArtItem[];onShow?:(entry:Scheme)=>Promise<void>;events:TimelineEvent[];important:ImportantEventRecord[];close:()=>void;openItem:(id:string)=>void}){
  const collection=useAppStore(s=>s.activeCollectionId),urls=useAppStore(s=>s.assetUrls),assets=useAppStore(s=>s.assets);
  const {people}=usePeople();
  const key="axis.art.v1."+collection;
  const photos=assets.filter(a=>a.kind==="image");
- const items=useMemo<ArtItem[]>(()=>[...events.filter(e=>e.collectionId===collection).map(e=>({
+ const eventItems=useMemo<ArtItem[]>(()=>[...events.filter(e=>e.collectionId===collection).map(e=>({
   id:e.id,title:e.title,date:e.date,note:e.description,photo:resolveEventMedia(e,assets,urls).imageUrl,
   type:e.eventType||"normal",important:["anniversary","milestone","memory"].includes(e.eventType||""),
   mood:e.mood?.valence,person:e.personId,avatar:people.find(p=>p.id===e.personId)?.avatar,done:e.specialConfig?.completed
  })),...important.map(e=>({id:e.id,title:e.title,date:e.startDate,type:e.kind,note:e.description,important:true}))]
  .sort((a,b)=>a.date.localeCompare(b.date)),[events,important,collection,assets,urls,people]);
+ const items=boardItems ?? eventItems;
  const [lib,setLib]=useState<Library>({chosen:"",list:[]}),[ready,setReady]=useState(false);
- const [art,setArt]=useState<Art>(()=>preset(0)),[title,name]=useState("我的时间线"),[active,setActive]=useState("");
+ const [draft,setArt]=useState<Art>(()=>initialArt ?? preset(0)),[title,name]=useState("我的时间线"),[active,setActive]=useState("");
  const [tab,setTab]=useState(0),[index,seek]=useState(0),[playing,play]=useState(false),[single,only]=useState(false);
- const [viewOnly,read]=useState(false),[status,report]=useState(""),[saving,busy]=useState(false);
+ const [playMode,setPlayMode]=useState<MemoryPlaybackMode>("single"),[elapsed,setElapsed]=useState(0),[ended,setEnded]=useState(false);
+ const elapsedRef=useRef(0);
+ const art=source ? (boardItems || source.source!==collection ? portableArt(source.art) : source.art) : draft;
+ const [viewOnly,read]=useState(!!source),[status,report]=useState(""),[saving,busy]=useState(false);
  const page=Math.floor(index/pageSize),start=page*pageSize,visible=items.slice(start,start+pageSize);
+ const playbackPlan=useMemo(()=>buildMemoryPlaybackPlan(items,playMode),[items,playMode]);
+ const playback=locateMemoryPlayback(playbackPlan,elapsed);
+ const playbackFrame=playback?.frame;
+ const playbackItems=useMemo(()=>new Map(playbackFrame?.itemIds.flatMap(id=>{const item=items.find(candidate=>candidate.id===id);return item?[[id,item] as const]:[]})??[]),[items,playbackFrame]);
+ const playbackPhotos=[...playbackItems.values()].filter(item=>item.photo);
  const current=items[index],individual=single&&current;
+ const captionItem=playbackItems.size?[...playbackItems.values()][0]:current;
  const node={...art.node,...(individual?art.overrides[current.id]:{})};
  const sample=usePhotoPalette(urls[art.photo]);
  function choose(s:Scheme){
-  setActive(s.id);setArt(s.art);name(s.name);report("");play(false);
+   setActive(s.id);setArt(s.art);name(s.name);report("");play(false);elapsedRef.current=0;setElapsed(0);setEnded(false);
  }
  useEffect(()=>{
+  if(source || initialArt)return;
   let live=true;
   Promise.all([db.settings.get(key),db.settings.get("lifeBirthday")]).then(([row,birth])=>{
    if(!live)return;
@@ -77,19 +88,37 @@ export function ArtDesk({events,important,close,openItem}:{events:TimelineEvent[
    setReady(true);
   }).catch(()=>report("无法读取方案，请关闭后重试"));
   return ()=>{live=false};
- },[key]);
+ },[key,source,initialArt]);
+ function setClock(value:number){const next=Math.max(0,Math.min(playbackPlan.totalMs,Number.isFinite(value)?value:0));elapsedRef.current=next;setElapsed(next)}
+ function clock(ms:number,keepPlaying=false){setClock(ms);setEnded(ms>=playbackPlan.totalMs&&playbackPlan.totalMs>0);if(!keepPlaying)play(false)}
+ const playbackKey=playMode+"|"+playbackPlan.frames.map(frame=>frame.id).join("|");
  useEffect(()=>{
-  if(!playing||items.length<2)return;
-  const timer=window.setInterval(()=>seek(i=>(i+1)%items.length),3200);
-  return ()=>clearInterval(timer);
- },[playing,items.length]);
- useEffect(()=>{if(index>=items.length)seek(0)},[items.length,index]);
+  play(false);elapsedRef.current=0;setElapsed(0);setEnded(false);
+  const first=playbackPlan.frames[0]?.itemIds[0],i=items.findIndex(item=>item.id===first);
+  if(i>=0)seek(i);else if(index>=items.length)seek(0);
+ },[playbackKey]);
+ useEffect(()=>{
+  if(!playbackFrame)return;
+  const first=playbackFrame.itemIds[0],i=items.findIndex(item=>item.id===first);
+  if(i>=0&&i!==index)seek(i);
+ },[playbackFrame?.id]);
+ useEffect(()=>{
+  if(!playing||!playbackPlan.totalMs)return;
+  let frame=0,last=performance.now();
+  const tick=(now:number)=>{
+   const next=Math.min(playbackPlan.totalMs,elapsedRef.current+Math.max(0,now-last));last=now;elapsedRef.current=next;setElapsed(next);
+   if(next>=playbackPlan.totalMs){setEnded(true);play(false);return}
+   frame=requestAnimationFrame(tick);
+  };
+  frame=requestAnimationFrame(tick);
+  return ()=>cancelAnimationFrame(frame);
+ },[playing,playbackPlan.totalMs]);
  function change(v:Partial<Art>){setArt(a=>({...a,...v}));report("")}
  function editNode(patch:Partial<ArtNode>){
   if(individual)change({overrides:{...art.overrides,[current.id]:{...art.overrides[current.id],...patch}}});
   else change({node:{...art.node,...patch}});
  }
- async function save(copy:boolean){
+ async function save(copy:boolean,show=false){
   if(!title.trim()||saving||!ready)return;
   const entry={id:copy||!active?createId("style"):active,name:title.trim(),art};
   busy(true);
@@ -100,7 +129,8 @@ export function ArtDesk({events,important,close,openItem}:{events:TimelineEvent[
     const data={list:[entry,...before.filter(s=>s.id!==entry.id)],chosen:entry.id};
     await db.settings.put({key,value:data});return data;
    });
-   setLib(next);setActive(entry.id);report("方案已保存");
+   setLib(next);setActive(entry.id);report("已保存，可在展示方案中导入");
+   if(show)await onShow?.(entry);
   }catch{report("保存失败，请检查本机存储空间")}
   finally{busy(false)}
  }
@@ -109,36 +139,60 @@ export function ArtDesk({events,important,close,openItem}:{events:TimelineEvent[
   setArt({...base,birth:art.birth,photo:art.photo,points:art.points});
   setActive("");name(themes[i][1]);report("");only(false);
  }
- function go(i:number){play(false);seek(Math.max(0,Math.min(items.length-1,i)))}
+ function go(i:number){const item=items[Math.max(0,Math.min(items.length-1,i))];if(!item)return;seek(Math.max(0,Math.min(items.length-1,i)));clock(memoryPlaybackStartForItem(playbackPlan,item.id))}
+ function togglePlayback(){
+  if(playing){play(false);return}
+  if(!playbackPlan.frames.length)return;
+  if(ended||elapsedRef.current>=playbackPlan.totalMs){elapsedRef.current=0;setElapsed(0);setEnded(false);const first=playbackPlan.frames[0].itemIds[0],i=items.findIndex(item=>item.id===first);if(i>=0)seek(i)}
+  play(true);
+ }
+ function seekPlayback(value:number){
+  const at=Math.max(0,Math.min(playbackPlan.totalMs,value));clock(at);
+  const target=locateMemoryPlayback(playbackPlan,at)?.frame.itemIds[0],i=items.findIndex(item=>item.id===target);if(i>=0)seek(i);
+ }
+ function stepPlayback(direction:number){
+  if(!playback)return;const target=playbackPlan.frames[playback.frameIndex+direction];if(!target)return;
+  clock(target.startMs);const i=items.findIndex(item=>item.id===target.itemIds[0]);if(i>=0)seek(i);
+ }
+ function changePlayMode(next:MemoryPlaybackMode){if(next===playMode)return;play(false);elapsedRef.current=0;setElapsed(0);setEnded(false);setPlayMode(next);seek(0)}
  function stop(i:number,v:Partial<Art["stops"][number]>){
   change({stops:art.stops.map((s,j)=>j===i?{...s,...v}:s)});
  }
  return <Dialog open onOpenChange={v=>{if(!v)close()}}>
   <DialogContent className="art-desk w-[min(1440px,calc(100vw-20px))]" onKeyDown={e=>e.stopPropagation()}>
-   <header><DialogTitle><Palette size={19}/>时间轴设计</DialogTitle>
+   <header><DialogTitle style={source?{minWidth:0,overflow:"hidden",textOverflow:"ellipsis"}:undefined}><Palette size={19}/>{source ? source.name : "时间轴设计"}</DialogTitle>
     <DialogDescription className="sr-only">实时预览当前栏目筛选后的事件。保存方案不改变日期和卡片位置。</DialogDescription>
-    <select aria-label="切换美术方案" value={active} onChange={e=>{const s=lib.list.find(t=>t.id===e.target.value);if(s)choose(s)}}>
+    {source ? <button onClick={close}>返回</button> : <>
+    {!initialArt&&<select aria-label="切换美术方案" value={active} onChange={e=>{const s=lib.list.find(t=>t.id===e.target.value);if(s)choose(s)}}>
      <option value="" disabled>我的方案 · {lib.list.length}</option>{lib.list.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}
-    </select>
-    <button onClick={()=>read(!viewOnly)}>{viewOnly?"继续设计":"沉浸浏览"}</button>
+    </select>}
+    <button onClick={()=>read(!viewOnly)}>{viewOnly?"继续设计":"沉浸浏览"}</button></>}
    </header>
    <div className={"art-main"+(viewOnly?" reading":"")}>
     <section className="art-view">
      <div className="art-scroll"><ArtScene art={art} items={visible} selected={current?.id||""} select={id=>go(items.findIndex(e=>e.id===id))}
       edit={!viewOnly&&tab===1} change={change} assets={urls} sample={sample}/></div>
      <div className="art-controls">
-      <button aria-label="上一条" disabled={!index} onClick={()=>go(index-1)}><ChevronLeft size={17}/></button>
-      <button disabled={items.length<2} onClick={()=>play(!playing)}>{playing?<Pause size={16}/>:<Play size={16}/>} {playing?"暂停":"播放回忆"}</button>
-      <button aria-label="下一条" disabled={index>=items.length-1} onClick={()=>go(index+1)}><ChevronRight size={17}/></button>
+      <button aria-label="上一条" data-playback-prev disabled={!playback||playback.frameIndex<=0} onClick={()=>stepPlayback(-1)}><ChevronLeft size={17}/></button>
+      <button data-playback-toggle disabled={!playbackPlan.frames.length} onClick={togglePlayback}>{playing?<Pause size={16}/>:<Play size={16}/>} {playing?"暂停":ended?"重新播放":elapsed>0?"继续":"播放回忆"}</button>
+      <button aria-label="下一条" data-playback-next disabled={!playback||playback.frameIndex>=playbackPlan.frames.length-1} onClick={()=>stepPlayback(1)}><ChevronRight size={17}/></button>
       <button disabled={!items.length} onClick={()=>{
        const i=items.findIndex(e=>e.date>=localDateValue());go(i<0?items.length-1:i);
       }}>今天</button>
-      <span>{items.length?index+1+" / "+items.length:"示例"}</span>
+      <select aria-label="回忆播放方式" data-playback-mode value={playMode} onChange={event=>changePlayMode(event.target.value as MemoryPlaybackMode)}><option value="single">逐条播放</option><option value="week">按周拼贴</option></select>
+      <span data-playback-counter>{playback?playback.frameIndex+1+" / "+playbackPlan.frames.length:"示例"}</span>
      </div>
-     {current&&<div className="art-caption">
-      {current.photo&&<img src={current.photo} alt=""/>}
-      <div><b>{current.date}　{current.title}</b><p>{current.note}</p></div>
-      <button onClick={()=>openItem(current.id)}>打开记录</button>
+     {playbackFrame&&<div className="memory-playback-bar" data-memory-playback={playMode} data-playback-state={playing?"playing":ended?"ended":elapsed>0?"paused":"idle"} data-playback-frame={playbackFrame.id} data-playback-date={playbackFrame.dateLabel}>
+      <div className="memory-playback-heading"><b><time data-playback-date dateTime={playbackFrame.dateStart||undefined}>{playbackFrame.dateLabel}</time></b><span>{playback?Math.round(playback.overallProgress*100):0}%</span></div>
+      <input data-playback-progress type="range" aria-label="回忆播放进度" min={0} max={playbackPlan.totalMs} step={10} value={Math.min(elapsed,playbackPlan.totalMs)} aria-valuetext={playbackFrame.dateLabel+" · "+Math.round((playback?.frameProgress??0)*100)+"%"} onChange={event=>seekPlayback(Number(event.target.value))}/>
+      <div className="memory-playback-time"><span data-playback-elapsed>{formatMemoryPlaybackTime(Math.min(elapsed,playbackPlan.totalMs))}</span><span>{formatMemoryPlaybackTime(playbackPlan.totalMs)}</span></div>
+     </div>}
+     {captionItem&&playbackFrame&&<div className={"art-caption"+(playMode==="week"?" has-collage":"")} data-playback-caption data-playback-frame={playbackFrame.id} data-playback-date={playbackFrame.dateLabel}>
+      {playMode==="week"?<div className="memory-week-collage" data-week-collage data-date-start={playbackFrame.dateStart} data-date-end={playbackFrame.dateEnd} data-photo-count={playbackPhotos.length}>
+       {playbackPhotos.length?playbackPhotos.map(item=><figure key={item.id} data-week-photo={item.id}><img src={item.photo} alt={item.title}/><figcaption><time>{item.date}</time><span>{item.title}</span></figcaption></figure>):<p>这一周没有照片，保留文字回忆。</p>}
+      </div>:playbackPhotos[0]?.photo?<img className="memory-playback-photo" data-playback-photo src={playbackPhotos[0].photo} alt={captionItem.title}/>:null}
+      <div className="memory-caption-copy"><b><time dateTime={playbackFrame.dateStart||undefined}>{playbackFrame.dateLabel}</time>　{captionItem.title}</b><p>{captionItem.note}</p></div>
+      {!boardItems&&!initialArt&&<button onClick={()=>openItem(captionItem.id)}>打开记录</button>}
      </div>}
     </section>
     {!viewOnly&&<section className="art-tools">
@@ -198,12 +252,13 @@ export function ArtDesk({events,important,close,openItem}:{events:TimelineEvent[
       </>}
       <label>动态效果<input type="checkbox" checked={art.motion} onChange={e=>change({motion:e.target.checked})}/></label>
      </div>
-     <footer><input aria-label="方案名称" placeholder="方案名称" value={title} onChange={e=>name(e.target.value)}/>
+     {onApply ? <footer><button onClick={close}>取消</button><button className="art-save" data-art-apply onClick={()=>onApply(art)}>应用到展示草稿</button></footer> : <footer><input aria-label="方案名称" placeholder="方案名称" value={title} onChange={e=>name(e.target.value)}/>
       <button onClick={()=>theme(0)}>恢复默认</button>
       {active&&<button onClick={()=>void save(true)} disabled={saving||!title.trim()}>另存</button>}
       <button className="art-save" onClick={()=>void save(false)} disabled={!ready||saving||!title.trim()}>保存方案</button>
+      {onShow&&<button disabled={!ready||saving||!title.trim()} onClick={()=>void save(false,true)} title="保存到旧版库，并创建独立展示方案">保存并展示</button>}
       {status&&<small role="status">{status}</small>}
-     </footer>
+     </footer>}
     </section>}
    </div>
   </DialogContent>

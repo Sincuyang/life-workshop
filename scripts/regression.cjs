@@ -470,6 +470,10 @@ console.log("Catalog category binding, draft exclusion and published versions pa
  assert.equal(usage.get("asset-4")[0].kind,"art");
  assert.match(usage.get("asset-1")[0].label,/主题画布「画布甲」/);
  assert.match(usage.get("asset-4")[0].label,/时间轴设计「方案甲」/);
+ const savedUsage=findSettingsAssetUsage([], [{id:"p",name:"艺术轴",display:{
+   background:{type:"image",imageAssetId:"bg"},art:{photo:"bg",node:{asset:"node"},overrides:{e:{asset:"other"}}}
+ }}]);
+ for(const id of ["bg","node","other"])assert.deepEqual(savedUsage.get(id).map(item=>item.key),["presentation:p"]);
  console.log("Settings asset usage covers canvas references, attachments and timeline art with deduplication");
 }
 

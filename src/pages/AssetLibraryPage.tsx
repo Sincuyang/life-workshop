@@ -1,15 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { liveQuery } from "dexie";
-import { Download, FileText, Film, Image as ImageIcon, Link2, Paperclip, RefreshCw, Search, Trash2, Unlink, Upload } from "lucide-react";
+import { Check, ListChecks, Star, X, Download, FileText, Film, Image as ImageIcon, Link2, Paperclip, RefreshCw, Search, Trash2, Unlink, Upload } from "lucide-react";
 import { db } from "../db";
 import { useAppStore } from "../store";
-import type { AssetRecord } from "../types";
-import { findSettingsAssetUsage, type AssetUsage } from "../lib/assetUsage";
+import type { AssetRecord, TimelineEvent } from "../types";
+import { findExploreAssetUsage, findSettingsAssetUsage, type AssetUsage } from "../lib/assetUsage";
 import { formatBytes, formatShortDate } from "../lib/utils";
 import { Button } from "../components/ui/button";
 
-const kindLabels: Record<AssetRecord["kind"], string> = { image: "图片", video: "视频", document: "文档", attachment: "附件" };
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "../components/ui/dialog";
+import { fileEntry, recordEntry, libraryTabs, type LibraryTab, type LibraryEntry } from "../lib/libraryEntries";
+import "./home.css";
+import "./library.css";
+
+const kindLabels = libraryTabs;
 const categories = ["未分类", "人物", "风景", "旅行", "学习", "项目", "文档", "其他"];
 
 function parseTags(value: string) {
@@ -19,7 +24,12 @@ function parseTags(value: string) {
 function useSettingsAssetUsage() {
   const [usage, setUsage] = useState<Map<string, AssetUsage[]>>(() => new Map());
   useEffect(() => {
-    const sub = liveQuery(() => db.settings.toArray()).subscribe((rows) => setUsage(findSettingsAssetUsage(rows)));
+    const sub = liveQuery(async () => {
+      const [rows, themes, memberships] = await Promise.all([db.settings.toArray(), db.exploreThemes.toArray(), db.exploreMemberships.toArray()]);
+      const merged = new Map(findSettingsAssetUsage(rows, await db.presentations.toArray()));
+      for (const [id, refs] of findExploreAssetUsage(themes, memberships)) merged.set(id, [...(merged.get(id) ?? []), ...refs]);
+      return merged;
+    }).subscribe(rows => setUsage(rows));
     return () => sub.unsubscribe();
   }, []);
   return usage;
@@ -32,57 +42,189 @@ function AssetIcon({ kind, className = "h-5 w-5" }: { kind: AssetRecord["kind"];
   return <Paperclip className={className} />;
 }
 
+function MediaViewer({ entries, initial, close }: { entries: LibraryEntry[]; initial: string; close: () => void }) {
+  const [key, setKey] = useState(initial);
+  const [failed, setFailed] = useState("");
+  const index = entries.findIndex(entry => entry.key === key);
+  const current = entries[index];
+  const move = (step: number) => setKey(entries[(index + step + entries.length) % entries.length].key);
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent className="home-surface library-viewer" onKeyDown={event => {
+      if (event.target instanceof HTMLVideoElement || entries.length < 2) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        move(event.key === "ArrowLeft" ? -1 : 1);
+      }
+    }}>
+      <DialogTitle className="truncate pr-10">{current?.title ?? "内容已变化"}</DialogTitle>
+      <DialogDescription>{current ? current.date + " · " + (index + 1) + " / " + entries.length : "请关闭后重新选择"}</DialogDescription>
+      {current && (failed === current.key ? <p role="alert">无法预览此文件，请下载后查看。</p> :
+        current.image ? <img src={current.image} alt={current.title} onError={() => setFailed(current.key)}/> :
+        <video controls playsInline key={current.key} src={current.video} onError={() => setFailed(current.key)}/>)}
+      {entries.length > 1 && <div className="flex justify-between">
+        <Button variant="secondary" className="h-11" onClick={() => move(-1)}>上一项</Button>
+        <Button variant="secondary" className="h-11" onClick={() => move(1)}>下一项</Button>
+      </div>}
+    </DialogContent>
+  </Dialog>;
+}
+
+function LibraryDetail({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width:1280px)").matches);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width:1280px)");
+    const resize = () => setWide(query.matches);
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
+  if (wide) return <aside data-asset-detail className="library-detail w-[340px] shrink-0 border-l bg-card">
+    <div className="flex items-center gap-2 border-b p-4">
+      <h2 className="min-w-0 flex-1 truncate font-semibold">{title}</h2>
+      <Button data-close-asset-detail variant="ghost" size="icon" aria-label="关闭详情" onClick={close}><X size={18}/></Button>
+    </div>
+    {children}
+  </aside>;
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent data-asset-detail className="home-surface library-detail library-sheet">
+      <DialogTitle className="truncate border-b p-4 pr-16">{title}</DialogTitle>
+      <DialogDescription className="sr-only">内容详情和关联信息</DialogDescription>
+      {children}
+    </DialogContent>
+  </Dialog>;
+}
+
 export function AssetLibraryPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { assets, assetRefs, assetUrls, events, importAssets, updateAssetMetadata, deleteAsset, attachAsset, removePhoto, replaceAsset, downloadAsset, selectEvent } = useAppStore();
+  const { assets, assetRefs, assetUrls, events, importAssets, updateAssetMetadata, deleteAsset, attachAsset, removePhoto, replaceAsset, downloadAsset, selectEvent, setActiveCollection, activeCollectionId, collections, favorites, setFavorites, contentRelations } = useAppStore();
   const uploadRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
-  const [kind, setKind] = useState<"all" | AssetRecord["kind"]>("all");
+  const [kind, setKind] = useState<LibraryTab>("all");
   const [category, setCategory] = useState("all");
   const [unusedOnly, setUnusedOnly] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("asset") ?? assets[0]?.id ?? null);
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(Boolean(searchParams.get("asset")));
+  const [favoriteOnly, setFavoriteOnly] = useState(false);
+  const [sort, setSort] = useState("recent");
+  const [preview, setPreview] = useState("");
+  const [batch, setBatch] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const requested = searchParams.get("asset");
+  const [selectedKey, setSelectedKey] = useState(requested ? "asset:" + requested : "");
   const [name, setName] = useState("");
   const [editCategory, setEditCategory] = useState("未分类");
   const [tagsInput, setTagsInput] = useState("");
   const [error, setError] = useState("");
   const settingUsage = useSettingsAssetUsage();
+  const favoriteKeys = useMemo(() => new Set(favorites), [favorites]);
+  const collection = collections.find(c => c.id === activeCollectionId);
+  const entries = useMemo(() => [
+    ...assets.map(asset => fileEntry(asset, assetUrls)),
+    ...events.filter(event => event.collectionId === activeCollectionId)
+      .map(event => recordEntry(event, assets, assetUrls)),
+  ], [events, activeCollectionId, assets, assetUrls]);
 
-  const selected = assets.find((asset) => asset.id === selectedId) ?? null;
+  const referenceCounts = useMemo(() => {
+    const counts = new Map<string, Set<string>>();
+    for (const ref of assetRefs) {
+      const ids = counts.get(ref.assetId) ?? new Set<string>();
+      ids.add(ref.eventId);
+      counts.set(ref.assetId, ids);
+    }
+    return counts;
+  }, [assetRefs]);
+
+  const filtered = useMemo(() => {
+    const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return entries.filter(entry => {
+      if (kind === "event" ? !entry.event : kind !== "all" && entry.kind !== kind) return false;
+      if (category !== "all" && entry.category !== category) return false;
+      if (favoriteOnly && !favoriteKeys.has(entry.key)) return false;
+      if (unusedOnly && (!entry.asset || referenceCounts.has(entry.asset.id) || settingUsage.has(entry.asset.id))) return false;
+      if (!words.length) return true;
+      const haystack = [entry.title, entry.event?.description, entry.category, entry.date, entry.label, ...entry.tags].join(" ").toLowerCase();
+      return words.every(word => haystack.includes(word));
+    }).sort((a,b) => sort === "title" ? a.title.localeCompare(b.title, "zh-CN")
+      : sort === "date" ? b.date.localeCompare(a.date) : b.created.localeCompare(a.created));
+  }, [entries, kind, category, search, favoriteOnly, favoriteKeys, unusedOnly, referenceCounts, settingUsage, sort]);
+
+  const media = filtered.filter(entry => entry.asset && (entry.image || entry.video));
+  if (preview && !media.some(entry => entry.key === preview)) {
+    const original = entries.find(entry => entry.key === preview);
+    if (original) media.unshift(original);
+  }
+  const selectedEntry = entries.find(entry => entry.key === selectedKey);
+  const selected = selectedEntry?.asset;
+  const record = selectedEntry?.event;
+  const chosen = filtered.filter(entry => picked.has(entry.key)).map(entry => entry.key);
+
   useEffect(() => {
-    const requested = searchParams.get("asset");
-    if (requested && assets.some((asset) => asset.id === requested)) { setSelectedId(requested); setMobileDetailOpen(true); }
-  }, [searchParams, assets]);
+    setPreview("");
+    setSelectedKey(requested ? "asset:" + requested : "");
+    setPicked(new Set());
+    setBatch(false);
+  }, [requested, activeCollectionId]);
+
   useEffect(() => {
-    if (!selected && assets.length) setSelectedId(assets[0].id);
     setName(selected?.name ?? "");
     setEditCategory(selected?.category ?? "未分类");
     setTagsInput(selected?.tags?.join(", ") ?? "");
+  }, [selected]);
+
+  function resetSelection() {
+    setPicked(new Set());
+    setSelectedKey("");
+    setNotice("");
+  }
+
+  function activate(entry: LibraryEntry) {
+    if (!batch) {
+      setSelectedKey(entry.key);
+      return;
+    }
+    setPicked(previous => {
+      const next = new Set(previous);
+      if (next.has(entry.key)) next.delete(entry.key);
+      else next.add(entry.key);
+      return next;
+    });
+  }
+
+  async function favorite(keys: string[], enabled: boolean) {
+    if (pending || !keys.length) return;
+    setPending(true);
     setError("");
-  }, [selectedId, selected, assets]);
+    try {
+      await setFavorites(keys, enabled);
+      if (batch) { setBatch(false); resetSelection(); }
+      setNotice(enabled ? "已收藏到本机" : "已取消收藏");
+    } catch {
+      setError("收藏保存失败，请重试。");
+    } finally {
+      setPending(false);
+    }
+  }
 
-  const referenceCount = (assetId: string) => new Set(assetRefs.filter((ref) => ref.assetId === assetId && ref.eventId).map((ref) => ref.eventId)).size;
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return assets.filter((asset) => {
-      if (kind !== "all" && asset.kind !== kind) return false;
-      if (category !== "all" && asset.category !== category) return false;
-      if (unusedOnly && (assetRefs.some((ref) => ref.assetId === asset.id) || settingUsage.has(asset.id))) return false;
-      if (!query) return true;
-      return [asset.name, asset.category, ...(asset.tags ?? [])].some((value) => value?.toLowerCase().includes(query));
-    }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [assets, assetRefs, search, kind, category, unusedOnly]);
+  async function locate(event: TimelineEvent) {
+    if (event.collectionId && event.collectionId !== activeCollectionId) await setActiveCollection(event.collectionId);
+    selectEvent(event.id);
+    navigate("/timeline");
+  }
 
+  const relatedFiles = record ? assets.filter(asset => asset.id === record.coverAssetId ||
+    assetRefs.some(ref => ref.eventId === record.id && ref.assetId === asset.id)) : [];
+  const relatedEvents = record ? events.filter(event => contentRelations.some(relation =>
+    relation.targetType === "event" && ((relation.sourceEventId === record.id && relation.targetId === event.id) ||
+      (relation.targetId === record.id && relation.sourceEventId === event.id)))) : [];
   const selectedRefs = selected ? assetRefs.filter((ref) => ref.assetId === selected.id) : [];
   const selectedSettingRefs = selected ? settingUsage.get(selected.id) ?? [] : [];
   const selectedInUse = selectedRefs.length > 0 || selectedSettingRefs.length > 0;
   const selectedEvents = [...new Set(selectedRefs.map((ref) => ref.eventId).filter(Boolean))].map((eventId) => events.find((event) => event.id === eventId)).filter(Boolean);
   const availableEvents = events.filter((event) => !selectedRefs.some((ref) => ref.eventId === event.id));
-  const availableCategories = [...new Set([...categories, ...assets.map((asset) => asset.category).filter(Boolean)])];
+  const availableCategories = [...new Set([...categories, ...entries.map(entry => entry.category).filter(Boolean)])];
   function usageLabel(assetId: string) {
-    const eventCount = referenceCount(assetId);
+    const eventCount = referenceCounts.get(assetId)?.size ?? 0;
     const settingCount = settingUsage.get(assetId)?.length ?? 0;
     if (eventCount && settingCount) return `被 ${eventCount} 个事件、${settingCount} 处创作引用`;
     if (eventCount) return `被 ${eventCount} 个事件使用`;
@@ -91,50 +233,150 @@ export function AssetLibraryPage() {
   }
 
   async function upload(files: File[]) {
+    setError("");
+    setNotice("");
     const valid = files.filter((file) => file.size <= 25 * 1024 * 1024);
     if (valid.length !== files.length) setError("已跳过超过 25 MB 的文件。");
-    if (valid.length) await importAssets(valid);
+    if (!valid.length) return;
+    try {
+      await importAssets(valid);
+      setNotice("已导入 " + valid.length + " 份素材");
+    } catch {
+      setError("导入失败，请检查存储空间。");
+    }
   }
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="home-surface library-page">
       <main className="scrollbar-thin min-w-0 flex-1 overflow-auto">
-        <div className="mx-auto w-full max-w-[1080px] px-4 py-5 lg:px-8">
-          <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-            <div><h2 className="text-lg font-semibold">我的素材</h2><p className="mt-1 text-sm text-muted-foreground">图片、视频、文档和附件只需保存一份，可被多个事件重复使用。</p></div>
-            <Button onClick={() => uploadRef.current?.click()}><Upload className="h-4 w-4" />上传素材</Button>
-            <input ref={uploadRef} data-asset-upload type="file" accept="image/*,video/*,.pdf,.txt,.md,.csv,.doc,.docx,.xls,.xlsx,.zip" multiple className="hidden" onChange={(e) => { void upload(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+        <div className="library-content">
+          <div className="library-heading">
+            <div className="min-w-0">
+              <p className="truncate text-sm text-muted-foreground">全部素材 · {collection?.name} 的记录</p>
+              <h2 className="mt-1 text-2xl font-semibold sm:text-3xl">我的收藏空间</h2>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="secondary" aria-pressed={batch} disabled={pending} onClick={() => { resetSelection(); setBatch(!batch); }}>
+                <ListChecks size={18}/>{batch ? "取消多选" : "多选"}
+              </Button>
+              <Button onClick={() => uploadRef.current?.click()}><Upload size={17}/>上传素材</Button>
+              <input ref={uploadRef} data-asset-upload type="file" accept="image/*,video/*,.pdf,.txt,.md,.csv,.doc,.docx,.xls,.xlsx,.zip" multiple hidden
+                onChange={e => { void upload(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+            </div>
           </div>
-          {error && <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>}
-          <div className="mb-5 flex flex-wrap items-center gap-2">
-            <label className="relative min-w-0 basis-full lg:min-w-48 lg:flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input type="search" aria-label="搜索素材" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索名称、分类或标签" className="h-9 w-full rounded-lg border bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring" /></label>
-            <div className="flex w-full max-w-full overflow-x-auto rounded-xl bg-secondary p-1 sm:w-auto">{(["all", "image", "video", "document", "attachment"] as const).map((value) => <button key={value} aria-pressed={kind === value} data-kind-filter={value} onClick={() => setKind(value)} className={`h-9 shrink-0 rounded-lg px-2 text-xs sm:px-2.5 font-medium ${kind === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:bg-secondary"}`}>{value === "all" ? "全部" : kindLabels[value]}</button>)}</div>
-            <select aria-label="按素材分类筛选" value={category} onChange={(e) => setCategory(e.target.value)} className="h-10 min-w-0 max-w-[55%] flex-1 rounded-lg border bg-card px-2.5 text-xs outline-none sm:flex-none"><option value="all">全部分类</option>{availableCategories.map((item) => <option key={item}>{item}</option>)}</select>
-            <label className="flex h-10 cursor-pointer items-center gap-2 px-2 text-xs"><input data-unused-filter className="h-4 w-4" type="checkbox" checked={unusedOnly} onChange={(e) => setUnusedOnly(e.target.checked)} />仅未使用</label>
+          <div className="library-search">
+            <label className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 text-muted-foreground" size={18}/>
+              <input type="search" aria-label="搜索素材和记录" value={search} onChange={e => {resetSelection(); setSearch(e.target.value);}}
+                placeholder="搜索名称、日期、标签或正文" className="h-11 w-full rounded-xl border bg-card pl-10 pr-2 text-sm"/>
+            </label>
+            <button className="library-filter" aria-pressed={favoriteOnly} onClick={() => {resetSelection(); setFavoriteOnly(!favoriteOnly);}}>
+              <Star size={17} fill={favoriteOnly ? "currentColor" : "none"}/>收藏
+            </button>
           </div>
-      <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground"><span>显示 {filtered.length} / {assets.length} 个素材</span><span>{assetRefs.length} 条事件引用 · {settingUsage.size} 个素材被创作引用</span></div>
-      {filtered.length > 0 ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{filtered.map((asset) => { const usage = usageLabel(asset.id); const active = selectedId === asset.id; return <button key={asset.id} data-asset-id={asset.id} onClick={() => { setSelectedId(asset.id); setMobileDetailOpen(true); }} className={`overflow-hidden rounded-xl border bg-card text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-panel ${active ? "border-primary ring-2 ring-primary/15" : ""}`}><div className="relative grid aspect-[4/3] place-items-center overflow-hidden bg-muted">{asset.kind === "image" ? <img src={assetUrls[asset.id]} alt={asset.name} className="h-full w-full object-cover" /> : asset.kind === "video" ? <video src={assetUrls[asset.id]} muted preload="metadata" className="h-full w-full object-cover" /> : <AssetIcon kind={asset.kind} className="h-9 w-9 text-muted-foreground" />}<span className="absolute left-2 top-2 rounded bg-slate-900/70 px-1.5 py-0.5 text-xs text-white">{kindLabels[asset.kind]}</span></div><div className="p-2.5"><strong className="block truncate text-xs font-semibold">{asset.name}</strong><div className="mt-1.5 flex items-center justify-between text-xs text-muted-foreground"><span>{formatBytes(asset.size)}</span><span>{usage}</span></div>{asset.tags?.length > 0 && <div className="mt-2 flex gap-1 overflow-hidden">{asset.tags.slice(0, 3).map((tag) => <span key={tag} className="rounded bg-accent px-1.5 py-0.5 text-xs text-accent-foreground">#{tag}</span>)}</div>}</div></button>; })}</div> : <div className="grid min-h-64 place-items-center rounded-2xl bg-card px-4 text-center"><div><AssetIcon kind="image" className="mx-auto mb-3 h-9 w-9 text-muted-foreground" /><h3 className="text-sm font-semibold">没有符合条件的素材</h3><p className="mt-1 text-xs text-muted-foreground">调整搜索筛选，或上传新的资料。</p></div></div>}
+          <div className="library-tabs" role="group" aria-label="内容类型">
+            {(Object.keys(libraryTabs) as LibraryTab[]).map(value =>
+              <button key={value} aria-pressed={kind === value} data-kind-filter={value} onClick={() => {
+                resetSelection(); setKind(value);
+                if (value === "diary" || value === "event") setUnusedOnly(false);
+              }}>{libraryTabs[value]}</button>)}
+          </div>
+          <div className="library-filters">
+            <select aria-label="按素材分类筛选" value={category} onChange={e => {resetSelection(); setCategory(e.target.value);}}>
+              <option value="all">全部分类</option>{availableCategories.map(item => <option key={item}>{item}</option>)}
+            </select>
+            <select aria-label="排序" value={sort} onChange={e => setSort(e.target.value)}>
+              <option value="recent">最近加入</option><option value="date">记录或导入日期</option><option value="title">按名称</option>
+            </select>
+            {kind !== "diary" && kind !== "event" && <label className="flex min-h-11 cursor-pointer items-center gap-2">
+              <input data-unused-filter className="h-4 w-4" type="checkbox" checked={unusedOnly} onChange={e => {resetSelection(); setUnusedOnly(e.target.checked);}}/>仅未使用素材
+            </label>}
+            <span className="ml-auto text-muted-foreground">{filtered.length} 项</span>
+            {!!media.length && !batch && <Button variant="secondary" onClick={() => setPreview(media[0].key)}><ImageIcon size={16}/>浏览影像</Button>}
+          </div>
+          {kind === "diary" && <p className="mb-3 text-sm text-muted-foreground">日记展示记录日历中的普通记录。</p>}
+          {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
+          {notice && <p role="status" className="mb-3 text-sm text-primary">{notice}</p>}
+          {filtered.length ? <div className="library-grid">
+            {filtered.map(entry => {
+              const checked = batch ? picked.has(entry.key) : selectedKey === entry.key;
+              const starred = favoriteKeys.has(entry.key);
+              return <article key={entry.key} data-library-kind={entry.kind} className="library-card" data-selected={checked}>
+                <button className="library-open" aria-pressed={checked} disabled={pending}
+                  data-asset-id={entry.asset?.id} data-library-event={entry.event?.id} onClick={() => activate(entry)}>
+                  <span className="library-preview">
+                    {entry.image ? <img loading="lazy" src={entry.image} alt=""/> :
+                      entry.video ? <video src={entry.video} muted playsInline preload="metadata"/> :
+                      entry.event ? <span className="library-quote">{entry.event.description || entry.event.title}</span> :
+                      <AssetIcon kind={entry.asset.kind} className="h-10 w-10"/>}
+                    <span className="library-label">{entry.kind === "diary" ? "日记" : entry.label}</span>
+                    {batch && <span className="library-check">{checked && <Check size={18}/>}</span>}
+                  </span>
+                  <span className="block p-3">
+                    <strong className="block truncate">{entry.title}</strong>
+                    <span className="mt-1 block truncate text-xs text-muted-foreground">{entry.date} · {entry.category}</span>
+                    <span className="mt-1 block truncate text-xs text-muted-foreground">
+                      {entry.asset ? usageLabel(entry.asset.id) : entry.event.description || entry.label}
+                    </span>
+                    {!!entry.tags.length && <span className="mt-2 block truncate text-xs text-primary">{entry.tags.map(tag => "#" + tag).join("  ")}</span>}
+                  </span>
+                </button>
+                {!batch && <button className="library-star" aria-label={(starred ? "取消收藏 " : "收藏 ") + entry.title}
+                  disabled={pending} aria-pressed={starred} onClick={() => void favorite([entry.key], !starred)}>
+                  <Star size={17} fill={starred ? "currentColor" : "none"}/>
+                </button>}
+              </article>;
+            })}
+          </div> : <div className="grid min-h-56 place-items-center rounded-2xl border border-dashed bg-card p-6 text-center">
+            <div><ImageIcon className="mx-auto mb-3 text-muted-foreground"/><h3 className="mb-3 font-semibold">{favoriteOnly ? "没有匹配的收藏" : "没有符合条件的内容"}</h3>
+              <Button variant="secondary" onClick={() => {resetSelection(); setCategory("all"); setKind("all"); setSearch(""); setUnusedOnly(false); setFavoriteOnly(false);}}>清除筛选</Button>
+            </div>
+          </div>}
+          {batch && <div className="library-batch" role="group" aria-label="批量操作">
+            <span className="text-sm">已选 {chosen.length}</span>
+            <Button variant="ghost" disabled={!filtered.length || pending} onClick={() => setPicked(new Set(chosen.length === filtered.length ? [] : filtered.map(e => e.key)))}>
+              {chosen.length && chosen.length === filtered.length ? "取消全选" : "全选"}
+            </Button>
+            <Button className="ml-auto" disabled={pending || !chosen.length} onClick={() => void favorite(chosen,!favoriteOnly)}>
+              {favoriteOnly ? "取消收藏" : "批量收藏"}
+            </Button>
+          </div>}
         </div>
       </main>
-      {mobileDetailOpen && <div className="fixed inset-0 z-30 bg-slate-950/35 xl:hidden" onClick={() => setMobileDetailOpen(false)} />}
-      <aside data-asset-detail className={`${mobileDetailOpen ? "fixed inset-x-0 bottom-0 z-40 flex max-h-[86vh] rounded-t-2xl border-t shadow-2xl" : "hidden xl:flex"} w-full shrink-0 flex-col border-l bg-card xl:static xl:inset-auto xl:z-auto xl:max-h-none xl:w-[330px] xl:rounded-none xl:border-t-0 xl:shadow-none`}>
-        {selected ? <>
-          <div className="flex items-start justify-between gap-2 border-b px-4 py-3"><div className="min-w-0"><span className="text-xs font-medium text-muted-foreground">素材详情</span><h2 className="mt-0.5 truncate text-base font-semibold">{selected.name}</h2></div><button data-close-asset-detail onClick={() => setMobileDetailOpen(false)} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary xl:hidden">×</button></div>
-          <div className="scrollbar-thin flex-1 space-y-4 overflow-auto p-4">
-            <div className="grid aspect-video place-items-center overflow-hidden rounded-lg border bg-muted">{selected.kind === "image" ? <img src={assetUrls[selected.id]} alt="" className="h-full w-full object-contain" /> : selected.kind === "video" ? <video src={assetUrls[selected.id]} controls className="h-full w-full object-contain" /> : <AssetIcon kind={selected.kind} className="h-12 w-12 text-muted-foreground" />}</div>
+      {preview && <MediaViewer entries={media} initial={preview} close={() => setPreview("")}/>}
+      {selectedEntry && <LibraryDetail title={selectedEntry.title} close={() => setSelectedKey("")}>
+        {error && <p role="alert" className="px-4 pt-3 text-sm text-destructive">{error}</p>}
+        {record && <div className="space-y-4 p-4 text-sm">
+          {selectedEntry.image && <img className="max-h-72 w-full rounded-xl object-contain" src={selectedEntry.image} alt={record.title}/>}
+          {selectedEntry.video && <video controls playsInline className="max-h-72 w-full" src={selectedEntry.video}/>}
+          <p className="text-muted-foreground">{selectedEntry.label} · {record.date} · {record.category}</p>
+          <p className="whitespace-pre-wrap break-words">{record.description}</p>
+          <p className="break-words text-primary">{record.tags?.map(tag => "#" + tag).join(" ")}</p>
+          <Button onClick={() => void locate(record)}>在时间线定位</Button>
+          {record.studioId && <Button className="ml-2" variant="secondary" onClick={() => navigate("/studio?board=" + encodeURIComponent(record.studioId!))}>关联作品</Button>}
+          <h3 className="font-semibold">关联素材 · {relatedFiles.length}</h3>
+          {relatedFiles.map(file => <button key={file.id} className="flex min-h-11 w-full items-center gap-2 rounded-xl border p-2" onClick={() => setSelectedKey("asset:" + file.id)}>
+            <AssetIcon kind={file.kind}/><span className="truncate">{file.name}</span></button>)}
+          <h3 className="font-semibold">关联事件 · {relatedEvents.length}</h3>
+          {relatedEvents.map(event => <button key={event.id} className="block min-h-11 w-full truncate text-left text-primary" onClick={() => void locate(event)}>{event.date} · {event.title}</button>)}
+        </div>}
+        {selected && <>
+          <div className="space-y-4 p-4">
+            <div className="grid aspect-video grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden rounded-lg border bg-muted">{selected.kind === "image" ? <button className="h-full w-full min-h-0" aria-label="查看完整照片" onClick={() => {setSelectedKey("");setPreview("asset:" + selected.id);}}>
+              <img src={assetUrls[selected.id]} alt={selected.name} className="h-full w-full object-contain"/>
+            </button> : selected.kind === "video" ? <video src={assetUrls[selected.id]} playsInline controls className="h-full w-full object-contain" /> : <AssetIcon kind={selected.kind} className="h-12 w-12 text-muted-foreground" />}</div>
             <div className="grid grid-cols-2 gap-2 text-xs"><div className="rounded-lg border bg-background p-2.5"><span className="block text-xs text-muted-foreground">类型</span><strong className="mt-0.5 block font-medium">{kindLabels[selected.kind]}</strong></div><div className="rounded-lg border bg-background p-2.5"><span className="block text-xs text-muted-foreground">大小</span><strong className="mt-0.5 block font-medium">{formatBytes(selected.size)}</strong></div></div>
             <label className="grid gap-1.5 text-xs font-medium">素材名称<input data-asset-name value={name} onChange={(e) => setName(e.target.value)} onBlur={() => { if (name.trim()) void updateAssetMetadata(selected.id, { name: name.trim(), category: editCategory, tags: parseTags(tagsInput) }); }} className="h-9 rounded-lg border bg-background px-2.5 text-xs font-normal outline-none focus:ring-2 focus:ring-ring" /></label>
             <div className="grid grid-cols-2 gap-2"><label className="grid gap-1.5 text-xs font-medium">分类<select data-asset-category value={editCategory} onChange={(e) => { setEditCategory(e.target.value); void updateAssetMetadata(selected.id, { name: name.trim() || selected.name, category: e.target.value, tags: parseTags(tagsInput) }); }} className="h-9 rounded-lg border bg-background px-2 text-xs font-normal outline-none">{availableCategories.map((item) => <option key={item}>{item}</option>)}</select></label><label className="grid gap-1.5 text-xs font-medium">标签<input data-asset-tags value={tagsInput} onChange={(e) => { const value = e.target.value; setTagsInput(value); void updateAssetMetadata(selected.id, { name: name.trim() || selected.name, category: editCategory, tags: parseTags(value) }); }} placeholder="逗号分隔" className="h-9 rounded-lg border bg-background px-2 text-xs font-normal outline-none" /></label></div>
             <div className="grid grid-cols-2 gap-2"><Button size="sm" variant="secondary" onClick={() => replaceRef.current?.click()}><RefreshCw className="h-3.5 w-3.5" />替换文件</Button><Button size="sm" variant="secondary" onClick={() => void downloadAsset(selected.id)}><Download className="h-3.5 w-3.5" />下载</Button></div>
-            <input ref={replaceRef} type="file" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) { if (file.size > 25 * 1024 * 1024) setError("单个文件不能超过 25 MB。"); else void replaceAsset(selected.id, file); } }} />
-            <section><div className="mb-2 flex items-center justify-between text-xs font-medium"><span>被哪些事件引用</span><span className="font-normal text-muted-foreground">{selectedEvents.length} 个</span></div>{selectedEvents.length ? <div className="space-y-1.5">{selectedEvents.map((event) => event && <div key={event.id} className="flex items-center gap-2 rounded-lg border bg-background px-2.5 py-2"><button onClick={() => { selectEvent(event.id); navigate("/timeline"); }} className="min-w-0 flex-1 text-left"><strong className="block truncate text-xs font-medium">{event.title}</strong><span className="text-xs text-muted-foreground">{event.date}</span></button><button data-unlink-event={event.id} title="解除关联" onClick={() => void removePhoto(event.id, selected.id)} className="rounded p-1 text-destructive hover:bg-destructive/10"><Unlink className="h-3.5 w-3.5" /></button></div>)}</div> : <p className="rounded-lg border border-dashed px-3 py-3 text-center text-xs text-muted-foreground">未关联任何事件，可从下方添加到事件。</p>}</section>
-            {selectedSettingRefs.length > 0 && <section data-asset-setting-refs><div className="mb-2 flex items-center justify-between text-xs font-medium"><span>还被哪些创作引用</span><span className="font-normal text-muted-foreground">{selectedSettingRefs.length} 处</span></div><div className="space-y-1.5">{selectedSettingRefs.map((ref) => <div key={`${ref.key}:${ref.kind}:${ref.label}`} className="rounded-lg border bg-background px-2.5 py-2 text-xs">{ref.label}</div>)}</div><p className="mt-2 text-xs text-muted-foreground">请先在对应画布或时间轴设计中移除引用，再删除素材。</p></section>}
+            <input ref={replaceRef} type="file" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) { if (file.size > 25 * 1024 * 1024) setError("单个文件不能超过 25 MB。"); else void replaceAsset(selected.id, file).catch(() => setError("替换文件失败")); } }} />
+            <section><div className="mb-2 flex items-center justify-between text-xs font-medium"><span>被哪些事件引用</span><span className="font-normal text-muted-foreground">{selectedEvents.length} 个</span></div>{selectedEvents.length ? <div className="space-y-1.5">{selectedEvents.map((event) => event && <div key={event.id} className="flex items-center gap-2 rounded-lg border bg-background px-2.5 py-2"><button onClick={() => { void locate(event); }} className="min-w-0 flex-1 text-left"><strong className="block truncate text-xs font-medium">{event.title}</strong><span className="text-xs text-muted-foreground">{event.date}</span></button><button data-unlink-event={event.id} title="解除关联" onClick={() => void removePhoto(event.id, selected.id)} className="rounded p-1 text-destructive hover:bg-destructive/10"><Unlink className="h-3.5 w-3.5" /></button></div>)}</div> : <p className="rounded-lg border border-dashed px-3 py-3 text-center text-xs text-muted-foreground">未关联任何事件，可从下方添加到事件。</p>}</section>
+            {selectedSettingRefs.length > 0 && <section data-asset-setting-refs><div className="mb-2 flex items-center justify-between text-xs font-medium"><span>还被哪些创作或主题引用</span><span className="font-normal text-muted-foreground">{selectedSettingRefs.length} 处</span></div><div className="space-y-1.5">{selectedSettingRefs.map((ref) => <div key={`${ref.key}:${ref.kind}:${ref.label}`} className="rounded-lg border bg-background px-2.5 py-2 text-xs">{ref.label}</div>)}</div><p className="mt-2 text-xs text-muted-foreground">请先在对应画布、时间轴设计或探索主题中移除引用，再删除素材。</p></section>}
             {availableEvents.length > 0 && <section><div className="mb-2 text-xs font-medium">关联到其他事件</div><div className="space-y-1.5">{availableEvents.map((event) => <div key={event.id} className="flex items-center gap-2 rounded-lg border bg-background px-2.5 py-2"><span className="min-w-0 flex-1"><strong className="block truncate text-xs font-medium">{event.title}</strong><span className="text-xs text-muted-foreground">{event.date}</span></span><Button data-attach-event={event.id} size="sm" variant="secondary" className="h-7 px-2 text-xs" onClick={() => void attachAsset(event.id, selected.id)}><Link2 className="h-3 w-3" />关联</Button></div>)}</div></section>}
-            <Button data-delete-asset size="sm" variant="destructive" className="w-full" disabled={selectedInUse} title={selectedInUse ? "仍有事件或创作引用，先解除或移除引用后才能删除" : "删除未使用素材"} onClick={() => { if (window.confirm(`永久删除“${selected.name}”？`)) void deleteAsset(selected.id); }}><Trash2 className="h-3.5 w-3.5" />{selectedInUse ? "仍有引用，无法删除" : "删除素材"}</Button>
+            <Button data-delete-asset size="sm" variant="destructive" className="w-full" disabled={selectedInUse} title={selectedInUse ? "仍有事件、创作或探索主题引用，先解除或移除引用后才能删除" : "删除未使用素材"} onClick={() => { if (window.confirm(`永久删除“${selected.name}”？`)) void deleteAsset(selected.id); }}><Trash2 className="h-3.5 w-3.5" />{selectedInUse ? "仍有引用，无法删除" : "删除素材"}</Button>
             <p className="text-xs text-muted-foreground">更新时间：{formatShortDate(selected.updatedAt ?? selected.createdAt)}</p>
           </div>
-        </> : <div className="grid flex-1 place-items-center p-6 text-center text-sm text-muted-foreground">选择一个素材查看详情</div>}
-      </aside>
+        </>}
+      </LibraryDetail>}
     </div>
   );
 }

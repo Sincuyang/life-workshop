@@ -1,3 +1,5 @@
+import { Track } from "../../components/ArtScene";
+import { ArtMark, useArtColors } from "./PresentationArt";
 import {EventNode} from "./TimelineSvg";
 import {RoundDate} from "./RoundDate";
 import {StudioLine,mainSkin} from "../../components/StudioLine";
@@ -23,6 +25,8 @@ export function TimelineScaleOverlay({
   presentation: PresentationRecord;
   thickness: number;
 }) {
+  const art = presentation.display?.art;
+  const colors = useArtColors(art, events);
   if (!viewport.width || !viewport.height) return null;
   const custom=mainSkin();
   const viewStartX = -camera.panX / camera.zoom;
@@ -51,7 +55,7 @@ export function TimelineScaleOverlay({
   >
     <defs>
       <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY}>
-        {repeatedColors.map((color, index) => <stop
+        {colors ? colors.map(({color,at},i) => <stop key={i} data-axis-color={color} offset={at/100} stopColor={color}/>) : repeatedColors.map((color, index) => <stop
           key={`${presentation.theme}-${index}`}
           data-axis-color={color}
           offset={repeatedColors.length <= 1 ? 0 : index / (repeatedColors.length - 1)}
@@ -62,7 +66,9 @@ export function TimelineScaleOverlay({
 
     {lineEnd > lineStart && <>
       <line data-timeline-axis-visible x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY} stroke="none" strokeWidth={thickness / camera.zoom} opacity="0" />
-      {custom?<StudioLine x={lineStart} y={axisScreenY} u={lineEnd} v={axisScreenY} s={{...custom,shape:"直线"}}/>:<line data-screen-axis x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY} stroke={`url(#${gradientId})`} strokeWidth={thickness} strokeLinecap="round" />}
+      {art ? <g data-screen-axis data-art-axis={art.theme}>
+        <Track art={art} points={[{x:lineStart,y:axisScreenY},{x:lineEnd,y:axisScreenY}]} paint={`url(#${gradientId})`} track={0}/>
+      </g> : custom?<StudioLine x={lineStart} y={axisScreenY} u={lineEnd} v={axisScreenY} s={{...custom,shape:"直线"}}/>:<line data-screen-axis x1={lineStart} y1={axisScreenY} x2={lineEnd} y2={axisScreenY} stroke={`url(#${gradientId})`} strokeWidth={thickness} strokeLinecap="round" />}
     </>}
 
     {scale.ticks.map((tick) => {
@@ -81,12 +87,14 @@ export function TimelineScaleOverlay({
       />;
     })}
 
-    {events.map(event=>{
+    {events.map((event,index)=>{
       const x=camera.panX+dateToAxisX(event.date)*camera.zoom;
       if(x< -12||x>viewport.width+12)return null;
       const selected=event.id===selectedId;
       return <g key={event.id} transform={"translate("+x+" "+(axisScreenY-AXIS.y)+")"}>
-        <EventNode event={event} nx={0} u={1} selected={selected} nodeStyle={presentation.display?.axis.nodeStyle}/>
+        {art ? <g transform={"translate(0 " + AXIS.y + ")"}>
+          <ArtMark art={art} event={event} selected={selected} color={colors?.[index % colors.length]?.color} ring={presentation.display?.axis.nodeStyle === "ring"}/>
+        </g> : <EventNode event={event} nx={0} u={1} selected={selected} nodeStyle={presentation.display?.axis.nodeStyle}/>}
       </g>
     })}
     {scale.labels.map((label) => {
