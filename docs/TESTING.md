@@ -319,3 +319,10 @@ K40 审查时实测摘要（历史）：runner `typecheck` exit0、`context` exi
 - 主工作区 `artifacts/test-results/` 内的 `2026-12-27T13-22-38-447Z-test` 和 `2026-12-27T13-27-35-803Z-test` 记录两轮完整 `npm test` 通过，每轮 13 个脚本。类型报告为 `2026-12-27T13-22-42-950Z-typecheck`，构建日志为 `artifacts/K47-build.log`，有既有包体提示。
 - K47 独立工作树的临时 Edge 测试使用主工作区 5173 服务。首次打开 Studio 时依赖返回 504，重新生成 Vite 缓存后原脚本通过，覆盖桌面、移动、平板和合成迁移。两次报告位于该工作树的 `artifacts/test-results/`，目录分别为 `2026-12-27T13-21-57-890Z-browser-explore-persistence` 和 `2026-12-27T13-26-11-238Z-browser-explore-persistence`。
 - K48 隔离夹具后，在集成基线 `fe9a390` 运行 `node scripts/project-state-regression.cjs`，退出码 0。
+
+## K48–K50 · 2026-12-27 · 多会话本地整合验证
+
+- npm test 增加 node scripts/parallel-regression.cjs，也可单跑 npm run test:parallel。临时独立 Git 仓库，三进程抢占含中文、大小写和分隔符差异的文件，两任务成功。验证错会话、错分支、越界、待审重叠、依赖、提交变动、自审和错误证据的拒绝。验证独立端口、暂停与释放后恢复、退回重审、合入失败后修订、模拟 Git 已推进但共享状态未落盘的恢复、双任务整合和镜像显式发布。原租约测试先验证真实状态，再在固定夹具上运行，不依赖 K01/K09 未来生命周期。
+- 真实两个 Codex 执行会话从 9f4d8a9 开发 K49、K50，端口 5200 和 5201。K49 验收期间真实分发受到阻断。K50 已占用端口返回 D_environment_port_conflict，原服务保留；默认沙箱中 Edge Runtime.enable 超时，使用本地隔离配置复验。K50 工作树 artifacts/test-results 下 2026-12-27T13-33-43-264Z-media-fixture、13-33-52-794Z-browser-explore-persistence、13-35-06-063Z-browser-explore-polish 均为 exit 0。
+- 集成目录 fe9a390 默认 5173 解析正确，独立 5286 的 13-37-26-238Z-media-fixture 和 13-38-05-211Z-browser-explore-persistence 通过。覆盖模拟 Dexie v10→v11、桌面、390、320、820、844 视口。K48 工作树在 5287 用 scripts/dev.cjs 启动，临时 Edge 下 memory-playback 与 showcase-playback 通过，见 artifacts/K48-port-1798378945563、artifacts/visual/replay-1798378972755。
+- 主目录 0b9fc61 的 artifacts/test-results/2026-12-27T13-45-48-082Z-test、13-46-40-155Z-typecheck、13-46-59-135Z-context 均 exit 0。npm run build -- --outDir artifacts/K48-integrated-build 通过，日志 artifacts/K48-integrated-build.log，有包体警告。未全跑旧版每一支页面冒烟、实体 Android、生产服务或远程 CI。按各自模块风险继续验收。
