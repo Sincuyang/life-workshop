@@ -117,6 +117,21 @@ async function run() {
     assert.equal(await js(`!!document.querySelector('[data-journal-editor]')`), false, "today shortcut does not open or modify record");
     await until(async () => (await state()).header === label(todayMonth), "today heading");
     s = await state(); assert.equal(s.todayVisible, true, "today date is visible after shortcut"); assert.equal(s.todayPressed, "false", "today shortcut does not select today"); assert.equal(s.selected.length, 0, "previously selected leap day is offscreen but unchanged");
+    // Browsing today must leave the selected date visible even if its cell is off screen.
+    const selectedWrite = "[data-journal-write-selected]";
+    const todayWrite = "[data-journal-write-today]";
+    assert.match(await js(`document.querySelector('${selectedWrite}').innerText`), /2028-02-29/);
+    const dismissDraft = async () => {
+      for (const type of ["keyDown","keyUp"]) {
+        await send("Input.dispatchKeyEvent", { type, key:"Escape", code:"Escape", windowsVirtualKeyCode:27 });
+      }
+      await until(() => js("!document.querySelector('[data-journal-editor]')"), "close blank draft");
+    };
+    await click(selectedWrite);
+    assert.match(await js("document.querySelector('[data-journal-editor]').textContent"), /2028-02-29/);
+    assert.equal(await js("document.querySelector('[data-journal-editor] input.journal-field').value"), "");
+    await dismissDraft();
+    assert.deepEqual(await storeEvents(), events);
     // Return to the prior month: the selected date is still marked; then explicitly clicking today selects it.
     await click("[data-calendar-jump-open]"); await until(() => js(`!!document.querySelector('[data-calendar-jump]')`), "jump reopen");
     await setVal("[data-calendar-jump-year]", "2028", "change"); await setVal("[data-calendar-jump-month]", "2", "change"); await click("[data-calendar-jump-go]");
@@ -130,6 +145,30 @@ async function run() {
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(250);
     assert.equal(await js(`!!document.querySelector('[data-journal-editor]')`), false);
 
+    assert.equal(await js(`!!document.querySelector('${todayWrite}')`), false);
+    await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 1, mobile: true });
+    await sleep(350);
+    const other = await js(`[...document.querySelectorAll('[data-day]')].find(el=>el.dataset.day!=='${today}' && el.dataset.day.startsWith('${todayMonth}'))?.dataset.day`);
+    assert.ok(other);
+    await click(`[data-day="${other}"]`);
+    await dismissDraft();
+    await click("[data-calendar-today]", 450);
+    for (const selector of [todayWrite, selectedWrite]) {
+      const rect = await rectOf(selector);
+      assert.ok(rect && await js(`(()=>{const el=document.querySelector('${selector}'), r=el.getBoundingClientRect();
+        return r.left>=0 && r.right<=innerWidth && r.height>=44 && el.contains(document.elementFromPoint(${rect.cx},${rect.cy}));})()`));
+    }
+    await shot("journal-write-dates.png");
+    await click(todayWrite);
+    assert.match(await js("document.querySelector('[data-journal-editor]').textContent"), new RegExp(today));
+    assert.equal(await js("document.querySelector('[data-journal-editor] input.journal-field').value"), "");
+    await setVal("[data-journal-editor] input.journal-field", "今日独立记录");
+    await click("[data-save-journal]", 380);
+    await until(() => js("!document.querySelector('[data-journal-editor]')"), "today draft saved");
+    const afterWrite = await storeEvents();
+    assert.equal(afterWrite.length, events.length + 1);
+    assert.equal(afterWrite.find(e => e.title === "今日独立记录")?.date, today);
+    assert.deepEqual(afterWrite.find(e => e.id === edited.id), edited);
     // Mobile: same continuous native scroller, touch-sized days, real touch swipe drives months and inertia remains browser-native.
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await sleep(700);
