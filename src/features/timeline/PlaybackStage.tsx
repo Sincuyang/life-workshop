@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { BookOpen, ChevronRight, Minus, Plus, Scan, Star, VolumeX } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Minus, Plus, Scan, Star, VolumeX } from "lucide-react";
+import "./playbackPaging.css";
 import type { MemoryLayout, PresentationRecord } from "../../types";
 import { RopePlayback } from "./RopePlayback";
 import { buildAdaptiveScale } from "./adaptiveScale";
@@ -199,6 +200,12 @@ function Slide({ props, frame, shift, opacity, preview = false }: {
   const offsetMs = preview ? 0 : props.moment.offsetMs;
   const count = frame.media.length;
   const index = count ? Math.min(count-1, Math.floor(hold*count)) : 0;
+  function turnPage(direction: -1 | 1) {
+    props.inspect();
+    const page = (index + direction + count) % count;
+    // Stay just inside the chosen page despite floating-point division.
+    props.seek(frame.startMs + page * frame.holdMs / count + .001);
+  }
   const visible = Array.from({ length: Math.min(count, grouped ? 3 : 1) }, (_,i) => frame.media[(index+i)%count]);
   const lead = frame.entries[0];
   const summary = useMemo(() => frame.entries.slice(0,3).map(e =>
@@ -215,10 +222,12 @@ function Slide({ props, frame, shift, opacity, preview = false }: {
         {!count && <button disabled={preview} className="rp-paper" onClick={props.details}>
           <BookOpen/><span>{lead.text || lead.title}</span>
         </button>}
-        {!preview && count > 1 && <button className="rp-pages" data-stationary onClick={() => {
-          props.inspect();
-          props.seek(frame.startMs+((index+1)%count)*frame.holdMs/count+.001);
-        }}>{index+1} / {count} <ChevronRight size={16}/></button>}
+        {/* Keep the stage's pinch and drag handling active over these buttons. */}
+        {!preview && count > 1 && <div className="rp-paging" role="group" aria-label="组内影像">
+          <button type="button" aria-label="上一张" onClick={() => turnPage(-1)}><ChevronLeft/></button>
+          <span>{index + 1} / {count}</span>
+          <button type="button" className="rp-pages" aria-label="下一张" onClick={() => turnPage(1)}><ChevronRight/></button>
+        </div>}
       </div>
       <div className="rp-copy">
         {props.showDate && <time>{dateLabel(frame)}</time>}
