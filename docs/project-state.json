@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-28T00:19:18.336Z",
+  "updatedAt": "2026-12-28T08:29:55.403Z",
   "updatedBy": "gpt",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -22,6 +22,11 @@
       "K100",
       "K101",
       "K104",
+      "K106",
+      "K107",
+      "K108",
+      "K109",
+      "K110",
       "K24",
       "K55",
       "K56",
@@ -54,7 +59,7 @@
       "K98",
       "K99"
     ],
-    "summary": "K95: waiting_merge → completed",
+    "summary": "K105: waiting_merge → completed",
     "blockers": [
       "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -4621,7 +4626,20 @@
       "acceptance": "复现并确认“连续半小时回忆播放的资源释放与帧时采样”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
       "commits": [],
       "files": [],
-      "progress": [],
+      "progress": [
+        {
+          "at": "2026-12-28T03:42:47.908Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS · 5239 Edge 临时配置在 1× 连续 1800.25 秒，记录与原件摘要不变，0 停顿/倒退/加载失败，退出清除 24/24 URL，浏览器正常退出。初次关闭超时与中断现场保留。证据 K100/artifacts/m6/artifacts/test-results/1798427503438-memory-soak。最终版仅同步模块不同。未提交。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        },
+        {
+          "at": "2026-12-28T03:50:04.261Z",
+          "by": "gpt",
+          "note": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        }
+      ],
       "source": "intake",
       "createdAt": "2026-12-27T23:43:16.037Z",
       "writeScope": [
@@ -4630,7 +4648,7 @@
       "previousStatus": "pending_claim",
       "assignee": "gpt",
       "claimedAt": "2026-12-27T23:43:23.889Z",
-      "leaseExpiresAt": "2026-12-28T03:43:23.889Z",
+      "leaseExpiresAt": "2026-12-28T07:12:36.753Z",
       "branch": "task/K96",
       "session": {
         "id": "7e7478c95e4632278f9ce912",
@@ -4652,7 +4670,20 @@
       "acceptance": "复现并确认“五万事件分档下的首屏与投影窗口量测”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
       "commits": [],
       "files": [],
-      "progress": [],
+      "progress": [
+        {
+          "at": "2026-12-28T03:27:05.500Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS · 同版 K97 脚本 020c264e47 在 M6 5241 分四档通过，记录见 K101/artifacts/m6/artifacts/test-results/1798428041166-memory-scale。5 万首卡 4354ms（不含旧坐标校准），交互新增 Blob 行读取 0，冷启动全读与未关联 URL 常驻待优化。未提交，待验收。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        },
+        {
+          "at": "2026-12-28T03:50:05.051Z",
+          "by": "gpt",
+          "note": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        }
+      ],
       "source": "intake",
       "createdAt": "2026-12-27T23:43:35.279Z",
       "writeScope": [
@@ -4661,7 +4692,7 @@
       "previousStatus": "pending_claim",
       "assignee": "gpt",
       "claimedAt": "2026-12-27T23:43:38.713Z",
-      "leaseExpiresAt": "2026-12-28T03:43:38.713Z",
+      "leaseExpiresAt": "2026-12-28T07:12:37.294Z",
       "branch": "task/K97",
       "session": {
         "id": "3b160ebc73b7fb42ad60c503",
@@ -4683,7 +4714,20 @@
       "acceptance": "复现并确认“旧客户端断网重连与新集合冲突防误删演练”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
       "commits": [],
       "files": [],
-      "progress": [],
+      "progress": [
+        {
+          "at": "2026-12-28T03:27:06.663Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS · 第 26 条读快照并发在原版复现 25/26。M6 K101 读事务同步取原件后 26/26，见 K101/artifacts/m6/artifacts/test-results/1798427766446-memory-readiness-qBz9hk/memory-conflict-regression.cjs.log。纯模拟，真云未验，未提交。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        },
+        {
+          "at": "2026-12-28T03:50:05.842Z",
+          "by": "gpt",
+          "note": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        }
+      ],
       "source": "intake",
       "createdAt": "2026-12-27T23:43:39.371Z",
       "writeScope": [
@@ -4692,7 +4736,7 @@
       "previousStatus": "pending_claim",
       "assignee": "gpt",
       "claimedAt": "2026-12-27T23:43:46.041Z",
-      "leaseExpiresAt": "2026-12-28T03:43:46.041Z",
+      "leaseExpiresAt": "2026-12-28T07:12:37.820Z",
       "branch": "task/K98",
       "session": {
         "id": "ce293093fb27eb7176be5746",
@@ -4759,7 +4803,32 @@
       "acceptance": "复现并确认“批量原件写入故障恢复和兼容读取演练”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
       "commits": [],
       "files": [],
-      "progress": [],
+      "progress": [
+        {
+          "at": "2026-12-28T03:42:48.710Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS · M6 组合验收候选位于 K101/artifacts/m6，5205 预览，5241 同源联验。原件保护与恢复、合成冲突 26/26、最终逻辑+Edge 36/36、四档规模、30 分钟独立长测、6 项项目检查及手机 8/8 均有证据。详见 K100/docs/MEMORY_M6.md。真实手机待人工，真实云未测，旧艺术轴间歇超时与全库读取仍需关注。未进主区，未提交。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        },
+        {
+          "at": "2026-12-28T03:50:06.630Z",
+          "by": "gpt",
+          "note": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        },
+        {
+          "at": "2026-12-28T06:17:08.571Z",
+          "by": "gpt",
+          "note": "5239 联合版用户已人工验收，已核对主区备份前置并按清单整合 M1–M6、K69、K99 和 K104 兼容。源码 SHA256 前缀 fe8d7b70314fdf，主区已有 144 条差异已留副本。5173 已启动，类型、npm test、构建通过，候选 37/37 和 30 分钟长播 74 项已通过，主区浏览器复核中。未提交推送，真机、生产云端未另测。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        },
+        {
+          "at": "2026-12-28T06:29:48.878Z",
+          "by": "gpt",
+          "note": "5239 人工验收通过并授权整合，5173 本地整合验证完成。主区与候选源码指纹 fe8d7b70314fdf2c 相同，types、npm test、build、fixture、Explore 两项及 5173 K99/K104、日历、原件冒烟均通过。主区 5246 最终 37/37，见 1798439040769-memory-readiness-ros3Y6；候选长播 74 项。冷启动/热刷新失败证据保留，真机与真实云未验。未提交推送，不强制流转。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        }
+      ],
       "source": "intake",
       "createdAt": "2026-12-27T23:43:52.555Z",
       "writeScope": [
@@ -4770,7 +4839,7 @@
       "previousStatus": "pending_claim",
       "assignee": "gpt",
       "claimedAt": "2026-12-27T23:43:59.088Z",
-      "leaseExpiresAt": "2026-12-28T03:43:59.088Z",
+      "leaseExpiresAt": "2026-12-28T07:12:38.394Z",
       "branch": "task/K100",
       "session": {
         "id": "728a7ad06a0184ec661c4002",
@@ -4792,7 +4861,20 @@
       "acceptance": "复现并确认“防范原件内容被错误回声及并发下载覆盖”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
       "commits": [],
       "files": [],
-      "progress": [],
+      "progress": [
+        {
+          "at": "2026-12-28T03:27:07.822Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS · dfcaaddbfe5f 只改本地原件同步校验和读写事务，不改协议。M6 5241 合成冲突 26/26，浏览器复现并修复同大小文件错配、并发下载失败保护及正常重试。types / test:report / context / build / fixture / browser:explore 通过。远端元数据并发与旧原件全读成本仍有限制。未提交。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        },
+        {
+          "at": "2026-12-28T03:50:07.435Z",
+          "by": "gpt",
+          "note": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。",
+          "gitHead": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3"
+        }
+      ],
       "source": "intake",
       "createdAt": "2026-12-27T23:46:18.494Z",
       "writeScope": [
@@ -4802,7 +4884,7 @@
       "previousStatus": "pending_claim",
       "assignee": "gpt",
       "claimedAt": "2026-12-27T23:46:27.242Z",
-      "leaseExpiresAt": "2026-12-28T03:46:27.242Z",
+      "leaseExpiresAt": "2026-12-28T07:12:38.921Z",
       "branch": "task/K101",
       "session": {
         "id": "4a1e823a13cdc027e6ec5c67",
@@ -4818,14 +4900,15 @@
       "id": "K102",
       "title": "事件分类防止重名和误用保留名称，修复空白改名与输入法误保存",
       "description": "事件分类防止重名和误用保留名称，修复空白改名与输入法误保存",
-      "status": "waiting_merge",
+      "status": "completed",
       "model": "gpt",
       "risk": "medium",
       "complexity": "medium",
       "dependsOn": [],
       "acceptance": "复现并确认“事件分类防止重名和误用保留名称，修复空白改名与输入法误保存”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
       "commits": [
-        "df0801ac3cf44184c14e13cc445cfc245de16105"
+        "df0801ac3cf44184c14e13cc445cfc245de16105",
+        "73276e22bcffba4da322f6cb338e277d400fe7ea"
       ],
       "files": [],
       "progress": [
@@ -4850,7 +4933,8 @@
         "base": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3",
         "port": 5242,
         "acknowledged": [],
-        "submitted": "df0801ac3cf44184c14e13cc445cfc245de16105"
+        "submitted": "df0801ac3cf44184c14e13cc445cfc245de16105",
+        "integrated": "73276e22bcffba4da322f6cb338e277d400fe7ea"
       },
       "worktree": "external/K102",
       "submittedBy": "gpt",
@@ -4860,14 +4944,15 @@
       "id": "K103",
       "title": "岁数卡按周岁与年份查找并筛选有记录的年龄，修复长列表详情定位",
       "description": "岁数卡按周岁与年份查找并筛选有记录的年龄，修复长列表详情定位",
-      "status": "waiting_merge",
+      "status": "completed",
       "model": "gpt",
       "risk": "medium",
       "complexity": "medium",
       "dependsOn": [],
       "acceptance": "复现并确认“岁数卡按周岁与年份查找并筛选有记录的年龄，修复长列表详情定位”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
       "commits": [
-        "424691f939198a521b563dc5af751a5469e6aeea"
+        "424691f939198a521b563dc5af751a5469e6aeea",
+        "438a4fcc27d6d1e6648d534fac1c00e6eda0d5d4"
       ],
       "files": [],
       "progress": [
@@ -4892,7 +4977,8 @@
         "base": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3",
         "port": 5243,
         "acknowledged": [],
-        "submitted": "424691f939198a521b563dc5af751a5469e6aeea"
+        "submitted": "424691f939198a521b563dc5af751a5469e6aeea",
+        "integrated": "438a4fcc27d6d1e6648d534fac1c00e6eda0d5d4"
       },
       "worktree": "external/K103",
       "submittedBy": "gpt",
@@ -4964,14 +5050,15 @@
       "id": "K105",
       "title": "重要事件编辑弹窗适配手机横竖屏并防止切换丢失草稿",
       "description": "重要事件编辑弹窗适配手机横竖屏并防止切换丢失草稿",
-      "status": "waiting_merge",
+      "status": "completed",
       "model": "gpt",
       "risk": "medium",
       "complexity": "medium",
       "dependsOn": [],
       "acceptance": "复现并确认“重要事件编辑弹窗适配手机横竖屏并防止切换丢失草稿”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
       "commits": [
-        "4e23266eab2cd6088ff67bf0c7fa6f72d03e3aa8"
+        "4e23266eab2cd6088ff67bf0c7fa6f72d03e3aa8",
+        "35bac9aaf56f4003caca007c11815ba8425b97a8"
       ],
       "files": [],
       "progress": [
@@ -4996,11 +5083,230 @@
         "base": "5aef9b9a3d81b48fabb3aa9568f0969dc59973a3",
         "port": 5245,
         "acknowledged": [],
-        "submitted": "4e23266eab2cd6088ff67bf0c7fa6f72d03e3aa8"
+        "submitted": "4e23266eab2cd6088ff67bf0c7fa6f72d03e3aa8",
+        "integrated": "35bac9aaf56f4003caca007c11815ba8425b97a8"
       },
       "worktree": "external/K105",
       "submittedBy": "gpt",
       "reviewNotes": "独立审查通过。5aef9b9..4e23266 仅授权两文件，工作树干净，集成同路径无改动。核对切换、关闭确认及跨屏保存回归，320、667、768 截图中编辑及保存可达。node --check 和 diff --check 通过。未另跑浏览器和真机，未覆盖外部同步更新时的草稿。合入后复验。"
+    },
+    {
+      "id": "K106",
+      "title": "同步恢复暂停时自动调度不得出站的旧回归夹具适配",
+      "description": "同步恢复暂停时自动调度不得出站的旧回归夹具适配",
+      "status": "in_progress",
+      "model": "gpt",
+      "risk": "high",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "复现并确认“同步恢复暂停时自动调度不得出站的旧回归夹具适配”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-28T03:27:08.874Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS · 仅测试注入恢复暂停依赖，原调度上限及冷却断言保留，新增暂停零出站、显式恢复及防重复调度。M6 5241 cloud-schedule 通过。未提交。",
+          "gitHead": "4064b0fb20c624c7aae30ca9b5793a44c19722bf"
+        },
+        {
+          "at": "2026-12-28T03:50:08.205Z",
+          "by": "gpt",
+          "note": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。",
+          "gitHead": "4064b0fb20c624c7aae30ca9b5793a44c19722bf"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-28T00:40:06.685Z",
+      "writeScope": [
+        "scripts/cloud-schedule-regression.cjs"
+      ],
+      "previousStatus": "pending_claim",
+      "assignee": "gpt",
+      "claimedAt": "2026-12-28T00:40:14.171Z",
+      "leaseExpiresAt": "2026-12-28T07:12:39.456Z",
+      "branch": "task/K106",
+      "session": {
+        "id": "5a552f17f0535235b0bf33e8",
+        "base": "4064b0fb20c624c7aae30ca9b5793a44c19722bf",
+        "port": 5223,
+        "acknowledged": []
+      },
+      "worktree": "external/K106"
+    },
+    {
+      "id": "K107",
+      "title": "居中回忆轴重挂时首帧图库高度归零遮挡翻页控件",
+      "description": "居中回忆轴重挂时首帧图库高度归零遮挡翻页控件",
+      "status": "in_progress",
+      "model": "gpt",
+      "risk": "medium",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "复现并确认“居中回忆轴重挂时首帧图库高度归零遮挡翻页控件”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-28T03:27:09.954Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS · 修复由照片墙切居中轴时首帧图库高度为零。保持原脚本、相机和点击断言，K107/artifacts/visual/replay-1798427574289 与组合版浏览器复验 8 尺寸 × 5 布局，含 820×1024 中轴。未提交，待真机验收。",
+          "gitHead": "4064b0fb20c624c7aae30ca9b5793a44c19722bf"
+        },
+        {
+          "at": "2026-12-28T03:50:09.003Z",
+          "by": "gpt",
+          "note": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。",
+          "gitHead": "4064b0fb20c624c7aae30ca9b5793a44c19722bf"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-28T03:10:03.262Z",
+      "writeScope": [
+        "src/features/timeline/PlaybackStage.tsx"
+      ],
+      "previousStatus": "pending_claim",
+      "assignee": "gpt",
+      "claimedAt": "2026-12-28T03:10:46.591Z",
+      "leaseExpiresAt": "2026-12-28T07:10:46.591Z",
+      "branch": "task/K107",
+      "session": {
+        "id": "da16d180677ba8585071de09",
+        "base": "4064b0fb20c624c7aae30ca9b5793a44c19722bf",
+        "port": 5227,
+        "acknowledged": []
+      },
+      "worktree": "external/K107"
+    },
+    {
+      "id": "K108",
+      "title": "手机回归补查记录入口与五项导航及照片快记持久性",
+      "description": "手机回归补查记录入口与五项导航及照片快记持久性",
+      "status": "in_progress",
+      "model": "gpt",
+      "risk": "medium",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "复现并确认“手机回归补查记录入口与五项导航及照片快记持久性”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-28T03:28:09.201Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS · 仅更新旧浏览器测试，按现有注册表验证五项导航、唯一事件、PNG/SVG 逐字节读取、展开后七个同 ID 事件与移动编辑面板。5241 Edge 390×844 触控模拟 8/8 通过，K108/artifacts/mobile-1798428435639-verified。保留早期失败和正式 UI，真机待验、未提交。",
+          "gitHead": "4064b0fb20c624c7aae30ca9b5793a44c19722bf"
+        },
+        {
+          "at": "2026-12-28T03:50:09.790Z",
+          "by": "gpt",
+          "note": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。",
+          "gitHead": "4064b0fb20c624c7aae30ca9b5793a44c19722bf"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-28T03:19:51.016Z",
+      "writeScope": [
+        "scripts/mobile-first-smoke.ps1"
+      ],
+      "previousStatus": "pending_claim",
+      "assignee": "gpt",
+      "claimedAt": "2026-12-28T03:19:59.661Z",
+      "leaseExpiresAt": "2026-12-28T07:19:59.661Z",
+      "branch": "task/K108",
+      "session": {
+        "id": "dde9e6888a5c0fbfd98da68c",
+        "base": "4064b0fb20c624c7aae30ca9b5793a44c19722bf",
+        "port": 5228,
+        "acknowledged": []
+      },
+      "worktree": "external/K108"
+    },
+    {
+      "id": "K109",
+      "title": "艺术轴自动跨日时钟浏览器回归前台可见性与真实帧诊断",
+      "description": "艺术轴自动跨日时钟浏览器回归前台可见性与真实帧诊断",
+      "status": "in_progress",
+      "model": "gpt",
+      "risk": "medium",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "复现并确认“艺术轴自动跨日时钟浏览器回归前台可见性与真实帧诊断”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-28T03:39:30.918Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS · K44 历史脚本与主区基线核对后仅补测试。旧艺术轴模拟跨日连续停顿两次，原日志保留。加入绘制时间/可见性记录，沿用原生 rAF 与原阈值，参照展示回归显式指定前台。两次诊断及最终 5241 回归通过，跨日 3200→6520 ms，原件与编辑入口未变。停顿确切诱因尚未锁定，真机待核。",
+          "gitHead": "4064b0fb20c624c7aae30ca9b5793a44c19722bf"
+        },
+        {
+          "at": "2026-12-28T03:50:10.611Z",
+          "by": "gpt",
+          "note": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。",
+          "gitHead": "4064b0fb20c624c7aae30ca9b5793a44c19722bf"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-28T03:33:32.730Z",
+      "writeScope": [
+        "scripts/memory-playback-browser-smoke.cjs"
+      ],
+      "previousStatus": "pending_claim",
+      "assignee": "gpt",
+      "claimedAt": "2026-12-28T03:33:39.481Z",
+      "leaseExpiresAt": "2026-12-28T07:33:39.481Z",
+      "branch": "task/K109",
+      "session": {
+        "id": "b04812d8e8018cd4eab9fa0e",
+        "base": "4064b0fb20c624c7aae30ca9b5793a44c19722bf",
+        "port": 5233,
+        "acknowledged": [
+          "K44"
+        ]
+      },
+      "worktree": "external/K109"
+    },
+    {
+      "id": "K110",
+      "title": "均匀展示照片可读性试点与间距方案及三端验收",
+      "description": "均匀展示照片可读性试点与间距方案及三端验收",
+      "status": "in_progress",
+      "model": "gpt",
+      "risk": "low",
+      "complexity": "low",
+      "dependsOn": [],
+      "acceptance": "复现并确认“均匀展示照片可读性试点与间距方案及三端验收”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-28T04:01:06.213Z",
+          "by": "gpt",
+          "note": "P1–P4 隔离试点待人工验收 · 5235 组合版基于 K101 已验收 M6 副本。3 档照片排布及均匀模式图片可读性。前后 36 组，33 提升 3 持平。types、npm test、build、945 密度、288 连线、浏览器密度/设置保存重开均过。见 K110/artifacts/ 下 baseline.log、photo-v1.log、settings-v4.log。未提交、未改主区，真机待验，公共技能接入受 K92 占用约束。",
+          "gitHead": "4064b0fb20c624c7aae30ca9b5793a44c19722bf"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-28T03:51:57.431Z",
+      "writeScope": [
+        "src/features/timeline/MemorySettings.tsx",
+        "src/features/timeline/memoryPhotoReadability.css",
+        "scripts/photo-readability-browser.cjs"
+      ],
+      "previousStatus": "pending_claim",
+      "assignee": "gpt",
+      "claimedAt": "2026-12-28T03:52:04.115Z",
+      "leaseExpiresAt": "2026-12-28T07:52:04.115Z",
+      "branch": "task/K110",
+      "session": {
+        "id": "1f49535b21ad9fd6789eaf10",
+        "base": "4064b0fb20c624c7aae30ca9b5793a44c19722bf",
+        "port": 5235,
+        "acknowledged": []
+      },
+      "worktree": "external/K110"
     }
   ],
   "decisions": [
@@ -5121,430 +5427,6 @@
     }
   ],
   "events": [
-    {
-      "id": "evt-2026-12-27T20:27:53.489Z-291",
-      "at": "2026-12-27T20:27:53.489Z",
-      "type": "task.progress",
-      "taskId": "K68",
-      "from": "gpt",
-      "message": "按主控协调，K70 已释放，原 task/K68 的 7 个文件及测试证据均保留，恢复关联图验收跟踪；不改源码，不提交。"
-    },
-    {
-      "id": "evt-2026-12-27T20:28:14.563Z-292",
-      "at": "2026-12-27T20:28:14.563Z",
-      "type": "task.progress",
-      "taskId": "K69",
-      "from": "gpt",
-      "message": "IN_PROGRESS 待人工验收。K70 已释放后恢复租约，task/K69 8 文件原哈希全部符合原联验版，仅同步 7 个变化文件，现 8/8 与 artifacts/K69-v6-candidate 相同。已实现备份 v6 读 v1–v5、编排深校验、方案与无事件选项素材合并映射、扩展同步按目标授权、旧设置隔离与授权补拉、覆盖后暂停。工作树 git diff --check、check-scope、portable-workspace-regression 通过。独立联验副本先前通过强制 tsc -b、regression、restore-regression、portable-workspace-regression、explore-persistence-regression 和 5239 隔离 Edge 模拟 Worker，覆盖自动首传授权、手动和自动同步及故障回滚。仅模拟服务，未测真实云或真机，旧缓存与本机冲突需原目标核对后导出。依赖未提交整合源码及旧测试替身，主控负责联验与备份 v6 文档。本次未重跑全量，不动 5205、无提交推送部署。"
-    },
-    {
-      "id": "evt-2026-12-27T20:29:09.560Z-293",
-      "at": "2026-12-27T20:29:09.560Z",
-      "type": "task.progress",
-      "taskId": "K68",
-      "from": "gpt",
-      "message": "IN_PROGRESS，待人工验收。原会话恢复 task/K68，HEAD 5aef9b9；check-scope 仅 7 文件，git diff --check 及 7 文件行尾核查通过。原独立类型检查 2026-12-27T19-34-01-480Z-typecheck 退出 0。主控确认 5212 联验已通过，K67/artifacts/combined-1798399906267 下见 artifacts/verify-m1-1798403164908/4.log 及 artifacts/visual/relations-1798402678215。只读复核联验版 6 文件内容与 K68 一致，资料库相对 M1 仅加入 ContentRelations 导入及详情入口，引用详情与原件删除保护保留。本轮未重跑浏览器、未改源码，未整合主工作区，未提交推送。"
-    },
-    {
-      "id": "evt-2026-12-27T20:31:44.425Z-294",
-      "at": "2026-12-27T20:31:44.425Z",
-      "type": "task.progress",
-      "taskId": "K67",
-      "from": "gpt",
-      "message": "5 文件已完成独立实现与批量回归。5212 隔离整合 MaterialsPage 使用 K66 统一浏览及联合素材包，在 K24/K68/K69/M1 上通过搜索、预览、去重、导入与重载、三端模拟。6 项专项、typecheck、npm test、构建与 context check 全通过，日志 artifacts/combined-1798399906267/artifacts/verify-m1-1798403164908。联验适配仅在忽略目录，清单 artifacts/combined-manifest.json。未提交，未改主区业务，待人工验收。"
-    },
-    {
-      "id": "evt-2026-12-27T20:57:37.996Z-295",
-      "at": "2026-12-27T20:57:37.996Z",
-      "type": "task.progress",
-      "taskId": "K69",
-      "from": "gpt",
-      "message": "K69 候选及既有验证结果原样保留待人工验收。已复核原持有人、task/K69 范围及 8/8 文件 SHA-256，与 5212 联合候选 combined-1798399906267 和此前已测 v6 副本一致，无在途开发。依主控授权仅为 M2 独立树接管公共协议释放资源租约。无测试、无源码更改、无提交或服务调整，未整合至主区。"
-    },
-    {
-      "id": "evt-2026-12-27T20:57:38.481Z-296",
-      "at": "2026-12-27T20:57:38.481Z",
-      "type": "task.released",
-      "taskId": "K69",
-      "from": "gpt",
-      "message": "gpt 释放 K69"
-    },
-    {
-      "id": "evt-2026-12-27T20:58:19.937Z-297",
-      "at": "2026-12-27T20:58:19.937Z",
-      "type": "task.intake",
-      "from": "deepseek",
-      "message": "录入需求：统一数字记忆系统 M2 增量存储与恢复兼容，基于已核验候选隔离验证",
-      "taskId": "K71"
-    },
-    {
-      "id": "evt-2026-12-27T20:58:38.293Z-298",
-      "at": "2026-12-27T20:58:38.293Z",
-      "type": "task.pending_claim",
-      "taskId": "K71",
-      "from": "gpt",
-      "to": "pending_claim",
-      "message": "已检查范围、依赖和历史任务"
-    },
-    {
-      "id": "evt-2026-12-27T20:58:38.293Z-299",
-      "at": "2026-12-27T20:58:38.293Z",
-      "type": "task.claimed",
-      "taskId": "K71",
-      "from": "gpt",
-      "message": "gpt 认领 K71 @ task/K71 · 5aef9b9a3d · src/lib/memory/schema.ts, src/lib/memory/archive.ts, src/lib/memory/compatibility.ts, src/lib/memory/usage.ts, src/lib/assetUsage.ts, src/db.ts, src/backup.ts, src/sync/cloudflare.ts, src/sync/CloudSyncRuntime.tsx, src/pages/CloudSyncPage.tsx, src/pages/BackupPage.tsx, scripts/memory-storage-regression.cjs, scripts/memory-storage-browser-smoke.cjs, scripts/regression.cjs, scripts/portable-workspace-regression.cjs, scripts/portable-workspace-browser-smoke.cjs, scripts/explore-persistence-browser-smoke.cjs, scripts/memory-usage-regression.cjs, docs/DATA_MODEL.md, docs/MEMORY_M2.md"
-    },
-    {
-      "id": "evt-2026-12-27T21:04:14.414Z-300",
-      "at": "2026-12-27T21:04:14.414Z",
-      "type": "task.progress",
-      "taskId": "K71",
-      "from": "gpt",
-      "message": "已在隔离工作树接入 v12 增量表、v7 备份校验与关系重映射，正在做兼容与回归验证。"
-    },
-    {
-      "id": "evt-2026-12-27T21:18:43.976Z-301",
-      "at": "2026-12-27T21:18:43.976Z",
-      "type": "task.progress",
-      "taskId": "K71",
-      "from": "gpt",
-      "message": "IN_PROGRESS · K71 隔离版 http://127.0.0.1:5205/backup 待人工验收，基于 5212 的 M1/K69。v12 + v7 本地恢复和旧端安全暂停，T04–06、M1/K69、Explore Edge、npm test、typecheck、build、scope、diff、context 通过。仅 artifacts/m2 补了 K64 模拟器注入，原工作树未动。真实云端及强杀跨存储原子性未验证，依赖与日志见本树 docs/MEMORY_M2.md。主区 81 项哈希未变。未提交、未整合，未进入 M3。"
-    },
-    {
-      "id": "evt-2026-12-27T21:21:32.540Z-301",
-      "at": "2026-12-27T21:21:32.540Z",
-      "type": "task.intake",
-      "from": "deepseek",
-      "message": "录入需求：M3A 素材原件校验复用与可恢复入库队列",
-      "taskId": "K72"
-    },
-    {
-      "id": "evt-2026-12-27T21:21:32.945Z-301",
-      "at": "2026-12-27T21:21:32.945Z",
-      "type": "task.intake",
-      "from": "deepseek",
-      "message": "录入需求：M3B 工作空间独立相册管理与标签、时间线关联",
-      "taskId": "K73"
-    },
-    {
-      "id": "evt-2026-12-27T21:21:43.238Z-301",
-      "at": "2026-12-27T21:21:43.238Z",
-      "type": "task.intake",
-      "from": "deepseek",
-      "message": "录入需求：M3A 拍摄时间读取与批量修正撤销",
-      "taskId": "K74"
-    },
-    {
-      "id": "evt-2026-12-27T21:21:43.644Z-301",
-      "at": "2026-12-27T21:21:43.644Z",
-      "type": "task.intake",
-      "from": "deepseek",
-      "message": "录入需求：M3 数字记忆资料库入口、共享写入接线和隔离联合验证",
-      "taskId": "K75"
-    },
-    {
-      "id": "evt-2026-12-27T21:21:44.101Z-301",
-      "at": "2026-12-27T21:21:44.101Z",
-      "type": "task.reassigned",
-      "taskId": "K73",
-      "from": "integrator",
-      "message": "gpt · 用户已授权 M3 并行开发，由主控分配 GPT 独立工作树"
-    },
-    {
-      "id": "evt-2026-12-27T21:21:44.449Z-301",
-      "at": "2026-12-27T21:21:44.449Z",
-      "type": "task.reassigned",
-      "taskId": "K74",
-      "from": "integrator",
-      "message": "gpt · 用户已授权 M3 并行开发，由主控分配 GPT 独立工作树"
-    },
-    {
-      "id": "evt-2026-12-27T21:21:44.813Z-301",
-      "at": "2026-12-27T21:21:44.813Z",
-      "type": "task.reassigned",
-      "taskId": "K75",
-      "from": "integrator",
-      "message": "gpt · 用户已授权 M3 并行开发，由主控分配 GPT 独立工作树"
-    },
-    {
-      "id": "evt-2026-12-27T21:22:45.766Z-301",
-      "at": "2026-12-27T21:22:45.766Z",
-      "type": "task.pending_claim",
-      "taskId": "K72",
-      "from": "gpt",
-      "to": "pending_claim",
-      "message": "已审 M2 验收基线，独立文件并行，由主控串行接线与联验，不提交"
-    },
-    {
-      "id": "evt-2026-12-27T21:22:46.111Z-301",
-      "at": "2026-12-27T21:22:46.111Z",
-      "type": "task.pending_claim",
-      "taskId": "K73",
-      "from": "gpt",
-      "to": "pending_claim",
-      "message": "已审 M2 验收基线，独立文件并行，由主控串行接线与联验，不提交"
-    },
-    {
-      "id": "evt-2026-12-27T21:22:46.449Z-301",
-      "at": "2026-12-27T21:22:46.449Z",
-      "type": "task.pending_claim",
-      "taskId": "K74",
-      "from": "gpt",
-      "to": "pending_claim",
-      "message": "已审 M2 验收基线，独立文件并行，由主控串行接线与联验，不提交"
-    },
-    {
-      "id": "evt-2026-12-27T21:22:46.827Z-301",
-      "at": "2026-12-27T21:22:46.827Z",
-      "type": "task.pending_claim",
-      "taskId": "K75",
-      "from": "gpt",
-      "to": "pending_claim",
-      "message": "已审 M2 验收基线，独立文件并行，由主控串行接线与联验，不提交"
-    },
-    {
-      "id": "evt-2026-12-27T21:22:47.633Z-301",
-      "at": "2026-12-27T21:22:47.633Z",
-      "type": "task.claimed",
-      "taskId": "K72",
-      "from": "gpt",
-      "message": "gpt 认领 K72 @ task/K72 · 5aef9b9a3d · src/lib/memory/mediaRepository.ts, src/lib/memory/import/queue.ts, src/lib/memory/import/thumbnail.ts, scripts/memory-import-regression.cjs"
-    },
-    {
-      "id": "evt-2026-12-27T21:22:48.493Z-301",
-      "at": "2026-12-27T21:22:48.493Z",
-      "type": "task.claimed",
-      "taskId": "K73",
-      "from": "gpt",
-      "message": "gpt 认领 K73 @ task/K73 · 5aef9b9a3d · src/lib/memory/albumRepository.ts, src/lib/memory/tagRepository.ts, src/lib/memory/timelineRepository.ts, src/features/albums/AlbumPanel.tsx, src/features/albums/AlbumDetail.tsx, src/features/albums/AlbumEditor.tsx, src/features/albums/AlbumPicker.tsx, src/features/albums/TimelinePanel.tsx, src/features/albums/TagEditor.tsx, scripts/memory-album-regression.cjs"
-    },
-    {
-      "id": "evt-2026-12-27T21:22:49.302Z-301",
-      "at": "2026-12-27T21:22:49.302Z",
-      "type": "task.claimed",
-      "taskId": "K74",
-      "from": "gpt",
-      "message": "gpt 认领 K74 @ task/K74 · 5aef9b9a3d · src/lib/memory/import/metadata.ts, src/lib/memory/import/correction.ts, src/features/media/CaptureEditor.tsx, scripts/memory-metadata-regression.cjs"
-    },
-    {
-      "id": "evt-2026-12-27T21:23:57.980Z-301",
-      "at": "2026-12-27T21:23:57.980Z",
-      "type": "task.progress",
-      "taskId": "K71",
-      "from": "gpt",
-      "message": "2026-12-28 用户已验收 M2，留存 5205 原候选。释放租约交接 M3 的 K75 主控，避免占用公共接口，不提交或合入。"
-    },
-    {
-      "id": "evt-2026-12-27T21:23:58.386Z-301",
-      "at": "2026-12-27T21:23:58.386Z",
-      "type": "task.released",
-      "taskId": "K71",
-      "from": "gpt",
-      "message": "gpt 释放 K71"
-    },
-    {
-      "id": "evt-2026-12-27T21:24:27.246Z-301",
-      "at": "2026-12-27T21:24:27.246Z",
-      "type": "task.claimed",
-      "taskId": "K75",
-      "from": "gpt",
-      "message": "gpt 认领 K75 @ task/K75 · 5aef9b9a3d · src/lib/memory/schema.ts, src/lib/memory/usage.ts, src/lib/memory/archive.ts, src/lib/memory/compatibility.ts, src/lib/memory/lifecycle.ts, src/store.ts, src/types.ts, src/db.ts, src/backup.ts, src/sync/cloudflare.ts, src/modules/registry.ts, src/pages/MemoryLibraryPage.tsx, src/features/media/ImportPanel.tsx, src/pages/DashboardPage.tsx, src/pages/JournalPage.tsx, src/components/EventDialog.tsx, src/features/timeline/EventInspector.tsx, scripts/memory-m3-browser-smoke.cjs, scripts/memory-storage-regression.cjs, docs/MEMORY_M3.md"
-    },
-    {
-      "id": "evt-2026-12-27T21:29:50.543Z-301",
-      "at": "2026-12-27T21:29:50.543Z",
-      "type": "task.progress",
-      "taskId": "K74",
-      "from": "gpt",
-      "message": "IN_PROGRESS，4 个授权文件均在 task/K74。按 T08 验证合成 JPEG/TIFF 与 MP4、当地时钟、偏移及 DST、预览、撤销、并发冲突与模拟写入失败回退。NODE_PATH 指向相邻 K71/node_modules，node scripts/memory-metadata-regression.cjs 在 UTC、America/New_York、Asia/Shanghai 均通过。M2 只读内存挂载并模拟约定的 CaptureMetadata 扩展，局部 TypeScript 0 诊断。check-scope 通过。未提交，未改其他任务。待主控候选联验、实际浏览器及人工验收。"
-    },
-    {
-      "id": "evt-2026-12-27T21:30:56.710Z-301",
-      "at": "2026-12-27T21:30:56.710Z",
-      "type": "task.progress",
-      "taskId": "K72",
-      "from": "gpt",
-      "message": "IN_PROGRESS 已在 task/K72 增加获批 4 文件。共用 SHA-256 和真实字节复核、事务前预检/短事务版本和索引复查、已核验原件复用、替换冲突保护、逐文件进度/重选恢复、内存缩略图缓存及过期丢弃。NODE_PATH=K71/node_modules 的 node scripts/memory-import-regression.cjs 和 check-scope 通过，严格内存 TS 检查采用 K71 实际 M2 与 K74 类型约定，非联验完整 typecheck。当前等待主控联验，未测真实选片、内存压力或真实设备，无 DB/协议/主区改动，无提交。"
-    },
-    {
-      "id": "evt-2026-12-27T21:31:59.943Z-301",
-      "at": "2026-12-27T21:31:59.943Z",
-      "type": "task.progress",
-      "taskId": "K73",
-      "from": "gpt",
-      "message": "IN_PROGRESS 已实现相册、独立时间线、标签及三组 Repository。K73 基于旧 HEAD，在 K71 M2 类型和约定缩略图签名上内存检查 9 文件无本地诊断。待独立 T11/T12 回归及主控联合编译、浏览器验收。"
-    },
-    {
-      "id": "evt-2026-12-27T21:33:39.894Z-301",
-      "at": "2026-12-27T21:33:39.894Z",
-      "type": "task.progress",
-      "taskId": "K73",
-      "from": "gpt",
-      "message": "IN_PROGRESS 按 T11、T12 实施独立相册/时间线/标签和快照。已通过 node scripts/memory-album-regression.cjs（K71 M2 依赖，合成事务夹具）与 check-scope，9 个源码文件在真实 M2 和约定缩略图签名的内存类型检查无局部错误。等待主控联验真实 Dexie、缩略图和移动端。"
-    },
-    {
-      "id": "evt-2026-12-27T21:41:09.794Z-301",
-      "at": "2026-12-27T21:41:09.794Z",
-      "type": "task.progress",
-      "taskId": "K75",
-      "from": "gpt",
-      "message": "IN_PROGRESS。隔离 5205 候选已接入 K72、K73、K74。真实 Edge 跑通资料库与首页、日记和时间轴检查器复用、批量纠时撤销、绑定、快照、恢复、切换尺寸和 v7 往返。M1、K69、K68、M2 浏览器回归通过，主分支未改，待最后验证。"
-    },
-    {
-      "id": "evt-2026-12-27T21:46:26.144Z-301",
-      "at": "2026-12-27T21:46:26.144Z",
-      "type": "task.progress",
-      "taskId": "K73",
-      "from": "gpt",
-      "message": "IN_PROGRESS 交叉评审补相册按 albumId 反查缺失/跨空间时间线，双端恢复清除失效标签边，保留已回收对端和主动解除状态。新增 T12 先复现 0 !== 3，修正后合成事务及真实 M2 validateMemory 回归、局部类型和 check-scope 通过，待主控 K75 联验。"
-    },
-    {
-      "id": "evt-2026-12-27T21:51:28.069Z-301",
-      "at": "2026-12-27T21:51:28.069Z",
-      "type": "task.progress",
-      "taskId": "K75",
-      "from": "gpt",
-      "message": "M3 联合候选 http://127.0.0.1:5205/library?section=import 待用户验收。K72–K75 合成数据实测通过，含 npm test、类型、构建、7 组专项及 5 组 Edge。详见 K75/docs/MEMORY_M3.md。无提交、无主区改动，未启动 M4。"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:23.219Z-301",
-      "at": "2026-12-27T21:55:23.219Z",
-      "type": "task.intake",
-      "from": "deepseek",
-      "message": "录入需求：M4 拍摄日分组建议与选片调整",
-      "taskId": "K76"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:23.879Z-301",
-      "at": "2026-12-27T21:55:23.879Z",
-      "type": "task.reassigned",
-      "taskId": "K76",
-      "from": "integrator",
-      "message": "gpt · 主控安排 GPT 并行隔离开发，保护已验收版本"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:24.395Z-301",
-      "at": "2026-12-27T21:55:24.395Z",
-      "type": "task.pending_claim",
-      "taskId": "K76",
-      "from": "gpt",
-      "to": "pending_claim",
-      "message": "核查 5205 联合基线及范围，无主工作区写入"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:32.985Z-301",
-      "at": "2026-12-27T21:55:32.985Z",
-      "type": "task.claimed",
-      "taskId": "K76",
-      "from": "gpt",
-      "message": "gpt 认领 K76 @ task/K76 · 5aef9b9a3d · src/features/timeline/memoryGrouping.ts, src/features/media/MemoryGroupingPanel.tsx, scripts/memory-grouping-regression.cjs"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:40.542Z-301",
-      "at": "2026-12-27T21:55:40.542Z",
-      "type": "task.intake",
-      "from": "deepseek",
-      "message": "录入需求：M4 独立时间线事件卡片投影与手势",
-      "taskId": "K77"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:41.261Z-301",
-      "at": "2026-12-27T21:55:41.261Z",
-      "type": "task.reassigned",
-      "taskId": "K77",
-      "from": "integrator",
-      "message": "gpt · 主控安排 GPT 并行隔离开发，保护已验收版本"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:41.784Z-301",
-      "at": "2026-12-27T21:55:41.784Z",
-      "type": "task.pending_claim",
-      "taskId": "K77",
-      "from": "gpt",
-      "to": "pending_claim",
-      "message": "核查 5205 联合基线及范围，无主工作区写入"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:48.072Z-301",
-      "at": "2026-12-27T21:55:48.072Z",
-      "type": "task.claimed",
-      "taskId": "K77",
-      "from": "gpt",
-      "message": "gpt 认领 K77 @ task/K77 · 5aef9b9a3d · src/features/timeline/StoryAxis.tsx, src/features/timeline/storyProjection.ts, scripts/story-projection-regression.cjs"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:48.510Z-301",
-      "at": "2026-12-27T21:55:48.510Z",
-      "type": "task.intake",
-      "from": "deepseek",
-      "message": "录入需求：M4 分组确认事务与时间线成员保护",
-      "taskId": "K78"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:49.144Z-301",
-      "at": "2026-12-27T21:55:49.144Z",
-      "type": "task.reassigned",
-      "taskId": "K78",
-      "from": "integrator",
-      "message": "gpt · 主控安排 GPT 并行隔离开发，保护已验收版本"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:49.572Z-301",
-      "at": "2026-12-27T21:55:49.572Z",
-      "type": "task.pending_claim",
-      "taskId": "K78",
-      "from": "gpt",
-      "to": "pending_claim",
-      "message": "核查 5205 联合基线及范围，无主工作区写入"
-    },
-    {
-      "id": "evt-2026-12-27T21:55:55.366Z-301",
-      "at": "2026-12-27T21:55:55.366Z",
-      "type": "task.claimed",
-      "taskId": "K78",
-      "from": "gpt",
-      "message": "gpt 认领 K78 @ task/K78 · 5aef9b9a3d · src/lib/memory/groupingRepository.ts, scripts/grouping-transaction-regression.cjs"
-    },
-    {
-      "id": "evt-2026-12-27T21:56:41.822Z-301",
-      "at": "2026-12-27T21:56:41.822Z",
-      "type": "task.progress",
-      "taskId": "K72",
-      "from": "gpt",
-      "message": "用户已验收 5205 M3。联合版本 K75/artifacts/m3 及各工作树完整保留，未提交和整合。仅释放本人写入占用，M4 新树继承。"
-    },
-    {
-      "id": "evt-2026-12-27T21:56:42.425Z-301",
-      "at": "2026-12-27T21:56:42.425Z",
-      "type": "task.released",
-      "taskId": "K72",
-      "from": "gpt",
-      "message": "gpt 释放 K72"
-    },
-    {
-      "id": "evt-2026-12-27T21:56:43.042Z-301",
-      "at": "2026-12-27T21:56:43.042Z",
-      "type": "task.progress",
-      "taskId": "K73",
-      "from": "gpt",
-      "message": "用户已验收 5205 M3。联合版本 K75/artifacts/m3 及各工作树完整保留，未提交和整合。仅释放本人写入占用，M4 新树继承。"
-    },
-    {
-      "id": "evt-2026-12-27T21:56:43.499Z-301",
-      "at": "2026-12-27T21:56:43.499Z",
-      "type": "task.released",
-      "taskId": "K73",
-      "from": "gpt",
-      "message": "gpt 释放 K73"
-    },
-    {
-      "id": "evt-2026-12-27T21:56:44.074Z-301",
-      "at": "2026-12-27T21:56:44.074Z",
-      "type": "task.progress",
-      "taskId": "K74",
-      "from": "gpt",
-      "message": "用户已验收 5205 M3。联合版本 K75/artifacts/m3 及各工作树完整保留，未提交和整合。仅释放本人写入占用，M4 新树继承。"
-    },
     {
       "id": "evt-2026-12-27T21:56:44.565Z-301",
       "at": "2026-12-27T21:56:44.565Z",
@@ -7605,6 +7487,436 @@
       "to": "completed",
       "commit": "4064b0fb20c624c7aae30ca9b5793a44c19722bf",
       "message": "用户验收通过。按序正式本地合入，核对双亲、提交树和 12 个文件。月份索引、日历联动及 4 个宽度探针通过。最终 HEAD 类型、npm test、context、构建、视频和 Explore 通过，含并行未提交改动的副本也通过类型、npm test、context 和构建。另会话独立更新的 6 个 K104 文件未入提交。证据 artifacts/formal-five-1798416503841/RESULT.md。未推送或部署。"
+    },
+    {
+      "id": "evt-2026-12-28T00:40:06.685Z-301",
+      "at": "2026-12-28T00:40:06.685Z",
+      "type": "task.intake",
+      "from": "deepseek",
+      "message": "录入需求：同步恢复暂停时自动调度不得出站的旧回归夹具适配",
+      "taskId": "K106"
+    },
+    {
+      "id": "evt-2026-12-28T00:40:12.767Z-301",
+      "at": "2026-12-28T00:40:12.767Z",
+      "type": "task.pending_claim",
+      "taskId": "K106",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "M6 现有回归加载器遗漏恢复暂停依赖，专测调度，不改旧调度逻辑；已核查同名、范围、主区和其他会话。"
+    },
+    {
+      "id": "evt-2026-12-28T00:40:14.171Z-301",
+      "at": "2026-12-28T00:40:14.171Z",
+      "type": "task.claimed",
+      "taskId": "K106",
+      "from": "gpt",
+      "message": "gpt 认领 K106 @ task/K106 · 4064b0fb20 · scripts/cloud-schedule-regression.cjs"
+    },
+    {
+      "id": "evt-2026-12-28T03:10:03.262Z-301",
+      "at": "2026-12-28T03:10:03.262Z",
+      "type": "task.intake",
+      "from": "deepseek",
+      "message": "录入需求：居中回忆轴重挂时首帧图库高度归零遮挡翻页控件",
+      "taskId": "K107"
+    },
+    {
+      "id": "evt-2026-12-28T03:10:15.079Z-301",
+      "at": "2026-12-28T03:10:15.079Z",
+      "type": "task.reassigned",
+      "taskId": "K107",
+      "from": "integrator",
+      "message": "gpt · M6 重现 wall 切 center 时图库高为零，限定组件首帧测量。已核实集成区该文件与隔离候选和 K87 一致，无占用。"
+    },
+    {
+      "id": "evt-2026-12-28T03:10:45.980Z-301",
+      "at": "2026-12-28T03:10:45.980Z",
+      "type": "task.pending_claim",
+      "taskId": "K107",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "已核查 K87、K45 和文件归属，K107 独立树只测量一次首帧，保留观察器、定位和翻页断言。"
+    },
+    {
+      "id": "evt-2026-12-28T03:10:46.591Z-301",
+      "at": "2026-12-28T03:10:46.591Z",
+      "type": "task.claimed",
+      "taskId": "K107",
+      "from": "gpt",
+      "message": "gpt 认领 K107 @ task/K107 · 4064b0fb20 · src/features/timeline/PlaybackStage.tsx"
+    },
+    {
+      "id": "evt-2026-12-28T03:12:36.753Z-301",
+      "at": "2026-12-28T03:12:36.753Z",
+      "type": "task.heartbeat",
+      "taskId": "K96",
+      "from": "gpt",
+      "message": "续租至 2026-12-28T07:12:36.753Z"
+    },
+    {
+      "id": "evt-2026-12-28T03:12:37.294Z-301",
+      "at": "2026-12-28T03:12:37.294Z",
+      "type": "task.heartbeat",
+      "taskId": "K97",
+      "from": "gpt",
+      "message": "续租至 2026-12-28T07:12:37.294Z"
+    },
+    {
+      "id": "evt-2026-12-28T03:12:37.820Z-301",
+      "at": "2026-12-28T03:12:37.820Z",
+      "type": "task.heartbeat",
+      "taskId": "K98",
+      "from": "gpt",
+      "message": "续租至 2026-12-28T07:12:37.820Z"
+    },
+    {
+      "id": "evt-2026-12-28T03:12:38.394Z-301",
+      "at": "2026-12-28T03:12:38.394Z",
+      "type": "task.heartbeat",
+      "taskId": "K100",
+      "from": "gpt",
+      "message": "续租至 2026-12-28T07:12:38.394Z"
+    },
+    {
+      "id": "evt-2026-12-28T03:12:38.921Z-301",
+      "at": "2026-12-28T03:12:38.921Z",
+      "type": "task.heartbeat",
+      "taskId": "K101",
+      "from": "gpt",
+      "message": "续租至 2026-12-28T07:12:38.921Z"
+    },
+    {
+      "id": "evt-2026-12-28T03:12:39.456Z-301",
+      "at": "2026-12-28T03:12:39.456Z",
+      "type": "task.heartbeat",
+      "taskId": "K106",
+      "from": "gpt",
+      "message": "续租至 2026-12-28T07:12:39.456Z"
+    },
+    {
+      "id": "evt-2026-12-28T03:19:51.016Z-301",
+      "at": "2026-12-28T03:19:51.016Z",
+      "type": "task.intake",
+      "from": "deepseek",
+      "message": "录入需求：手机回归补查记录入口与五项导航及照片快记持久性",
+      "taskId": "K108"
+    },
+    {
+      "id": "evt-2026-12-28T03:19:51.905Z-301",
+      "at": "2026-12-28T03:19:51.905Z",
+      "type": "task.reassigned",
+      "taskId": "K108",
+      "from": "integrator",
+      "message": "gpt · M6 模拟回归旧测试漏掉记录，正式注册表与 ARCHITECTURE 规定五项。已核实主区/K04 和脚本无人占用，仅改此测试，不改导航。"
+    },
+    {
+      "id": "evt-2026-12-28T03:19:52.722Z-301",
+      "at": "2026-12-28T03:19:52.722Z",
+      "type": "task.pending_claim",
+      "taskId": "K108",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "M6 模拟回归旧测试漏掉记录，正式注册表与 ARCHITECTURE 规定五项。已核实主区/K04 和脚本无人占用，仅改此测试，不改导航。"
+    },
+    {
+      "id": "evt-2026-12-28T03:19:59.661Z-301",
+      "at": "2026-12-28T03:19:59.661Z",
+      "type": "task.claimed",
+      "taskId": "K108",
+      "from": "gpt",
+      "message": "gpt 认领 K108 @ task/K108 · 4064b0fb20 · scripts/mobile-first-smoke.ps1"
+    },
+    {
+      "id": "evt-2026-12-28T03:27:05.500Z-301",
+      "at": "2026-12-28T03:27:05.500Z",
+      "type": "task.progress",
+      "taskId": "K97",
+      "from": "gpt",
+      "message": "IN_PROGRESS · 同版 K97 脚本 020c264e47 在 M6 5241 分四档通过，记录见 K101/artifacts/m6/artifacts/test-results/1798428041166-memory-scale。5 万首卡 4354ms（不含旧坐标校准），交互新增 Blob 行读取 0，冷启动全读与未关联 URL 常驻待优化。未提交，待验收。"
+    },
+    {
+      "id": "evt-2026-12-28T03:27:06.663Z-301",
+      "at": "2026-12-28T03:27:06.663Z",
+      "type": "task.progress",
+      "taskId": "K98",
+      "from": "gpt",
+      "message": "IN_PROGRESS · 第 26 条读快照并发在原版复现 25/26。M6 K101 读事务同步取原件后 26/26，见 K101/artifacts/m6/artifacts/test-results/1798427766446-memory-readiness-qBz9hk/memory-conflict-regression.cjs.log。纯模拟，真云未验，未提交。"
+    },
+    {
+      "id": "evt-2026-12-28T03:27:07.822Z-301",
+      "at": "2026-12-28T03:27:07.822Z",
+      "type": "task.progress",
+      "taskId": "K101",
+      "from": "gpt",
+      "message": "IN_PROGRESS · dfcaaddbfe5f 只改本地原件同步校验和读写事务，不改协议。M6 5241 合成冲突 26/26，浏览器复现并修复同大小文件错配、并发下载失败保护及正常重试。types / test:report / context / build / fixture / browser:explore 通过。远端元数据并发与旧原件全读成本仍有限制。未提交。"
+    },
+    {
+      "id": "evt-2026-12-28T03:27:08.874Z-301",
+      "at": "2026-12-28T03:27:08.874Z",
+      "type": "task.progress",
+      "taskId": "K106",
+      "from": "gpt",
+      "message": "IN_PROGRESS · 仅测试注入恢复暂停依赖，原调度上限及冷却断言保留，新增暂停零出站、显式恢复及防重复调度。M6 5241 cloud-schedule 通过。未提交。"
+    },
+    {
+      "id": "evt-2026-12-28T03:27:09.954Z-301",
+      "at": "2026-12-28T03:27:09.954Z",
+      "type": "task.progress",
+      "taskId": "K107",
+      "from": "gpt",
+      "message": "IN_PROGRESS · 修复由照片墙切居中轴时首帧图库高度为零。保持原脚本、相机和点击断言，K107/artifacts/visual/replay-1798427574289 与组合版浏览器复验 8 尺寸 × 5 布局，含 820×1024 中轴。未提交，待真机验收。"
+    },
+    {
+      "id": "evt-2026-12-28T03:28:09.201Z-301",
+      "at": "2026-12-28T03:28:09.201Z",
+      "type": "task.progress",
+      "taskId": "K108",
+      "from": "gpt",
+      "message": "IN_PROGRESS · 仅更新旧浏览器测试，按现有注册表验证五项导航、唯一事件、PNG/SVG 逐字节读取、展开后七个同 ID 事件与移动编辑面板。5241 Edge 390×844 触控模拟 8/8 通过，K108/artifacts/mobile-1798428435639-verified。保留早期失败和正式 UI，真机待验、未提交。"
+    },
+    {
+      "id": "evt-2026-12-28T03:33:32.730Z-301",
+      "at": "2026-12-28T03:33:32.730Z",
+      "type": "task.intake",
+      "from": "deepseek",
+      "message": "录入需求：艺术轴自动跨日时钟浏览器回归前台可见性与真实帧诊断",
+      "taskId": "K109"
+    },
+    {
+      "id": "evt-2026-12-28T03:33:33.215Z-301",
+      "at": "2026-12-28T03:33:33.215Z",
+      "type": "task.reassigned",
+      "taskId": "K109",
+      "from": "integrator",
+      "message": "gpt · K44 已由 9b31295 保留且 0b9fc61 衔接守卫，无活动树。旧脚本与 HEAD、M5、M6 一致。只诊断无头浏览器前台绘制停顿，保留完整时钟断言。"
+    },
+    {
+      "id": "evt-2026-12-28T03:33:33.530Z-301",
+      "at": "2026-12-28T03:33:33.530Z",
+      "type": "task.pending_claim",
+      "taskId": "K109",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "K44 已由 9b31295 保留且 0b9fc61 衔接守卫，无活动树。旧脚本与 HEAD、M5、M6 一致。只诊断无头浏览器前台绘制停顿，保留完整时钟断言。"
+    },
+    {
+      "id": "evt-2026-12-28T03:33:39.481Z-301",
+      "at": "2026-12-28T03:33:39.481Z",
+      "type": "task.claimed",
+      "taskId": "K109",
+      "from": "gpt",
+      "message": "gpt 认领 K109 @ task/K109 · 4064b0fb20 · scripts/memory-playback-browser-smoke.cjs"
+    },
+    {
+      "id": "evt-2026-12-28T03:39:30.918Z-301",
+      "at": "2026-12-28T03:39:30.918Z",
+      "type": "task.progress",
+      "taskId": "K109",
+      "from": "gpt",
+      "message": "IN_PROGRESS · K44 历史脚本与主区基线核对后仅补测试。旧艺术轴模拟跨日连续停顿两次，原日志保留。加入绘制时间/可见性记录，沿用原生 rAF 与原阈值，参照展示回归显式指定前台。两次诊断及最终 5241 回归通过，跨日 3200→6520 ms，原件与编辑入口未变。停顿确切诱因尚未锁定，真机待核。"
+    },
+    {
+      "id": "evt-2026-12-28T03:42:47.908Z-301",
+      "at": "2026-12-28T03:42:47.908Z",
+      "type": "task.progress",
+      "taskId": "K96",
+      "from": "gpt",
+      "message": "IN_PROGRESS · 5239 Edge 临时配置在 1× 连续 1800.25 秒，记录与原件摘要不变，0 停顿/倒退/加载失败，退出清除 24/24 URL，浏览器正常退出。初次关闭超时与中断现场保留。证据 K100/artifacts/m6/artifacts/test-results/1798427503438-memory-soak。最终版仅同步模块不同。未提交。"
+    },
+    {
+      "id": "evt-2026-12-28T03:42:48.710Z-301",
+      "at": "2026-12-28T03:42:48.710Z",
+      "type": "task.progress",
+      "taskId": "K100",
+      "from": "gpt",
+      "message": "IN_PROGRESS · M6 组合验收候选位于 K101/artifacts/m6，5205 预览，5241 同源联验。原件保护与恢复、合成冲突 26/26、最终逻辑+Edge 36/36、四档规模、30 分钟独立长测、6 项项目检查及手机 8/8 均有证据。详见 K100/docs/MEMORY_M6.md。真实手机待人工，真实云未测，旧艺术轴间歇超时与全库读取仍需关注。未进主区，未提交。"
+    },
+    {
+      "id": "evt-2026-12-28T03:50:04.261Z-301",
+      "at": "2026-12-28T03:50:04.261Z",
+      "type": "task.progress",
+      "taskId": "K96",
+      "from": "gpt",
+      "message": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。"
+    },
+    {
+      "id": "evt-2026-12-28T03:50:05.051Z-301",
+      "at": "2026-12-28T03:50:05.051Z",
+      "type": "task.progress",
+      "taskId": "K97",
+      "from": "gpt",
+      "message": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。"
+    },
+    {
+      "id": "evt-2026-12-28T03:50:05.842Z-301",
+      "at": "2026-12-28T03:50:05.842Z",
+      "type": "task.progress",
+      "taskId": "K98",
+      "from": "gpt",
+      "message": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。"
+    },
+    {
+      "id": "evt-2026-12-28T03:50:06.630Z-301",
+      "at": "2026-12-28T03:50:06.630Z",
+      "type": "task.progress",
+      "taskId": "K100",
+      "from": "gpt",
+      "message": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。"
+    },
+    {
+      "id": "evt-2026-12-28T03:50:07.435Z-301",
+      "at": "2026-12-28T03:50:07.435Z",
+      "type": "task.progress",
+      "taskId": "K101",
+      "from": "gpt",
+      "message": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。"
+    },
+    {
+      "id": "evt-2026-12-28T03:50:08.205Z-301",
+      "at": "2026-12-28T03:50:08.205Z",
+      "type": "task.progress",
+      "taskId": "K106",
+      "from": "gpt",
+      "message": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。"
+    },
+    {
+      "id": "evt-2026-12-28T03:50:09.003Z-301",
+      "at": "2026-12-28T03:50:09.003Z",
+      "type": "task.progress",
+      "taskId": "K107",
+      "from": "gpt",
+      "message": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。"
+    },
+    {
+      "id": "evt-2026-12-28T03:50:09.790Z-301",
+      "at": "2026-12-28T03:50:09.790Z",
+      "type": "task.progress",
+      "taskId": "K108",
+      "from": "gpt",
+      "message": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。"
+    },
+    {
+      "id": "evt-2026-12-28T03:50:10.611Z-301",
+      "at": "2026-12-28T03:50:10.611Z",
+      "type": "task.progress",
+      "taskId": "K109",
+      "from": "gpt",
+      "message": "M6 5205 隔离版人工验收通过，用户已确认。验收源码指纹 e4020f169540de。手机真机、真实云端未单独确认。尚未提交或合入主区，待授权。交接见 K100/docs/MEMORY_M6.md。"
+    },
+    {
+      "id": "evt-2026-12-28T03:51:57.431Z-301",
+      "at": "2026-12-28T03:51:57.431Z",
+      "type": "task.intake",
+      "from": "deepseek",
+      "message": "录入需求：均匀展示照片可读性试点与间距方案及三端验收",
+      "taskId": "K110"
+    },
+    {
+      "id": "evt-2026-12-28T03:51:57.875Z-301",
+      "at": "2026-12-28T03:51:57.875Z",
+      "type": "task.reassigned",
+      "taskId": "K110",
+      "from": "integrator",
+      "message": "gpt · 已核实主区未交付现场，采用独立同基线树，限定批准试点文件，禁止改动并行任务。"
+    },
+    {
+      "id": "evt-2026-12-28T03:51:58.182Z-301",
+      "at": "2026-12-28T03:51:58.182Z",
+      "type": "task.pending_claim",
+      "taskId": "K110",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "已核实主区未交付现场，采用独立同基线树，限定批准试点文件，禁止改动并行任务。"
+    },
+    {
+      "id": "evt-2026-12-28T03:52:04.115Z-301",
+      "at": "2026-12-28T03:52:04.115Z",
+      "type": "task.claimed",
+      "taskId": "K110",
+      "from": "gpt",
+      "message": "gpt 认领 K110 @ task/K110 · 4064b0fb20 · src/features/timeline/MemorySettings.tsx, src/features/timeline/memoryPhotoReadability.css, scripts/photo-readability-browser.cjs"
+    },
+    {
+      "id": "evt-2026-12-28T04:01:06.213Z-301",
+      "at": "2026-12-28T04:01:06.213Z",
+      "type": "task.progress",
+      "taskId": "K110",
+      "from": "gpt",
+      "message": "P1–P4 隔离试点待人工验收 · 5235 组合版基于 K101 已验收 M6 副本。3 档照片排布及均匀模式图片可读性。前后 36 组，33 提升 3 持平。types、npm test、build、945 密度、288 连线、浏览器密度/设置保存重开均过。见 K110/artifacts/ 下 baseline.log、photo-v1.log、settings-v4.log。未提交、未改主区，真机待验，公共技能接入受 K92 占用约束。"
+    },
+    {
+      "id": "evt-2026-12-28T06:17:08.571Z-301",
+      "at": "2026-12-28T06:17:08.571Z",
+      "type": "task.progress",
+      "taskId": "K100",
+      "from": "gpt",
+      "message": "5239 联合版用户已人工验收，已核对主区备份前置并按清单整合 M1–M6、K69、K99 和 K104 兼容。源码 SHA256 前缀 fe8d7b70314fdf，主区已有 144 条差异已留副本。5173 已启动，类型、npm test、构建通过，候选 37/37 和 30 分钟长播 74 项已通过，主区浏览器复核中。未提交推送，真机、生产云端未另测。"
+    },
+    {
+      "id": "evt-2026-12-28T06:29:48.878Z-301",
+      "at": "2026-12-28T06:29:48.878Z",
+      "type": "task.progress",
+      "taskId": "K100",
+      "from": "gpt",
+      "message": "5239 人工验收通过并授权整合，5173 本地整合验证完成。主区与候选源码指纹 fe8d7b70314fdf2c 相同，types、npm test、build、fixture、Explore 两项及 5173 K99/K104、日历、原件冒烟均通过。主区 5246 最终 37/37，见 1798439040769-memory-readiness-ros3Y6；候选长播 74 项。冷启动/热刷新失败证据保留，真机与真实云未验。未提交推送，不强制流转。"
+    },
+    {
+      "id": "evt-2026-12-28T08:28:44.038Z-301",
+      "at": "2026-12-28T08:28:44.038Z",
+      "type": "integration.pending",
+      "taskId": "K102",
+      "from": "integrator",
+      "commit": "73276e22bcffba4da322f6cb338e277d400fe7ea",
+      "message": "待验收 73276e22bcffba4da322f6cb338e277d400fe7ea"
+    },
+    {
+      "id": "evt-2026-12-28T08:29:13.942Z-301",
+      "at": "2026-12-28T08:29:13.942Z",
+      "type": "task.completed",
+      "taskId": "K102",
+      "from": "gpt",
+      "to": "completed",
+      "commit": "73276e22bcffba4da322f6cb338e277d400fe7ea",
+      "message": "已核对合并双亲。在独立预览通过分类保留名、重名、输入法、取消、失焦及重载回归。最终工作区另保留热更新适配。"
+    },
+    {
+      "id": "evt-2026-12-28T08:29:32.353Z-301",
+      "at": "2026-12-28T08:29:32.353Z",
+      "type": "integration.pending",
+      "taskId": "K103",
+      "from": "integrator",
+      "commit": "438a4fcc27d6d1e6648d534fac1c00e6eda0d5d4",
+      "message": "待验收 438a4fcc27d6d1e6648d534fac1c00e6eda0d5d4"
+    },
+    {
+      "id": "evt-2026-12-28T08:29:42.003Z-301",
+      "at": "2026-12-28T08:29:42.003Z",
+      "type": "task.completed",
+      "taskId": "K103",
+      "from": "gpt",
+      "to": "completed",
+      "commit": "438a4fcc27d6d1e6648d534fac1c00e6eda0d5d4",
+      "message": "验收周岁、跨年、闰日、记录筛选、回到原卡和重载。在最终整合提交继续采用已验收的日常可见性兼容修复。"
+    },
+    {
+      "id": "evt-2026-12-28T08:29:43.736Z-301",
+      "at": "2026-12-28T08:29:43.736Z",
+      "type": "integration.pending",
+      "taskId": "K105",
+      "from": "integrator",
+      "commit": "35bac9aaf56f4003caca007c11815ba8425b97a8",
+      "message": "待验收 35bac9aaf56f4003caca007c11815ba8425b97a8"
+    },
+    {
+      "id": "evt-2026-12-28T08:29:55.403Z-301",
+      "at": "2026-12-28T08:29:55.403Z",
+      "type": "task.completed",
+      "taskId": "K105",
+      "from": "gpt",
+      "to": "completed",
+      "commit": "35bac9aaf56f4003caca007c11815ba8425b97a8",
+      "message": "七档视口、切换和退出草稿保护、创建、重载、再次编辑与两个入口回归通过。"
     }
   ]
 }
