@@ -40,18 +40,31 @@ async function run() {
     await until(() => js("!!document.querySelector('[data-age]')"), "age grid");
     // Seed only this temporary browser's in-memory store after the birthday write.
     await js(`(async()=>{
-      const store=(await import('/src/store.ts')).useAppStore;
+      const store=(await import(performance.getEntriesByType("resource").find(r=>new URL(r.name).pathname==="/src/store.ts")?.name || "/src/store.ts")).useAppStore;
       const {events,activeCollectionId}=store.getState();
       const dates=["2000-02-29","2001-02-27","2001-02-28","2024-02-29"];
-      const rows=dates.map((date,i)=>({...events[0],id:"fixture"+i,date,collectionId:activeCollectionId,title:"record "+i}));
-      rows.push({...rows[0],id:"other",collectionId:"other",date:"2003-05-01"});
+      const rows=dates.map((date,i)=>({...events[0],id:"fixture"+i,date,collectionId:activeCollectionId,
+        title:"record "+i,contentType:"text",eventType:"normal",specialConfig:undefined,
+        occurrenceStatus:i===0?undefined:"occurred",archivePolicy:i===0?undefined:"memory"}));
+      const privatePhoto={...rows[1],date:dates[0],contentType:"image",coverAssetId:undefined,
+        mockImage:"/mock/morning.svg",archivePolicy:"hidden",title:"must stay hidden",id:"private-cover"};
+      rows.unshift(privatePhoto);
+      for(const [i,policy] of [
+        {archivePolicy:"hidden"},{archivePolicy:"ordinary"},{occurrenceStatus:"pending"},
+        {occurrenceStatus:"notOccurred"},{occurrenceStatus:"cancelled"}
+      ].entries()) rows.push({...rows[2],id:"filtered"+i,date:(2004+i)+"-05-01",...policy});
+      rows.push({...rows[1],id:"other",collectionId:"other",date:"2003-05-01"});
       store.setState({events:rows});
       window.snapshot=()=>JSON.stringify(store.getState().events);
     })()`);
     const before = await js("snapshot()");
+    await until(()=>js("document.querySelector('[data-age=\"0\"] small')?.textContent.endsWith('2 条')"),"legacy kept, hidden count excluded");
+    assert.equal(await js("!!document.querySelector('[data-age=\"0\"] img')"),false,"hidden photo cannot be a cover");
     await resize(320,568);
     await click('[data-age="0"]');
     assert.equal(await js("document.querySelectorAll('[data-age-record]').length"), 2);
+    assert.match(await js("document.querySelector('[data-age-book-dialog]').innerText"),/record 0/);
+    assert.doesNotMatch(await js("document.querySelector('[data-age-book-dialog]').innerText"),/must stay hidden/);
     await click(back);
     assert.ok(await js("document.querySelector('[data-age-book-dialog]').scrollTop>0"), "return to the previous card");
     await js("document.querySelector('[data-age-book-dialog]').scrollTop=0");

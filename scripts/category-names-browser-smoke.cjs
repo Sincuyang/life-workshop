@@ -23,7 +23,9 @@ async function run() {
     await send("Page.navigate", { url: appOrigin + "/materials?tab=categories" });
     await until(() => js("!!document.querySelector('[data-category-id]')"), "category list");
     await js(`(async () => {
-      const store = (await import('/src/store.ts')).useAppStore;
+      // A long-running Vite session can serve the app's store with an HMR timestamp.
+      const moduleUrl = performance.getEntriesByType("resource").find(r=>new URL(r.name).pathname==="/src/store.ts")?.name;
+      const store = (await import(moduleUrl || '/src/store.ts')).useAppStore;
       window.testStore = store;
       window.categories = () => store.getState().eventCategories;
       window.add = document.querySelector('[data-add-category]');

@@ -4,6 +4,7 @@ import { Cake, ChevronLeft, Plus, Star } from "lucide-react";
 import { db } from "../../db";
 import { useAppStore } from "../../store";
 import { agesFor, type AgeSpan } from "../../lib/life";
+import { eventPolicy } from "../../lib/eventPolicy";
 import { useTodayKey } from "../../lib/useTodayKey";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
@@ -34,7 +35,7 @@ export function AgeBook({camera, width, compact=false}: {camera?:CameraState; wi
     if (!open || !spans.length) return groups;
     const byYear = new Map(spans.map(s=>[s.start.slice(0,4),s]));
     for (const e of events) {
-      if(e.collectionId!==activeCollectionId || e.date<birth)continue;
+      if(e.collectionId!==activeCollectionId || e.date<birth || !eventPolicy(e,today).daily)continue;
       const year=e.date.slice(0,4);
       const found=byYear.get(year);
       const span=found && e.date>=found.start ? found : byYear.get(String(Number(year)-1));
@@ -44,7 +45,7 @@ export function AgeBook({camera, width, compact=false}: {camera?:CameraState; wi
     }
     for(const list of groups.values())list.sort((a,b)=>a.date.localeCompare(b.date));
     return groups;
-  },[spans,events,activeCollectionId,open,birth]);
+  },[spans,events,activeCollectionId,open,birth,today]);
   const imageIds = useMemo(()=>new Set(open ? assets.filter(a=>a.kind==="image").map(a=>a.id) : []),[assets,open]);
   const selected = spans.find(item=>item.age===age);
   const records = selected ? grouped.get(selected.age)??[] : [];
