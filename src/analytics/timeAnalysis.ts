@@ -7,12 +7,20 @@ export type AnalysisRange = "30" | "90" | "365" | "all";
 export const weekdayLabels = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 export const timeSlotLabels = ["00–04", "04–08", "08–12", "12–16", "16–20", "20–24"];
 
-function rangeStart(range: AnalysisRange) {
-  if (range === "all") return null;
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - (Number(range) - 1));
-  return start;
+function analysisWindow(range: AnalysisRange) {
+  const today = new Date();
+  const year = today.getFullYear(), month = today.getMonth(), day = today.getDate();
+  // Calendar midnights can be 23 or 25 hours apart.
+  const start = range === "all" ? null : new Date(year, month, day + 1 - Number(range));
+  const until = new Date(year, month, day + 1);
+  const firstKey = start ? localDateKey(start) : "";
+  const lastKey = localDateKey(today);
+  return {
+    startMs: start?.getTime() ?? -Infinity,
+    endMs: until.getTime(),
+    today,
+    includes: (date: string) => Boolean(date) && date >= firstKey && date <= lastKey,
+  };
 }
 
 function moodCoordinates(event: TimelineEvent) {
@@ -24,11 +32,15 @@ function moodCoordinates(event: TimelineEvent) {
 }
 
 export function analyzeTimeAllocation(events: TimelineEvent[], intervals: ActivityIntervalRecord[], range: AnalysisRange) {
-  const since = rangeStart(range);
+  const period = analysisWindow(range);
   const eventById = new Map(events.map((event) => [event.id, event]));
   const usable = intervals
-    .map((interval) => ({ interval, event: eventById.get(interval.eventId), start: new Date(interval.startTime), end: new Date(interval.endTime) }))
-    .filter((item) => item.event && Number.isFinite(item.start.getTime()) && Number.isFinite(item.end.getTime()) && item.end > item.start && (!since || item.end > since))
+    .map(interval => ({
+      event: eventById.get(interval.eventId),
+      start: new Date(Math.max(period.startMs, new Date(interval.startTime).getTime())),
+      end: new Date(Math.min(period.endMs, new Date(interval.endTime).getTime())),
+    }))
+    .filter(item => item.event && item.end > item.start)
     .sort((a, b) => a.start.getTime() - b.start.getTime());
 
   let totalMinutes = 0;
@@ -40,7 +52,7 @@ export function analyzeTimeAllocation(events: TimelineEvent[], intervals: Activi
   const focusMap = Array.from({ length: 6 }, () => ({ weighted: 0, minutes: 0, samples: 0 }));
   const byDay = new Map<string, Array<{ start: Date; end: Date }>>();
 
-  for (const { interval, event, start, end } of usable) {
+  for (const { event, start, end } of usable) {
     const minutes = (end.getTime() - start.getTime()) / 60_000;
     totalMinutes += minutes;
     if (minutes <= 15) shortIntervals += 1;
@@ -85,15 +97,13 @@ export function analyzeTimeAllocation(events: TimelineEvent[], intervals: Activi
     }
   }
 
-  const moodEvents = events.filter((event) => {
-    if (event.date < localDateKey(since ?? new Date(0))) return false;
-    return moodCoordinates(event).valence !== undefined;
-  });
+  const dated = events.filter(event => period.includes(event.date));
+  const moodEvents = dated.filter(event => moodCoordinates(event).valence !== undefined);
   const moodSampleCount = moodEvents.length;
   const moodValence = moodEvents.length
     ? moodEvents.reduce((sum, event) => sum + (moodCoordinates(event).valence ?? 0), 0) / moodEvents.length
     : null;
-  const focusedEvents = moodEvents.length ? events.filter((event) => event.date >= localDateKey(since ?? new Date(0)) && typeof event.focusScore === "number") : events.filter((event) => typeof event.focusScore === "number" && (!since || event.date >= localDateKey(since)));
+  const focusedEvents = dated.filter(event => typeof event.focusScore === "number");
   const focusScore = focusedEvents.length
     ? focusedEvents.reduce((sum, event) => sum + (event.focusScore ?? 0), 0) / focusedEvents.length
     : null;
@@ -124,12 +134,11 @@ export function analyzeTimeAllocation(events: TimelineEvent[], intervals: Activi
 }
 
 export function analyzeMood(events: TimelineEvent[], range: AnalysisRange) {
-  const since = rangeStart(range);
-  const sinceKey = localDateKey(since ?? new Date(2000, 0, 1));
+  const period = analysisWindow(range);
   const categoryMap = new Map<string, { sum: number; count: number }>();
   const daily = new Map<string, { sum: number; count: number }>();
   for (const event of events) {
-    if (event.date < sinceKey) continue;
+    if (!period.includes(event.date)) continue;
     const { valence } = moodCoordinates(event);
     if (valence === undefined) continue;
     const category = categoryMap.get(event.category) ?? { sum: 0, count: 0 };
@@ -143,16 +152,16 @@ export function analyzeMood(events: TimelineEvent[], range: AnalysisRange) {
   }
   let cappedDays = range === "30" ? 30 : range === "90" ? 90 : 365;
   if (range === "all") {
-    const datedEvents = events.filter((event) => moodCoordinates(event).valence !== undefined && event.date >= sinceKey).map((event) => event.date).sort();
+    const datedEvents = [...daily.keys()].sort();
     if (datedEvents.length) {
       const earliest = new Date(`${datedEvents[0]}T12:00:00`);
-      const today = new Date();
+      const today = new Date(period.today);
       today.setHours(12, 0, 0, 0);
       cappedDays = Math.max(1, Math.min(3660, Math.round((today.getTime() - earliest.getTime()) / 86_400_000) + 1));
     }
   }
   const points: Array<{ date: string; value: number | null; rolling: number | null; count: number }> = [];
-  const cursor = new Date();
+  const cursor = new Date(period.today);
   cursor.setHours(12, 0, 0, 0);
   cursor.setDate(cursor.getDate() - (cappedDays - 1));
   for (let index = 0; index < cappedDays; index += 1) {
