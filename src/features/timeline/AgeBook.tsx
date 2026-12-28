@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { liveQuery } from "dexie";
 import { Cake, ChevronLeft, Plus, Star } from "lucide-react";
 import { db } from "../../db";
@@ -19,6 +19,10 @@ export function AgeBook({camera, width, compact=false}: {camera?:CameraState; wi
   const [open,setOpen] = useState(false);
   const [settings,setSettings] = useState(false);
   const [age,setAge] = useState<number|null>(null);
+  const [query,setQuery] = useState("");
+  const [recordedOnly,setRecordedOnly] = useState(false);
+  const dialog = useRef<HTMLDivElement>(null);
+  const returnAge = useRef<number|null>(null);
   const [error,setError] = useState("");
   useEffect(()=>{
     const sub=liveQuery(()=>db.settings.get("lifeBirthday")).subscribe(record=>setBirth(String(record?.value ?? "")));
@@ -44,7 +48,35 @@ export function AgeBook({camera, width, compact=false}: {camera?:CameraState; wi
   const imageIds = useMemo(()=>new Set(open ? assets.filter(a=>a.kind==="image").map(a=>a.id) : []),[assets,open]);
   const selected = spans.find(item=>item.age===age);
   const records = selected ? grouped.get(selected.age)??[] : [];
+  const search = query.trim();
+  const visible = spans.filter(span => {
+    if (recordedOnly && !grouped.has(span.age)) return false;
+    if (!search) return true;
+    // A calendar year can include the months on either side of a birthday.
+    if (/^\d{4}$/.test(search)) {
+      return span.start.slice(0,4) <= search && search <= span.end.slice(0,4) && search <= today.slice(0,4);
+    }
+    return /^\d{1,3}$/.test(search) && Number(search) === span.age;
+  });
+  function resetFilters() {
+    setQuery("");
+    setRecordedOnly(false);
+  }
+  useLayoutEffect(() => {
+    const panel = dialog.current;
+    if (!open || !panel) return;
+    if (settings || age !== null) {
+      panel.scrollTop = 0;
+    } else if (returnAge.current !== null) {
+      const tile = panel.querySelector<HTMLButtonElement>(`[data-age="${returnAge.current}"]`);
+      tile?.focus({preventScroll:true});
+      tile?.scrollIntoView({block:"center"});
+      returnAge.current = null;
+    }
+  }, [open,age,settings]);
   function enter(span?:AgeSpan) {
+    resetFilters();
+    returnAge.current = null;
     setValue(birth);setError("");setSettings(!spans.length);setAge(span?.age??null);setOpen(true);
   }
   async function save(next:string) {
@@ -52,6 +84,7 @@ export function AgeBook({camera, width, compact=false}: {camera?:CameraState; wi
     try {
       if(next) await db.settings.put({key:"lifeBirthday",value:next});
       else await db.settings.delete("lifeBirthday");
+      resetFilters();
       setBirth(next);setSettings(false);setAge(null);setError("");
       if(!next)setOpen(false);
     } catch {setError("生日保存失败，请重试。");}
@@ -70,7 +103,7 @@ export function AgeBook({camera, width, compact=false}: {camera?:CameraState; wi
         className="age-marker" style={{left:x,top:camera.panY+AXIS.y*camera.zoom-58}}>{span.age} 岁</button>;
     }) : <button data-age-book className="age-entry" aria-label="岁数卡片" onClick={()=>enter()}><Cake size={17}/>{!compact && (spans.length?spans[0].age+" 岁":"岁数卡")}</button>}
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent data-age-book-dialog className="overflow-y-auto p-5">
+      <DialogContent ref={dialog} data-age-book-dialog className="overflow-y-auto p-5">
         <DialogTitle className="flex items-center gap-2 pr-9">
           {(selected || (settings && spans.length>0)) && <button aria-label="返回岁数卡" onClick={()=>{setAge(null);setSettings(false);setError("");}}><ChevronLeft size={21}/></button>}
           {settings?"设置生日":selected?selected.age+" 岁":"我的岁数卡"}
@@ -93,12 +126,35 @@ export function AgeBook({camera, width, compact=false}: {camera?:CameraState; wi
             <span className="min-w-0 flex-1"><strong className="block truncate text-sm">{e.title}</strong><span className="text-xs text-muted-foreground">{e.date} {e.mood?.emoji}</span></span>
           </button>)}
         </div> : <>
-          <div className="my-3 flex justify-end"><Button variant="secondary" size="sm" onClick={()=>{setValue(birth);setSettings(true);}}>修改生日</Button></div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{spans.map(span=>{
+          <div className="my-3 grid gap-2">
+            <div className="flex items-center gap-2">
+              <input type="search" inputMode="numeric" data-age-query aria-label="查找周岁或年份"
+                placeholder="输入周岁或年份" value={query} onChange={e=>setQuery(e.target.value)}
+                className="h-11 min-w-0 flex-1 rounded-xl border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"/>
+              <Button variant="secondary" className="h-11 px-3" onClick={()=>{setValue(birth);setSettings(true);}}>修改生日</Button>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <input data-age-recorded type="checkbox" checked={recordedOnly}
+                  onChange={e=>setRecordedOnly(e.target.checked)} className="h-4 w-4 accent-primary"/>
+                只看有记录
+              </label>
+              <span role="status">{visible.length} 张卡片</span>
+              {(query || recordedOnly) && <button type="button" data-age-reset onClick={resetFilters}
+                className="min-h-11 px-1 font-medium text-primary">重置</button>}
+            </div>
+          </div>
+          {!visible.length && <p className="py-6 text-center text-sm text-muted-foreground">
+            {search ? "没有匹配的岁数卡，试试其他周岁或年份。" : "当前栏目还没有对应的记录。"}
+          </p>}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{visible.map(span=>{
             const items=grouped.get(span.age)??[];
             const photo=items.find(e=>e.contentType!=="text" && e.coverAssetId && imageIds.has(e.coverAssetId));
             const cover=photo?.coverAssetId ? assetUrls[photo.coverAssetId] : items.find(e=>e.contentType!=="text" && e.mockImage && !e.coverAssetId)?.mockImage;
-            return <button data-age={span.age} key={span.age} className="age-tile" onClick={()=>setAge(span.age)}>
+            return <button data-age={span.age} key={span.age} className="age-tile" onClick={()=>{
+              returnAge.current = span.age;
+              setAge(span.age);
+            }}>
               {cover && <img src={cover} alt=""/>}
               <span><strong>{span.age}</strong> 岁</span><small>{span.start.slice(0,4)} 年起 · {items.length} 条</small>
             </button>;
