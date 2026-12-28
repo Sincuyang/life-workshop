@@ -1,5 +1,77 @@
 # 模型交接摘要 · 2026-12-26
 
+## 2026-12-28 · 七项本地整合交接
+
+- K102 df0801a 的两个文件在本轮前已存在。分类脚本在 5173 首跑因 Vite 带时间戳的 store 与测试导入的实例不同而超时，改用实际模块地址后原断言全部通过。业务页未改。
+- K103 424691f 的 AgeBook.tsx 和 age-book-browser-smoke.cjs 追加日常可见性过滤与反例，K105 4e23266 的 ImportantEventsDialog.tsx 和 important-dialog-browser-smoke.cjs 原增量接入。5173 临时 Edge 配置核对闰日、零岁、跨年、隐藏和旧记录、长列表返回及重要事件草稿切换、七档尺寸和重开。
+- K110 接入 MemorySettings.tsx、memoryPhotoReadability.css、photo-readability-browser.cjs。来自 5235 组合版的三文件与工作树一致。验证三档预设、四个视口、手调、保存重开及严格模式隔离。memory-density-regression 945 组、occurrence-playback-regression 通过。
+- 新增 K04 timeline-touch-matrix-browser-smoke.cjs（36/36）、K08 theme-media-capacity-regression.cjs（10/10，含超限请求拦截与 v7 恢复）、K93 relationship-network-regression.cjs。K93 独立示例修复重复键。首次在主区运行浏览器检查时中断，单独设置 Vite 缓存和关闭示例热更新后复跑通过，未替换主区关系图。5234 仅用于内存示例，未访问私人数据。
+- npm run test:types、test:report、test:build、test:fixture 均通过。5275 是隔离的合成数据端口，已逐文件核对 5173 实际提供的四个业务文件。记忆回归证据见 artifacts/test-results/1798445758258-memory-readiness-s47GEg/report.json。未跑真实手机、真实云或长时 soak。
+- 交付与回退依据在同级目录 LifeWorkshop-EventSync-1798442898450/remaining-5173-1798445300761/。final-code.json 和 docs-delta.json 列出改动，before/ 存原文件，logs/ 保留失败与通过记录。正式合并需单独获得提交授权并核对主区适配差异，尤其是 K102 的测试和 K103 的事件可见性。先对照哈希，再决定如何处理已在主区的改动，不要直接重放补丁。
+
+## 2026-12-28 · 5271 事件同步 v2 验收后整合至 5173
+
+- 基于 integration/lifeworkshop 4064b0f 核对 237 个未提交路径和暂存区，按哈希合入 18 个路径。原候选 5271 保留验收时内容。主区另含经授权的上传回执校验，不要再整体套用候选。
+- 原候选会把上传中途旧服务返回的 200 说明误判为成功。原件和批次分别复现，重试会漏传。现按 Worker 实际回执校验，异常时不确认本轮进度。模拟服务曾逐批重置游标，已修复模拟并复测，未放宽断言。
+- 5173 用临时 Edge 核对 /sync 连接至本机模拟 Worker，1366、820、390 三档布局通过。主区运行 test:types、test:report、test:build、test:fixture 和 Worker 回归通过。涉及写入的记忆系统脚本要求隔离端口。用与主区比对一致的源码在 5273 验证，双端 8/8 见 artifacts/test-results/1798444578228-event-sync/report.json，包括 PUT、POST 途中回退、恢复重传、旧版拒绝、日常视图及手动连接。
+- 运行 node scripts/memory-readiness.cjs --browser --scale 的结果和 37 项模拟冲突见 artifacts/test-results/1798444570622-memory-readiness-nI1aVe/report.json。未跑长时 soak、实体双机或真实云端。
+- 同级目录 LifeWorkshop-EventSync-1798442898450/accepted-5173-1798444066549/ 保存原件快照 before/、验收增量 delta.json、追加校验 receipts.json、最终变更 final.json 和测试日志。回退须逐文件比对，保留后续修改。未提交、推送或部署。真实云启用前须另行确认，先备份、停用共享存储的旧服务并升级设备。
+
+## 2026-12-28 · 5251 验收通过，近期安排与回忆归档已整合至 5173
+
+- 仅合入核对过的增量，保留其他未提交工作、原暂存区和候选副本。主区与候选的源码、测试和 package.json 逐文件一致。主区 5173 和候选 5251 使用各自的本地库，未搬运用户数据。无需再次套用候选补丁。
+- 5173 独立 Edge 配置核验了事件管理、日历、Studio、回忆选片、移动端 8 项及 Explore 两组检查。5251 与 5173 在 1366、820、390 三档宽度的首页入口、面板尺寸、页签和默认选项一致。主区 test:types、test:build、test:report、test:fixture、时间轴连接和记录年月均通过。
+- 记忆及安排写入测试要求非 5173 端口。早期 5264/5265 在 Vite 源码预检或首屏加载超时。重新从主区复制并校验 269 个源码、公共资源和配置文件，临时端口 5266 提供相同版本，测试命令仍从主区执行，未放宽断言或超时。9 组安排用例、播放退出 4 项和 memory-readiness --browser --scale 全部 37 项通过，见 artifacts/test-results/1798442418670-memory-readiness-dFQmYl/report.json 和 artifacts/test-results/1798442435907-event-policy/report.json。
+- 本地整合证据保存在同级目录 LifeWorkshop-Agenda-1798439479566/accepted-5173-1798441998065/，含 delta.json、before/ 和 logs/。若需回退，仅对照当时的前后哈希逐项核查，禁止用旧快照整体覆盖后续开发。真机、真实云和完整 30 分钟长播未在本轮验证。无 Git 提交授权，未强行更新任务池为 completed。
+
+## 2026-12-28 · 5239 人工验收通过，已在主区 5173 验证
+
+统一数字记忆以主区未提交文件为当前交付。保留 5205、5239 及其他工作树，禁止按旧任务池状态重新覆盖。核对路径为 `.worktrees/K100/artifacts/accepted-5239-1798438361355/`，含 manifest.json、applied.txt、before/ 和主区测试日志。before/ 仅为工程文件副本，不含个人库。主区最终报告在 `artifacts/test-results/1798439040769-memory-readiness-ros3Y6/report.json`。与 5239 同源，首轮预检超时及热刷新干扰日志均保留。专项套件需使用非 5173 独立端口和项目外临时浏览器目录。
+
+首次在原浏览器打开 5173 时可能将本地 Dexie 从 v11 升至 v12。用户已确认备份前置，未代用户读写真实库或合并两个端口的数据。勿对 v12 强行降级。v7 备份与云端能力不同。后续涉及新模型先复核原件、关联、同步保护及跨端限制。当前未获 Git 提交授权，勿将任务池状态强制标记 completed。
+
+## 2026-12-28 · 主控调度接手与只读演练
+
+先读[当前状态](CURRENT_STATE.md)和[看板](TASK_BOARD.md)。本次仅维护协作规则。没有新增任务 ID、认领、续租、释放、合入、同步镜像或运行后台服务。主控保留其他会话全部现场。项目规则未提交，旧树可能读到历史版本。
+
+**上批证据。** 本机 `.worktrees/K67/artifacts/M1-joint-review-1798404103683.json` 指向 5212 隔离候选、六项任务、检查和文件哈希。六组专项、类型、npm test、构建、context check 已在该候选运行。旧界面脚本使用兼容副本，独立和联合分别 78/78，不能视为正式旧脚本已修。云端仅模拟。此次核对清单与证据哈希，未重新测试业务。缺少本机产物时先补齐证据，不能假设服务仍在线。
+
+**只读演练。** 假设收到“在资料库按引用来源筛选”。这是 L2 界面需求，若改变原件删除或共享模型则按 L4。先查 `lookup 原件` 与 `task K70`，确认已存在的查询和保护，不重复造服务。下列命令在集成根执行过，文件名仅是预检输入。
+
+```powershell
+node scripts/context.cjs plan "资料库引用详情按来源筛选的独立测试用例" --files scripts/asset-usage-filter-regression.cjs
+node scripts/context.cjs plan "资料库引用详情按来源筛选的界面接入" --files src/pages/AssetLibraryPage.tsx
+node scripts/context.cjs plan "资料库引用详情来源字段与原件保护兼容" --shared --depends K70 --files src/store.ts src/lib/memory/usage.ts
+```
+
+| 分类 | 真实预检与假设分工 |
+| --- | --- |
+| A | 独立用例无文件冲突。集成根有未交付改动，三个 plan 都阻止新托管写任务。此时可由测试角色设计零引用、多个来源与查询失败用例，另一角色只读查调用方。 |
+| B | 界面命中 K68，需核对旧 K38。另查 tasks 和 Git 才能发现已释放的 K70 同页差异。先定筛选只影响显示，删除保护读取全库。页面由主控指定唯一写入者，等基线与占用解除后接线。 |
+| C | 公共路径命中 K69，且显式依赖 K70 未完成，另有 K38 历史提示。优先复用查询接口。确需修改时待依赖、协议所有权和授权满足再预检，不用 ack 绕过活动占用。 |
+
+三次预检还列出 K33、K34、K35、K43、K45 缺少范围声明，接手要核对历史。假设执行时先做独立用例，再在隔离候选核对关联图和资料库，最后验证筛选不影响删除、重新加载和备份。触及原件生命周期则跑完整必要回归。此次演练没有创建筛选功能或实际派发这些写任务。
+
+**本轮检查与断点。** 已运行 `node scripts/context.cjs check`、`node scripts/project-state-regression.cjs` 和共享状态 validateState，记录于规范维护范围。下一位先运行 `node scripts/context.cjs tasks`、`node scripts/context.cjs board` 和 `git worktree list --porcelain`，查 K70、K68、K69 的实际差异及交接，再决定可执行的已授权工作。工作树或模型切换时按[恢复规则](WORKTREE.md)重新核对。禁止把候选当主线，也不能由租约推断人工验收。
+
+## 2026-12-28 · K56 验收并整合至 5173（本地未提交）
+
+- 使用 K56 工作树内 artifacts/integration/density-preview-1798396769334 的验收版。原任务工作树组件与浏览器脚本不含最后的避让修正，保留现场，勿覆盖主区。
+- 5173 的 Vite 热更新会给 store 模块附加时间戳。原测试注入了不同实例，主区脚本改用页面已加载的地址，等待就绪并核实 16 条测试记录已聚合，保留全部原断言。
+- 主区通过 240 组相机和视区用例、同日千条、288 组连线、945 组展示排版、图形与编排回归。Edge 五组布局截图在 artifacts/visual/timeline-density-1798398220448。交互补测脚本在 artifacts/integration/accepted-K56-1798398071720/check-focus.cjs。首次模拟触控发生 CDP 超时，开启焦点模拟后，单独触控与整段交互均通过，已验证编辑取消、展开恢复、拖动、滚轮、双指及刷新后原始日期与坐标。
+
+## 2026-12-28 · K54、K55 集成
+
+- 主区使用之前联合验收的 K55 八文件，已包含 K54。勿再用早期 K54 文件覆盖排版。未提交，保留 K58–K65 及现有开发树。
+- 5173 使用临时 Edge 配置。memory-density-browser-smoke、启用 LW_COMBINED_GLYPHS=1 的 arrangement-browser-smoke、showcase-playback-browser-smoke 均通过。编排初跑出现 CDP 超时，换用独立测试目录后原脚本重跑通过。
+
+## 2026-12-28 · K58–K65 已整合到主工作区，待授权提交
+
+- K58 素材结构包、K59 工作流填写、K60 共享素材选择与引用概览、K61 页面接入及时间编排、K62 本机模板、K63 AI 助手、K64/K65 合并恢复映射须配套保留。已按验收范围逐文件比对，未执行生成提交的合并命令。工作树仍有各自的未提交原件，不要将预览目录或整棵工作树覆盖回来。
+- 主目录运行 `node scripts/run-verified-check.cjs typecheck`、`node scripts/run-verified-check.cjs test`（完整 `npm test`）、`npm run build -- --outDir artifacts/integration/accepted-workflows-1798393880467/build` 均退出 0。专项覆盖结构包、模板版本、17 种工作流、助手、编排、时间线契约和恢复。Vite 有大包提示。
+- 5173 上使用 `node --experimental-websocket scripts/material-workflow-browser-smoke.cjs`，另跑 `assistant-browser-smoke.cjs`、`arrangement-toolbox-browser-smoke.cjs` 和 `arrangement-browser-smoke.cjs`，均退出 0。证据位于主目录 `artifacts/visual/` 下的 `workflows-1798393976812`、`toolbox-1798394017508`、`arrangement-1798394038864`。工作流桌面与手机截图和 5205 验收版逐字节一致，未验证实体设备。
+- 下次先核对 `git status -sb -uall` 和共享任务池。主目录 `artifacts/integration/accepted-workflows-1798393880467/manifest.json` 记录本次 49 个路径与指纹。当前无新提交号，不将任务标记为已提交合并。
+
 > **最新发行（2026-12-26）：v0.4.0 Android APK** — 发行页 <https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0>，release id `498517248`；tag 指向 `0879454c9da859143cbc81e54cda688d44cf3124`。APK 资产 `life-workshop-android-v0.4.0-debug.apk`，5,580,375 字节，SHA-256 `56fb948f050da93fbbff0ac2565ade4b4931165c53c0526ec94b65d23c44ba66`，versionCode 3/versionName 0.4.0，minSdk 23/target 35，Android Debug 签名 v1/v2 已通过 apksigner。APK 由最新 `dev/deepseek` 源码实际 Gradle 构建并刷新 `dist/`；未做真机安装或旧版覆盖升级验证。下文第 1–22 节中“未发布/未构建 Android/dist 未刷新”等描述是当时历史状态，以本条最新发行记录为准。
 
 > **自主协作（2026-12-26）：** 新需求先运行 `node scripts/context.cjs status`，用 `lookup`/`task`/`feature` 查现有状态再定位代码；认领/释放用 `claim`/`release`，详细协议见 [AGENTS](../AGENTS.md)，机器可读事实源为 [docs/project-state.json](project-state.json)，记录见第 24 节。

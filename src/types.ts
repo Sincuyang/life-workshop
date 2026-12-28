@@ -1,3 +1,4 @@
+import type { EventPolicyFields } from "./lib/eventPolicy";
 export type EventCategory = string;
 export type TimelineOrientation = "vertical" | "horizontal";
 export type EventContentType = "text" | "image" | "mixed";
@@ -78,7 +79,7 @@ export type ImportantEventInput = Pick<ImportantEventRecord, "title" | "descript
   endDate?: string;
 };
 
-export interface TimelineEvent {
+export interface TimelineEvent extends EventPolicyFields {
   studioId?: string;
   personId?:string;
   travelPin?: [number,number];
@@ -272,7 +273,7 @@ export interface PresentationRecord {
   timelineViewId?: string;
 }
 
-export interface EventInput {
+export interface EventInput extends EventPolicyFields {
   studioId?: string;
   personId?:string;
   cardTint?: string;

@@ -1,0 +1,103 @@
+.creative-recipes {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  container-type: inline-size;
+  overscroll-behavior: contain;
+  font-size: 14px;
+  line-height: 1.6;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  overflow-wrap: anywhere;
+}
+.creative-recipes .recipe-shell {
+  display: grid;
+  width: min(100%, 1160px);
+  margin: auto;
+  gap: 24px;
+  padding: 24px 24px calc(36px + env(safe-area-inset-bottom));
+}
+.creative-recipes :is(header,section,article,.recipe-grid,.recipe-heading,h4) { min-width: 0; }
+.creative-recipes h2 { font-size: 21px; font-weight: 650; margin-bottom: 4px; }
+.creative-recipes :is(h3,h4) { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+.creative-recipes h3 svg { color: hsl(var(--primary)); }
+.creative-recipes :is(p,.recipe-heading span) { color: hsl(var(--muted-foreground)); }
+.creative-recipes .recipe-heading span { flex: none; font-size: 12px; }
+.creative-recipes .recipe-heading > div { min-width: 0; }
+.creative-recipes [data-recipe-structure] { width: 34%; max-width: 116px; flex: none; border-radius: 10px; }
+.creative-recipes details.recipe-import { min-width: 0; padding: 0 14px; border-radius: 12px; }
+.creative-recipes .recipe-import section { padding: 8px 0 14px; }
+.creative-recipes [data-recipe-toggle] {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.creative-recipes [data-recipe-toggle]::-webkit-details-marker { display: none; }
+.creative-recipes [data-recipe-toggle] svg { color: hsl(var(--primary)); flex: none; }
+.creative-recipes [data-recipe-toggle] svg:last-child { margin-left: auto; }
+.creative-recipes details[open] [data-recipe-toggle] svg:last-child { transform: rotate(180deg); }
+.creative-recipes .recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr));
+  gap: 16px;
+  align-items: start;
+}
+.creative-recipes :is(article,.recipe-import,.recipe-notice) {
+  padding: 18px;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+}
+.creative-recipes :is(section,article,.recipe-action) { display: flex; flex-direction: column; gap: 12px; }
+.creative-recipes [data-recipe-origin="builtin"] {
+  background-image: linear-gradient(155deg,hsl(var(--accent)),transparent 85%);
+}
+.creative-recipes :is(.recipe-heading,.recipe-links,.recipe-notice) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.creative-recipes .recipe-links { justify-content: flex-start; flex-wrap: wrap; }
+.creative-recipes [data-recipe-delete] { color: hsl(var(--destructive)); }
+.creative-recipes .recipe-action { border-top: 1px solid hsl(var(--border)); padding-top: 12px; }
+.creative-recipes .recipe-notice {
+  position: sticky;
+  top: 4px;
+  z-index: 1;
+  padding: 8px 14px;
+  max-height: 35vh;
+  overflow: auto;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 9%);
+}
+.creative-recipes :is([data-ui-button],.recipe-file) { min-height: 44px; border-radius: 12px; padding-inline: 12px; }
+.creative-recipes :is(textarea,input[type="text"]) {
+  width: 100%;
+  padding: 12px;
+  background: hsl(var(--background));
+  border: 1px solid hsl(var(--input));
+  border-radius: 12px;
+}
+.creative-recipes textarea { font: 13px/1.55 ui-monospace,monospace; min-height: 96px; resize: vertical; }
+.creative-recipes .recipe-file {
+  position: relative;
+  display: grid;
+  place-items: center;
+  font-weight: 500;
+  background: hsl(var(--secondary));
+}
+.creative-recipes .recipe-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.creative-recipes :is(.recipe-file:focus-within,input:focus-visible,textarea:focus-visible) {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+@container (max-width: 700px) {
+  .creative-recipes .recipe-shell { padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); gap: 16px; }
+  .creative-recipes :is(article,.recipe-import) { padding: 14px; gap: 8px; }
+  .creative-recipes :is(textarea,input[type="text"]) { font-size: 16px; }
+  .creative-recipes .recipe-links > * { flex: auto; }
+}

@@ -1,3 +1,15 @@
+.material-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:6px;flex-shrink:0;font-size:12px}
+.material-actions>nav,.material-actions>div{display:flex;align-items:center;gap:3px;overflow:auto}
+.material-actions>div{margin-left:auto}
+.material-actions :is(button,a){padding:0 10px;line-height:38px;border-radius:10px;white-space:nowrap}
+.material-actions button span{opacity:.82}
+.material-actions a{background:hsl(var(--secondary));font-weight:500}
+.material-actions button[aria-pressed=false]:hover,.material-actions a:hover{background:hsl(var(--accent))}
+@media(max-width:650px){
+  .material-actions>nav,.material-actions>div{width:100%}
+  .material-actions :is(button,a){text-align:center;flex:1;padding:0 4px}
+  .material-actions button span{display:none}
+}
 .template-panes{display:none}
 @media(max-width:1080px){
   [data-templates-page]{flex-direction:column}

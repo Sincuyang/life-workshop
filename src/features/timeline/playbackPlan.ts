@@ -44,7 +44,7 @@ export function readEntries(events: TimelineEvent[], important: ImportantEventRe
         if (a && (a.kind === "video" || a.kind === "image"))
           media.push({ id, kind: a.kind, url: urls[id], title: e.title || a.name });
       }
-      if (!media.length && e.mockImage && e.contentType !== "text" && !failed.has(e.mockImage))
+      if (!media.length && !e.coverAssetId && !attached.has(e.id) && e.mockImage && e.contentType !== "text" && !failed.has(e.mockImage))
         media.push({ id: "mock:" + e.id, kind: "image", url: e.mockImage, title: e.title });
     }
     const type = e.eventType ?? "normal";

@@ -1,13 +1,14 @@
+import { stores, type MemoryData, type MediaAsset, type EventAsset } from "./lib/memory/schema";
 import Dexie, { type EntityTable } from "dexie";
-import type { ActivityIntervalRecord, AssetRecord, AssetReference, BlobRecord, CollectionRecord, ContentBlock, ContentLibraryItemRecord, ContentRelation, EventCategoryRecord, EventContentNode, EventTemplateRecord, ExploreMembershipRecord, ExploreThemeRecord, ImportantEventRecord, PresentationRecord, SettingRecord, TemplateNodeRecord, TemplateVersionRecord, TimelineEvent, TimelineViewRecord, WorkspaceRecord } from "./types";
+import type { ActivityIntervalRecord, AssetRecord, BlobRecord, CollectionRecord, ContentBlock, ContentLibraryItemRecord, ContentRelation, EventCategoryRecord, EventContentNode, EventTemplateRecord, ExploreMembershipRecord, ExploreThemeRecord, ImportantEventRecord, PresentationRecord, SettingRecord, TemplateNodeRecord, TemplateVersionRecord, TimelineEvent, TimelineViewRecord, WorkspaceRecord } from "./types";
 import { builtInPresentations } from "./presentations";
 import { defaultContentEngine } from "./contentDefaults";
 import { defaultImportantEvents } from "./importantEvents";
 
 class LifeWorkshopDatabase extends Dexie {
   events!: EntityTable<TimelineEvent, "id">;
-  assets!: EntityTable<AssetRecord, "id">;
-  assetRefs!: EntityTable<AssetReference, "id">;
+  assets!: EntityTable<MediaAsset, "id">;
+  assetRefs!: EntityTable<EventAsset, "id">;
   presentations!: EntityTable<PresentationRecord, "id">;
   workspaces!: EntityTable<WorkspaceRecord, "id">;
   collections!: EntityTable<CollectionRecord, "id">;
@@ -28,6 +29,14 @@ class LifeWorkshopDatabase extends Dexie {
   activityIntervals!: EntityTable<ActivityIntervalRecord, "id">;
   blobs!: EntityTable<BlobRecord, "id">;
   settings!: EntityTable<SettingRecord, "key">;
+
+  albums!: EntityTable<MemoryData["albums"][number], "id">;
+  albumAssets!: EntityTable<MemoryData["albumAssets"][number], "id">;
+  timelines!: EntityTable<MemoryData["timelines"][number], "id">;
+  timelineEvents!: EntityTable<MemoryData["timelineEvents"][number], "id">;
+  timelineAlbums!: EntityTable<MemoryData["timelineAlbums"][number], "id">;
+  tags!: EntityTable<MemoryData["tags"][number], "id">;
+  tagRelations!: EntityTable<MemoryData["tagRelations"][number], "id">;
 
   constructor() {
     super("life-workshop");
@@ -289,6 +298,13 @@ class LifeWorkshopDatabase extends Dexie {
       exploreMemberships: "id, &relationKey, themeId, workspaceId, targetType, targetId, updatedAt, removedAt, [themeId+sortKey]",
       blobs: "id",
       settings: "key",
+    });
+    // Index additions only. No byte processing or inferred memberships on upgrade.
+    this.version(12).stores({
+      ...stores,
+      assets: "id, kind, category, [kind+captureDay], [captureDay+id], [createdAt+id], [contentHash+size], [timeSource+id]",
+      events: "id, date, updatedAt, workspaceId, collectionId, categoryId, templateVersionId, [collectionId+date+id], [workspaceId+date+id]",
+      assetRefs: "id, assetId, eventId, targetType, targetId, &directKey, [eventId+sortKey]",
     });
   }
 }

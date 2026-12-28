@@ -23,6 +23,7 @@ interface Props {
   onEventScopeChange: (scope: "all" | "regular" | "important") => void;
   dateScope: "all" | "past" | "future";
   onDateScopeChange: (scope: "all" | "past" | "future") => void;
+  onManageEvents: () => void;
   importantKind: "all" | ImportantEventKind;
   onImportantKindChange: (kind: "all" | ImportantEventKind) => void;
   importantVisibility: { rail: boolean; anchored: boolean };
@@ -85,6 +86,10 @@ export function MobileTimelineControls(props: Props) {
         </div>
 
         <div className="grid gap-3">
+          <button type="button" data-manage-events onClick={() => { setToolsOpen(false); props.onManageEvents(); }}
+            className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-secondary px-3 text-xs">
+            <span>显示范围 · 日常</span><span className="font-medium text-primary">管理全部事件 ›</span>
+          </button>
           <div className="flex items-center justify-between gap-3 rounded-xl border bg-background p-2.5">
             <span className="text-xs font-medium">排列方向</span>
             <div className="flex h-8 items-center rounded-md border bg-card p-0.5" role="group" aria-label="时间线布局方向">
@@ -106,7 +111,7 @@ export function MobileTimelineControls(props: Props) {
 
           <div className="grid grid-cols-2 gap-2">
             <label className="grid gap-1 text-[10px] font-medium text-muted-foreground">事件分类<select aria-label="按事件分类筛选" value={props.categoryFilter} onChange={(event) => props.onCategoryFilterChange(event.target.value)} className="h-9 rounded-lg border bg-background px-2 text-[11px] font-normal text-foreground outline-none"><option value="all">全部分类</option>{props.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-            <label className="grid gap-1 text-[10px] font-medium text-muted-foreground">显示内容<select aria-label="时间线显示范围" value={props.eventScope} onChange={(event) => props.onEventScopeChange(event.target.value as Props["eventScope"])} className="h-9 rounded-lg border bg-background px-2 text-[11px] font-normal text-foreground outline-none"><option value="all">全部内容</option><option value="regular">仅事件与卡片</option><option value="important">仅关键倒计时</option></select></label>
+            <label className="grid gap-1 text-[10px] font-medium text-muted-foreground">事件来源<select aria-label="时间线显示范围" value={props.eventScope} onChange={(event) => props.onEventScopeChange(event.target.value as Props["eventScope"])} className="h-9 rounded-lg border bg-background px-2 text-[11px] font-normal text-foreground outline-none"><option value="all">全部来源</option><option value="regular">仅事件与卡片</option><option value="important">仅关键倒计时</option></select></label>
             {props.eventScope !== "regular" && <label className="grid gap-1 text-[10px] font-medium text-muted-foreground">重要事件类型<select aria-label="重要事件类型筛选" value={props.importantKind} onChange={(event) => props.onImportantKindChange(event.target.value as Props["importantKind"])} className="h-9 rounded-lg border bg-background px-2 text-[11px] font-normal text-foreground outline-none"><option value="all">全部类型</option>{(Object.entries(importantKindLabels) as Array<[ImportantEventKind, string]>).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
             <label className="grid gap-1 text-[10px] font-medium text-muted-foreground">展示方案<select aria-label="展示方案" value={props.activePresentationId} onChange={(event) => props.onPresentationChange(event.target.value)} className="h-9 rounded-lg border bg-background px-2 text-[11px] font-normal text-foreground outline-none">{props.presentations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           </div>

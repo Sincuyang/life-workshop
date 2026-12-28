@@ -98,24 +98,63 @@
   border: 1px solid hsl(var(--border));
   border-radius: var(--home-radius);
 }
-.home-schedule[data-expanded=true] .home-plan-list { max-height: 340px; overflow-y: auto; }
 .home-day {
   display: grid;
   justify-items: center;
   width: 44px;
   flex-shrink: 0;
   padding: 4px;
-  background: hsl(var(--accent));
-  color: hsl(var(--accent-foreground));
+  background: var(--plan-fill, hsl(var(--accent)));
+  color: var(--plan-ink, hsl(var(--accent-foreground)));
   font-size: 11px;
   border-radius: 12px;
 }
 .home-day b { font-size: 18px; line-height: 1.15; }
+.home-plan-list [data-kind="exam"] { --plan-hue: 267; }
+.home-plan-list [data-kind="deadline"] { --plan-hue: 23; }
+.home-plan-list [data-kind="holiday"] { --plan-hue: 142; }
+.home-plan-list [data-kind="anniversary"] { --plan-hue: 332; }
+.home-plan-list [data-kind="milestone"] { --plan-hue: 215; }
+.home-plan-list [data-kind="countdown"] { --plan-hue: 238; }
+.home-plan-list [data-kind="life"] { --plan-hue: 42; }
+.home-plan-list [data-kind="memory"] { --plan-hue: 302; }
+.home-plan-list [data-kind="place"] { --plan-hue: 190; }
+.home-plan-list [data-kind="activity"] { --plan-hue: 85; }
+.home-plan-list [data-kind="identity"] { --plan-hue: 201; }
+.home-plan-list [data-kind="bond"] { --plan-hue: 350; }
+.home-plan-list [data-kind] {
+  --plan-ink: hsl(var(--plan-hue) 75% 27%);
+  --plan-fill: hsl(var(--plan-hue) 80% 94%);
+}
+.dark .home-plan-list [data-kind] {
+  --plan-ink: hsl(var(--plan-hue) 88% 84%);
+  --plan-fill: hsl(var(--plan-hue) 36% 23%);
+}
+.home-plan-details { container-type: inline-size; }
+@container (max-width: 166px) {
+  .home-plan-date { order: 1; flex-basis: 100%; }
+}
+.home-plan-kind { color: var(--plan-ink, hsl(var(--primary))); }
+.home-plan-list [data-priority="P0"] { color: hsl(var(--destructive)); }
+.home-plan-list [data-priority="P1"] { color: #925500; }
+.home-plan-list [data-priority="P2"] { color: #52647d; }
+.dark .home-plan-list [data-priority="P1"] { color: #ffca72; }
+.dark .home-plan-list [data-priority="P2"] { color: #b6c6dd; }
+/* Keep the list reachable when a landscape keyboard or large text leaves
+   less room than the fixed header and confirmation bar. */
+[data-agenda-dialog] { overflow-y: auto; overscroll-behavior: contain; }
+[data-agenda-dialog] > div { flex-basis: auto; min-height: 8rem; }
+[data-agenda-dialog] > button:last-child { min-height: 44px; min-width: 44px; top: 8px; right: 8px; }
+@media (max-height: 520px) {
+  [data-agenda-dialog] > header { padding-block: 8px; }
+  [data-agenda-dialog] > header p { display: none; }
+  [data-agenda-dialog] > div { flex: none; padding-block: 8px; overflow-y: visible; }
+  [data-agenda-dialog] > footer { background: hsl(var(--card)); }
+}
 @container (max-width: 880px) {
   .home-content { padding: 24px; gap: 24px; }
   .home-feature { grid-template-columns: minmax(0,1fr); gap: 16px; }
   .home-cover { min-height: clamp(240px,42cqw,332px); }
-  .home-schedule[data-expanded=true] .home-plan-list { max-height: none; }
   .home-plan-list [data-plan] { padding-block: 8px; }
 }
 @container (max-width: 600px) {

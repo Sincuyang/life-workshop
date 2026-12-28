@@ -84,6 +84,19 @@ async function run() {
     assert.equal(rendered.leaves, 6);
     assert.ok(rendered.names.includes("备份事件"));
     assert.deepEqual(errors, []);
+    // Repeat the same six-card render with a protected live reference. The source must still exist.
+    const protectedEvent=await js(`(async()=>{
+      const {db}=await import('/src/db.ts');
+      const id=${JSON.stringify(result.eventId)};
+      await db.events.update(id,{archivePolicy:"hidden",agendaPreference:"exclude",occurrenceStatus:"occurred"});
+      return (await db.events.get(id)).title;
+    })()`);
+    assert.equal(protectedEvent,"备份事件");
+    await send("Page.reload",{ignoreCache:true});
+    await until(()=>js(`document.querySelectorAll('[data-leaf]').length===6 &&
+      !!document.querySelector('[data-leaf][aria-label="此记录不可见"]')`));
+    assert.equal(await js(`[...document.querySelectorAll('[data-leaf]')].some(e=>e.getAttribute('aria-label')==='备份事件')`),false);
+    assert.deepEqual(errors,[]);
     console.log("REAL_BROWSER_RESTORE_CHECK_PASSED");
   } finally {
     await send("Browser.close").catch(() => {});

@@ -1,3 +1,4 @@
+import "./memoryPhotoReadability.css";
 import type { MemoryLayout, RopeStyle } from "../../types";
 
 export const memoryModes = {bottom:"底部时间轴",single:"单绳照片",wall:"多绳照片墙"};
@@ -21,6 +22,12 @@ export function RopeFields({style,update}:{style:RopeStyle;update:(p:Partial<Rop
     </>}
   </>;
 }
+const photoDensities = [
+  { label: "多看几张", size: 90, gap: 16 },
+  { label: "均衡", size: 100, gap: 30 },
+  { label: "突出照片", size: 120, gap: 24 },
+] as const;
+
 export function MemorySettings({value,change}:{value:MemoryLayout;change:(v:MemoryLayout)=>void}){
   const update=(p:Partial<MemoryLayout>)=>change({...value,...p});
   return <section className="mw-settings mt-3 rounded-xl border bg-background p-3 text-xs" data-memory-settings>
@@ -28,6 +35,11 @@ export function MemorySettings({value,change}:{value:MemoryLayout;change:(v:Memo
       <option value="strict">严格时间比例</option><option value="even">均匀排列</option>
     </select></label>
     <p className="text-muted-foreground">{value.rule==="strict"?"按真实日期定位，密集记录叠放。未定日期的素材可从目录打开。":"按时间顺序等距摆放，间距不代表天数。未定日期的素材排在最后。"}</p>
+    {value.rule==="even" && <div className="mw-density-options" role="group" aria-label="照片排布">
+      {photoDensities.map(({label,size,gap})=><button key={label} type="button"
+        aria-pressed={value.size===size && value.gap===gap}
+        onClick={()=>update({size,gap})}>{label}</button>)}
+    </div>}
     <Range label="照片大小" min={65} max={135} value={value.size} change={size=>update({size})}/>
     <Range label={value.rule==="even"?"卡片间距":"聚合留白"} min={16} max={120} value={value.gap} change={gap=>update({gap})}/>
     {value.mode==="wall"&&<>

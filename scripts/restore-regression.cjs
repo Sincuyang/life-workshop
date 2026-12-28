@@ -9,14 +9,18 @@ function load(file, imports = {}) {
   return result;
 }
 
+const storage = new Map();
+global.localStorage = { get length(){return storage.size}, key:i=>[...storage.keys()][i], removeItem:k=>storage.delete(k), getItem:k=>storage.get(k)??null, setItem:(k,v)=>storage.set(k,v) };
 let serial = 0;
 const createId = prefix => `${prefix}-new-${++serial}`;
-const tableNames = ["workspaces", "collections", "events", "assets", "assetRefs", "presentations", "contentRelations", "eventCategories", "contentBlocks", "eventTemplates", "templateVersions", "templateNodes", "contentLibraryItems", "eventContentNodes", "importantEvents", "timelineViews", "activityIntervals", "blobs", "settings"];
+const schema = load("lib/memory/schema");
+const tableNames = [...schema.memoryNames, "exploreThemes", "exploreMemberships", "workspaces", "collections", "events", "assets", "assetRefs", "presentations", "contentRelations", "eventCategories", "contentBlocks", "eventTemplates", "templateVersions", "templateNodes", "contentLibraryItems", "eventContentNodes", "importantEvents", "timelineViews", "activityIntervals", "blobs", "settings"];
 
 function memoryTable(entries, key) {
   const rows = new Map(entries.map(row => [row[key], row]));
   return {
     rows,
+    count: async () => rows.size,
     toArray: async () => [...rows.values()],
     get: async id => rows.get(id),
     bulkPut: async values => { for (const value of values) rows.set(value[key], value); },
@@ -109,7 +113,9 @@ const backup = {
 };
 
 function loader(database) {
-  return load("backup", { "./db": { db: database.db, createId }, "./lib/mergeSettings": load("lib/mergeSettings") });
+  const deps = { db: database.db, createId };
+  const portable = load("lib/portableWorkspace", { "../db": deps, "./exploreRecords": load("lib/exploreRecords"), "./studio": load("lib/studio", { yaml: require("yaml") }), "../sync/payload": load("sync/payload") });
+  return load("backup", { "./lib/memory/archive": load("lib/memory/archive", { "../../db": deps, "./schema": schema }), "./db": deps, "./lib/mergeSettings": load("lib/mergeSettings"), "./lib/portableWorkspace": portable });
 }
 
 function value(tables, key) {
@@ -130,6 +136,7 @@ async function testMerge(extraSettings = []) {
   const restoredEvents = [...tables.events.rows.values()].filter(item => item.collectionId === collectionId);
   assert.equal(restoredEvents.length, 1);
   const event = restoredEvents[0];
+  assert.deepEqual([event.archivePolicy,event.occurrenceStatus,event.agendaPreference],["hidden","notOccurred","exclude"]);
   const asset = [...tables.assets.rows.values()].find(item => item.name === "合成图.png");
   const important = [...tables.importantEvents.rows.values()][0];
   const category = [...tables.eventCategories.rows.values()].find(item => item.name === "备份分类");
@@ -161,6 +168,7 @@ async function testMerge(extraSettings = []) {
   assert.equal(card("card-board").destination, "board-other");
   assert.deepEqual(card("card-files").fileIds, [asset.id]);
   assert.equal(card("card-ghost").source, undefined);
+  assert.ok(board.cards.every(item => !Object.hasOwn(item, "materialIds")), "旧备份不新增素材引用字段");
   assert.deepEqual(projects.find(item => item.id === "board-other").cards, []);
   assert.deepEqual(value(tables, "profile:" + collectionId), oldProfile);
 
@@ -203,6 +211,99 @@ async function testMerge(extraSettings = []) {
   assert.equal(value(tables, "lifeBirthday"), "2000-01-02");
 }
 
+async function testMaterialReferences() {
+  // Keep the shared legacy fixture unchanged. Local and imported IDs and display names deliberately collide.
+  const incoming = structuredClone(backup);
+  const option = (id, description) => ({
+    id, name: "白衬衫", description, kind: "option", parentId: null, fields: [], values: {},
+    archived: false, sortOrder: 0, builtIn: false, createdAt: oldTime, updatedAt: oldTime,
+  });
+  incoming.payload.contentLibraryItems = [option("item-a", "棉"), option("item-b", "麻")];
+  const projects = incoming.payload.settings.find(row => row.key === "studio.v1.col-old").value;
+  const original = ["item-b", "local-only", "item-a", "unresolved", "item-b"];
+  projects[0].cards.find(c => c.id === "card-files").materialIds = [...original];
+  projects[0].cards.find(c => c.id === "card-event").materialIds = ["item-a"];
+  projects[0].cards.find(c => c.id === "card-ghost").materialIds = ["local-only"];
+  projects[1].cards.push({ ...projects[0].cards[0], id: "card-extra", materialIds: ["item-b"] });
+  const snapshot = structuredClone(incoming);
+  const { tables, db } = createDatabase([]);
+  const local = [option("item-a", "本机一"), option("local-only", "本机二")];
+  await db.contentLibraryItems.bulkPut(local);
+  const { restoreBackup } = loader({ tables, db });
+  await restoreBackup(incoming, "merge");
+
+  for (const item of local) assert.deepEqual(await db.contentLibraryItems.get(item.id), item);
+  const options = await db.contentLibraryItems.toArray();
+  assert.equal(options.length, 4);
+  const cotton = options.find(item => item.description === "棉").id;
+  const linen = options.find(item => item.description === "麻").id;
+  assert.equal(new Set(["item-a", "item-b", "local-only", cotton, linen]).size, 5);
+  const restored = value(tables, "studio.v1." + value(tables, "activeCollectionId"));
+  const card = id => restored.flatMap(board => board.cards).find(c => c.id === id);
+  assert.deepEqual(card("card-files").materialIds, [linen, cotton, linen], "保留正确的引用顺序，不按名称或本地同号项匹配");
+  assert.deepEqual(card("card-files").fileIds, [(await db.assets.toArray())[0].id]);
+  assert.deepEqual(card("card-event").materialIds, [cotton]);
+  assert.deepEqual(card("card-extra").materialIds, [linen]);
+  assert.deepEqual(card("card-ghost").materialIds, [], "外部缺失编号不能落到本机同号项");
+  assert.equal(Object.hasOwn(card("card-board"), "materialIds"), false);
+  assert.deepEqual(incoming, snapshot, "合并不能原地改动备份，原始引用仍应可用于替换");
+
+  await restoreBackup(incoming, "replace");
+  assert.deepEqual(await db.contentLibraryItems.toArray(), snapshot.payload.contentLibraryItems);
+  assert.deepEqual(value(tables, "studio.v1.col-old"), projects, "替换保留全部原始编号与卡片");
+}
+
+async function testRelationshipNetwork() {
+  const prefix = "relationship-network.v1.";
+  const existing = { graph: { rings: [{ id: "r", members: ["person-old"] }] }, history: [] };
+  const database = createDatabase([{ key: prefix + "col-current", value: existing }]);
+  const { restoreBackup } = loader(database);
+  const incoming = structuredClone(backup);
+  const settings = incoming.payload.settings;
+  const a = "person-old", b = "person-friend", lost = "person-lost";
+  settings.find(s => s.key === "people:col-old").value.push({ ...oldPerson, id: b, name: "同伴" });
+  const rings = (core, other) => [
+    { id: "r0", name: "核心", color: "#123abc", members: core },
+    { id: "r1", name: "朋友", members: other }
+  ];
+  const move = { personId: b, from: "r1", to: "r0", date: "2026-01-02", note: "同行" };
+  const graph = {
+    center: b, rings: rings([a,b], []), groups: [{ id: "team", name: "小组", members: [b,a] }],
+    affinity: { [a]: 70, [b]: 85 },
+    edges: [{ id: "link", from: a, to: b, label: "同行", color: "#112233", dash: true, arrow: false }],
+    snapshots: [{ move, previousCenter: a, center: b, before: rings([a], [b]), after: rings([a,b], []) }]
+  };
+  const network = { graph, history: [{ ...move, destination: "核心" }, { ...move, personId: lost, destination: "核心" }] };
+  settings.push({ key: prefix + "col-old", value: network }, { key: prefix + "col-missing", value: network });
+  const snapshot = structuredClone(incoming);
+  await restoreBackup(incoming, "merge");
+  const get = key => value(database.tables, key);
+  const collection = (await database.db.collections.toArray()).find(c => c.id !== "col-current");
+  const people = get("people:" + collection.id);
+  const [x, y] = people.map(p => p.id);
+  assert.notEqual(x, a);
+  assert.notEqual(y, b);
+  assert.notEqual(x, y);
+  const result = get(prefix + collection.id);
+  assert.ok(result, "关系网络必须跟随备份栏目追加");
+  assert.deepEqual(result.graph, {
+    ...graph, center: y, rings: rings([x,y], []), groups: [{ ...graph.groups[0], members: [y,x] }],
+    affinity: { [x]: 70, [y]: 85 },
+    edges: [{ ...graph.edges[0], from: x, to: y }],
+    snapshots: [{ move: { ...move, personId: y }, previousCenter: x, center: y, before: rings([x], [y]), after: rings([x,y], []) }]
+  });
+  assert.deepEqual(result.history[0], { ...network.history[0], personId: y });
+  assert.ok(![x, y, lost].includes(result.history[1].personId), "已失效的人物须保持失效");
+  assert.deepEqual(load("features/relationshipNetwork/layout").referenceIssues(people, result.graph), {warnings:[], errors:[]});
+  assert.deepEqual(get(prefix + "col-current"), existing);
+  assert.equal(get(prefix + "col-old"), undefined);
+  assert.equal(get(prefix + "col-missing"), undefined);
+  assert.deepEqual(incoming, snapshot);
+  await restoreBackup(incoming, "replace");
+  assert.deepEqual(get(prefix + "col-old"), network);
+  assert.equal(get(prefix + collection.id), undefined);
+}
+
 async function testExistingBirthday() {
   const database = createDatabase([{ key: "lifeBirthday", value: "1990-03-04" }]);
   const { tables } = database;
@@ -219,6 +320,12 @@ async function testReplace() {
   assert.equal(tables.settings.rows.has("studio.v1.col-current"), false);
   assert.equal(tables.settings.rows.has("people:col-current"), false);
   assert.equal(tables.events.rows.has("event-old"), true);
+  const e=tables.events.rows.get("event-old");
+  assert.deepEqual([e.archivePolicy,e.occurrenceStatus,e.agendaPreference],["hidden","notOccurred","exclude"]);
+  const legacy=structuredClone(backup);
+  for(const key of ["archivePolicy","occurrenceStatus","agendaPreference"]) delete legacy.payload.events[0][key];
+  await restoreBackup(legacy,"replace");
+  for(const key of ["archivePolicy","occurrenceStatus","agendaPreference"]) assert.equal(Object.hasOwn(tables.events.rows.get("event-old"),key),false);
   assert.ok(Array.isArray(value(tables, "studio.v1.col-old")));
   assert.equal(value(tables, "theme"), "dark");
   assert.equal(value(tables, "lifeBirthday"), "2000-01-02");
@@ -226,9 +333,13 @@ async function testReplace() {
 
 if (require.main === module) {
   (async () => {
+    // The browser's original visible legacy fixture stays unchanged when imported.
+    Object.assign(backup.payload.events[0],{archivePolicy:"hidden",occurrenceStatus:"notOccurred",agendaPreference:"exclude"});
     await testMerge();
     await testExistingBirthday();
     await testReplace();
+    await testMaterialReferences();
+    await testRelationshipNetwork();
     console.log("Backup merge settings, reference remapping and replace regression passed");
   })().catch(error => { console.error(error); process.exitCode = 1; });
 }

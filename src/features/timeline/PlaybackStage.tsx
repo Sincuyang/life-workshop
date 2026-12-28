@@ -108,7 +108,13 @@ function AxisStage(props: Props) {
   const gesture = useRef({ x: 0, y: 0, center, factor, distance: 0, moved: false });
   useLayoutEffect(() => {
     const node = stage.current!;
-    const observer = new ResizeObserver(() => resize({ width: node.clientWidth, height: node.clientHeight }));
+    // A rope-to-axis switch mounts a fresh stage before the first observer callback.
+    const measure = () => {
+      const width = node.clientWidth, height = node.clientHeight;
+      resize(prev => prev.width === width && prev.height === height ? prev : { width, height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
   }, []);

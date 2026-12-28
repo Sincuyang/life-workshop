@@ -1,16 +1,38 @@
 import { useId, useMemo, type CSSProperties } from "react";
 import { Settings2, Play, Star } from "lucide-react";
-import type { MemoryLayout, PresentationRecord } from "../../types";
+import type { MemoryLayout, PresentationRecord, TimelineEvent } from "../../types";
 import { presentationGradients } from "../../presentations";
 import { colorsFor } from "../../lib/axisArt";
 import { buildAdaptiveScale } from "./adaptiveScale";
-import { inverse, pack, project, visibleStacks, type Lens, type MemoryRow, type Metrics } from "./memoryProjection";
+import { evenCardBox, inverse, pack, project, visibleStacks, type Lens, type MemoryRow, type Metrics } from "./memoryProjection";
+
+
+const titleSymbols = /\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*/gu;
+
+export function memoryGlyphs(event:TimelineEvent) {
+  const main = event.specialConfig?.glyph?.trim() || (event.eventType==="activity" ? "⭐" :
+    event.eventType==="place" ? "📍" : event.eventType==="identity" ? "📚" : "");
+  return Array.from(new Set([main, ...(event.stickers??[]).map(s=>s.glyph.trim()),
+    ...(event.title.match(titleSymbols)??[])].filter(Boolean)));
+}
+
+// Give each event a first choice before showing another sticker from the same event.
+function stackGlyphs(items:MemoryRow["items"], start:number, end:number) {
+  const unique=new Set<string>();
+  for(let i=start;i<=end;i++){
+    const first=items[i].glyphs?.[0];
+    if(first)unique.add(first);
+  }
+  for(let i=start;i<=end;i++)items[i].glyphs?.forEach(g=>unique.add(g));
+  return Array.from(unique);
+}
 
 interface Props {
   row: MemoryRow;
   lens: Lens;
   m: Metrics;
   active: boolean;
+  focus?: number;
   top: number;
   config: MemoryLayout;
   scheme: PresentationRecord;
@@ -19,19 +41,21 @@ interface Props {
   onFit: ()=>void;
 }
 
-export function MemoryLane({ row,lens,m,active,top,config,scheme,onOpen,onStyle,onFit }: Props) {
+export function MemoryLane({ row,lens,m,active,focus,top,config,scheme,onOpen,onStyle,onFit }: Props) {
   const id=useId().replace(/:/g,"");
   const {width,rowHeight,card,lanes,bottom,wall,strict}=m;
   const style=wall?{...config.rope,...config.rows[row.key]}:config.rope;
   const {art,axis,content,image,card:paper}=scheme.display!;
-  const w=Math.min(strict?card:card*lens.zoom/m.pitch,width*.8,bottom?310:Math.max(110,(rowHeight-88)*1.4));
+  const box=evenCardBox(m,lens.zoom);
+  const w=box?.width??Math.min(card,width*.8,bottom?310:Math.max(110,(rowHeight-88)*1.4));
   const slot=(rowHeight-44)/lanes;
-  const h=Math.max(44,Math.min(bottom?w*.86:w*1.15,bottom?slot-16:rowHeight-(wall?108:92)));
-  const axisY=bottom?rowHeight-39:wall?86:Math.max(47,(rowHeight-h)/2);
+  const h=box?.height??Math.max(44,Math.min(bottom?w*.86:w*1.15,bottom?slot-16:rowHeight-(wall?108:92)));
+  const axisY=bottom?rowHeight-39:wall?(box&&rowHeight<310?76:86):Math.max(box?40:47,(rowHeight-h)/2);
   const wave=2*Math.PI/Math.max(330,width*.76);
   const bend=bottom?0:style.bend*(rowHeight<310?.55:1);
   const y=(x:number)=>axisY+bend*Math.cos((x-width/2+lens.center*lens.zoom)*wave);
   const x=(u:number)=>project(u,lens,width);
+  const marker=focus===undefined?width/2:x(focus);
   const distance=(w+Math.max(15,config.gap*.5))/lens.zoom;
   const stacks=useMemo(()=>pack(row.items,strict,lanes,distance),[row.items,strict,lanes,distance]);
   const visible=visibleStacks(stacks,lens,width,w);
@@ -67,10 +91,10 @@ export function MemoryLane({ row,lens,m,active,top,config,scheme,onOpen,onStyle,
   }
   const pins=visible.map(g=>{
     const px=x(g.u),py=y(px),item=row.items[g.start];
-    const height=Math.max(42,h-(bottom?Math.min(9,h*.055)*(g.start%3):0));
+    const height=Math.max(42,h-(bottom&&!box?Math.min(9,h*.055)*(g.start%3):0));
     const cardTop=bottom?py-15-height-g.lane*slot:py+4;
     const rim=Math.min(config.rim,w*.07,height*.075);
-    const angle=bottom?0:Math.min(config.tilt,(strict?Math.max(14,config.gap*.5):config.gap*lens.zoom/m.pitch)*25/height)*Math.sin(17*g.start+1);
+    const angle=bottom?0:Math.min(config.tilt,(box?.gap??Math.max(14,config.gap*.5))*25/height)*Math.sin(17*g.start+1);
     return {g,px,py,item,height,cardTop,rim,angle};
   });
   return <section data-memory-row={row.key} data-active={active} className="mw-lane" style={{top,height:rowHeight}}>
@@ -106,15 +130,28 @@ export function MemoryLane({ row,lens,m,active,top,config,scheme,onOpen,onStyle,
         }
         return nodes;
       })}
-      {bottom&&<path d={"M"+(width/2-6)+" "+(axisY-15)+"h12l-6 9Z"} fill="currentColor"/>}
+      {bottom&&<path d={"M"+(marker-6)+" "+(axisY-15)+"h12l-6 9Z"} fill="currentColor"/>}
     </svg>
     {pins.map(({g,item,px,py,cardTop,height,rim,angle})=>{
-      const media=content.showImages&&height>79&&(item.imageUrl||item.videoUrl);
+      const media=content.showImages&&(!!box||height>79)&&(item.imageUrl||item.videoUrl);
       const clipScale=Math.max(.55,Math.min(1.1,w/190)*style.clipSize/100);
       const date=item.date||"未定日期";
       const count=g.end-g.start+1;
+      const glyphs=content.showImages?stackGlyphs(row.items,g.start,g.end):[];
+      const glyphOnly=item.glyphOnly && content.showImages && !!item.glyphs?.length;
+      const compact=!glyphOnly && !media && height<86;
+      const inner=w-2*rim;
+      const limit=compact||inner<104?1:inner<168?2:3;
+      const sample=glyphs.slice(0,limit);
+      const extra=glyphs.length-sample.length;
+      const font=compact?14:media?18:Math.max(15,Math.min(62,(height-2*rim-(glyphOnly?0:43))*.8,(inner-(extra?36:8))/(sample.length*1.3)));
+      const symbols=sample.length>0 && <span className="mw-glyphs" data-glyphs={sample.join("")} style={{fontSize:font}}>
+        {sample.join("")}{extra>0&&<sup>+{extra}</sup>}
+      </span>;
       return <div key={item.id} data-memory-item={item.id} className="mw-anchor" style={{left:px,top:py}}>
-        <button className={"mw-card"+(!media?" mw-note":"")+(height<155||w<190?" mw-small":"")}
+        <button className={"mw-card"+(media&&box&&height<138?" mw-photo-compact":"")+(!media?" mw-note":"")+(height<155||w<190?" mw-small":"")}
+          aria-current={focus===g.start?"true":undefined}
+          aria-label={glyphOnly ? item.title+(count>1?" · "+count+" 条":"") : undefined}
           title={date+" · "+item.title} onClick={()=>onOpen(g.start,g.end)}
           style={{width:w,height,top:cardTop-py,padding:rim,borderRadius:paper.radius,
             backgroundColor:paper.background||undefined,color:paper.background?contrast(paper.background):undefined,
@@ -123,10 +160,12 @@ export function MemoryLane({ row,lens,m,active,top,config,scheme,onOpen,onStyle,
           {media&&<span className="mw-media" style={{borderRadius:Math.min(image.radius,14)}}>
             {item.imageUrl?<img src={item.imageUrl} draggable={false} alt="" style={{objectFit:image.fit==="contain"?"contain":"cover"}}/>
             :<><video src={item.videoUrl} muted playsInline preload="metadata"/><Play size={21}/></>}
+            {symbols}
           </span>}
-          <strong>{config.highlight&&item.important&&<Star size={13} fill="currentColor"/>}{item.title}</strong>
-          {content.showDate&&height>46&&<small>{date.replace(/-/g," . ")}</small>}
-          {!media&&content.showDescription&&height>108&&<span>{item.text}</span>}
+          {!media&&!compact&&symbols}
+          {!glyphOnly&&<strong>{compact&&symbols}{config.highlight&&item.important&&<Star size={13} fill="currentColor"/>}{item.title}</strong>}
+          {!glyphOnly&&content.showDate&&height>46&&<small>{date.replace(/-/g," . ")}</small>}
+          {!glyphOnly&&!media&&content.showDescription&&height>(symbols?148:108)&&<span>{item.text}</span>}
           {count>1&&<b>{count} 条</b>}
         </button>
         {!bottom&&style.clip!=="none"&&<i className={"mw-clip "+style.clip} style={{

@@ -11,6 +11,7 @@ export function buildDuplicateEvent(source: TimelineEvent, copyId: string, now: 
   return {
     ...independent,
     id: copyId,
+    agendaPreference: "auto", archivePolicy: source.archivePolicy ?? "memory", occurrenceStatus: "pending",
     title: `${source.title.slice(0, 52)} · 副本`,
     x: Math.min(3400 - source.width, source.x + 36),
     y: Math.min(1500 - source.height, source.y + 36),

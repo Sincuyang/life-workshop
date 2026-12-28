@@ -1,3 +1,4 @@
+import { hiddenEvent } from "../lib/eventPolicy";
 import { memo, useDeferredValue, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -158,9 +159,15 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
   const workspace = workspaces.find(item => item.id === workspaceId);
   const workspaceCollectionIds = useMemo(() => new Set(collections.filter(item => item.workspaceId === workspaceId).map(item => item.id)), [collections, workspaceId]);
   // Ownership is derived from collection -> workspace; events from another space are never candidates or resolvable members.
-  const scopedEvents = useMemo(() => events.filter(event => Boolean(event.collectionId && workspaceCollectionIds.has(event.collectionId))), [events, workspaceCollectionIds]);
+  const scopedEvents = useMemo(() => events.filter(event => !hiddenEvent(event) && Boolean(event.collectionId && workspaceCollectionIds.has(event.collectionId))), [events, workspaceCollectionIds]);
   const works = useExploreStudioWorks(workspaceId);
-  const { themes, loading, error: loadError } = useExploreCatalog(workspaceId);
+  const { themes: rawThemes, loading, error: loadError } = useExploreCatalog(workspaceId);
+  const hiddenIds = useMemo(()=>new Set(events.filter(hiddenEvent).map(e=>e.id)),[events]);
+  const themes = useMemo(()=>rawThemes.map(item=>({
+    ...item,
+    members:item.members.filter(m=>m.kind!=="event" || !hiddenIds.has(m.id)),
+    cover:item.cover?.kind==="event" && hiddenIds.has(item.cover.id) ? undefined : item.cover,
+  })),[rawThemes,hiddenIds]);
 
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
@@ -422,7 +429,9 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
   async function saveTheme(input: { name: string; description: string; cover?: ExploreMember }) {
     if (!editor) return;
     if (editor.mode === "edit" && editor.themeId) {
-      await updateExploreTheme(workspaceId, editor.themeId, input);
+      const previous = rawThemes.find(t=>t.id===editor.themeId)?.cover;
+      const preserve = previous?.kind==="event" && hiddenIds.has(previous.id) && !input.cover;
+      await updateExploreTheme(workspaceId, editor.themeId, preserve ? {...input,cover:previous} : input);
       setEditor(null);
       setNotice("主题信息已保存到本机。原始内容没有被改动。");
     } else {

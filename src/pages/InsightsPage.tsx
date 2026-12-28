@@ -1,3 +1,4 @@
+import { hiddenEvent } from "../lib/eventPolicy";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Activity, BarChart3, Brain, Clock3, HeartPulse, Info, TimerReset } from "lucide-react";
@@ -22,7 +23,8 @@ function emotionLabel(value: number) {
 
 export function InsightsPage() {
   const navigate = useNavigate();
-  const { events, activityIntervals } = useAppStore();
+  const { events:allEvents, activityIntervals } = useAppStore();
+  const events = useMemo(()=>allEvents.filter(e=>!hiddenEvent(e)),[allEvents]);
   const [range, setRange] = useState<AnalysisRange>("30");
   const today = useTodayKey();
   const allocation = useMemo(() => analyzeTimeAllocation(events, activityIntervals, range), [events, activityIntervals, range, today]);

@@ -24,3 +24,13 @@ dialog.lw-ai .ai-local-actions>div{display:flex;flex-wrap:wrap;gap:6px;margin:8p
 dialog.lw-ai .ai-local-actions button[aria-pressed=true]{border-color:#126957;color:#126957;font-weight:650}
 dialog.lw-ai .ai-local-actions small{display:block;opacity:.75;line-height:1.5}
 dialog.lw-ai .ai-preview-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+dialog.lw-ai .ai-start button{flex:1;min-height:42px}
+dialog.lw-ai .ai-start button[aria-pressed=true]{background:#116c5d;color:white}
+dialog.lw-ai .ai-recipe{border:1px solid #82938c50;padding:12px;border-radius:14px;background:#76ab9312}
+dialog.lw-ai .ai-recipe label{display:grid;gap:6px;font-size:13px}
+dialog.lw-ai .ai-recipe select{min-width:0;width:100%;text-overflow:ellipsis;min-height:42px}
+dialog.lw-ai .ai-recipe small{opacity:.8}
+@media(max-width:540px){
+ dialog.lw-ai .ai-preview-actions button{flex:auto;min-height:44px}
+ dialog.lw-ai .ai-recipe select{font-size:16px}
+}

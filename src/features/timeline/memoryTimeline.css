@@ -50,7 +50,7 @@
   transform-origin:50% 0;text-align:left;background:hsl(var(--card));color:hsl(var(--card-foreground));
   border-color:hsl(var(--border));box-shadow:0 2px 6px #352c1412,0 13px 24px #33412e1f;
 }
-.mw-card:hover,.mw-card:focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
+.mw-card[aria-current=true],.mw-card:hover,.mw-card:focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
 .mw-media{flex:1;min-height:0;position:relative;overflow:hidden;background:hsl(var(--muted))}
 .mw-media :is(img,video){height:100%;width:100%;object-fit:cover;pointer-events:none}
 .mw-media svg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:white;filter:drop-shadow(0 1px 3px #222)}
@@ -60,8 +60,28 @@
 .mw-card small,.mw-note span{font-size:12px;opacity:.78}
 .mw-small strong{font-size:13px;margin-top:3px}
 .mw-small small{font-size:11px}
+.mw .mw-photo-compact {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;
+  align-items:center;
+}
+.mw .mw-photo-compact .mw-media{grid-column:1/-1;width:100%;height:100%}
+.mw .mw-photo-compact :is(strong,small){margin:2px 0 0;font-size:11px;line-height:16px;padding:0 1px}
+.mw .mw-photo-compact small{grid-column:2;font-size:10px}
 .mw-note{justify-content:center;background-image:repeating-linear-gradient(0deg,transparent 0 25px,#87735414 25px 26px)}
 .mw-card b{position:absolute;top:8px;right:9px;border-radius:12px;font:11px/20px system-ui;padding:0 8px;background:hsl(var(--primary));color:hsl(var(--primary-foreground))}
+
+.mw-card .mw-glyphs{
+  display:flex;align-items:center;justify-content:center;gap:3px;min-height:0;flex:1;
+  line-height:1.15;opacity:1;padding:0;white-space:nowrap;pointer-events:none;
+  font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;
+}
+.mw-card .mw-glyphs sup{font:600 11px/1.2 system-ui;top:0}
+.mw-card strong .mw-glyphs{display:inline-flex;vertical-align:middle;margin-right:3px}
+.mw-media .mw-glyphs{
+  position:absolute;bottom:3px;left:3px;max-width:calc(100% - 6px);border-radius:7px;padding:2px 4px;
+  color:#203734;background:#fffffff0;box-shadow:0 1px 3px #0002;
+}
+.mw-detail-glyphs{font-size:30px;line-height:1.4;overflow-wrap:anywhere}
 .mw-clip{
   transform:translateX(-50%) rotate(-4deg);transform-origin:50% 70%;z-index:3;border:1px solid #462a193b;
   border-radius:2px;box-shadow:0 2px 4px #38221140;background:linear-gradient(90deg,#fff4,transparent 25%,#46210933 66%,#fff3),var(--wood);

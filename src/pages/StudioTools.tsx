@@ -1,3 +1,5 @@
+import { openTimelineRecord } from "../lib/openTimelineRecord";
+import {eventPolicy,hiddenEvent} from "../lib/eventPolicy";
 import {useState} from "react";
 import {useNavigate} from "react-router-dom";
 import {useAppStore} from "../store";
@@ -10,10 +12,11 @@ export function PinBoard({board,report,flush}:{board:Board&{id:string};report:(s
  const navigate=useNavigate();
  const collection=useAppStore(s=>s.activeCollectionId);
  const linked=useAppStore(s=>s.events.find(e=>e.collectionId===collection&&e.studioId===board.id));
- const available=useAppStore(s=>s.events).filter(e=>e.collectionId===collection&&!e.studioId);
+ const available=useAppStore(s=>s.events).filter(e=>e.collectionId===collection&&!e.studioId&&!hiddenEvent(e));
  const refs=new Set(board.cards.filter(c=>c.source?.type==="event").map(c=>c.source!.id));
  const [useId,choose]=useState(refs.size===1?available.find(e=>refs.has(e.id))?.id??"":"");
  const dates=board.cards.filter(isNode).map(c=>c.date).filter(Boolean).sort();
+ const [confirmed,confirmOccurrence]=useState(false);
  const [date,setDate]=useState(pinDateValue(board.start||dates[0]||localDateKey())),[busy,setBusy]=useState(false);
  const end=board.end||dates[dates.length-1];
  const summary=[board.topic||board.mode,end&&end>date?"至 "+end:"",board.cards.filter(isNode).map(c=>c.title).filter(Boolean).slice(0,4).join(" · ")].filter(Boolean).join("　");
@@ -26,18 +29,25 @@ export function PinBoard({board,report,flush}:{board:Board&{id:string};report:(s
    const state=useAppStore.getState();
    if(state.activeCollectionId!==collection)return;
    const existing=state.events.find(e=>e.collectionId===collection&&e.studioId===board.id);
+   if ((existing && hiddenEvent(existing)) || (!existing && useId &&
+     !state.events.some(e=>e.id===useId&&e.collectionId===collection&&!e.studioId&&!hiddenEvent(e)))) {
+     report("记录不可见，请先到时间线的全部事件中检查。");return;
+   }
    const event=existing??(useId?await state.linkStudioEvent(useId,board.id):await state.createEvent({
-    studioId:board.id,title,date,description:"打开主题画布 ↗　"+summary,tags:["主题画布"],files:[],category:"未分类",
+    studioId:board.id,title,date,occurrenceStatus:confirmed && date<=localDateKey()?"occurred":"pending",description:"打开主题画布 ↗　"+summary,tags:["主题画布"],files:[],category:"未分类",
     position:state.fixedCardZoom?undefined:{x:dateToAxisX(date)-160,y:AXIS.y-228,width:320,height:200}
    }));
-   if(useAppStore.getState().activeCollectionId===collection)navigate("/timeline?studioCard="+encodeURIComponent(event.id));
+   if(useAppStore.getState().activeCollectionId===collection)openTimelineRecord(event.id,navigate,true);
   }catch(e){report("无法放回时间线，请检查画布保存状态。"+String(e))}
   finally{setBusy(false)}
  }
+ if(linked&&hiddenEvent(linked))return <div className="pin-board" role="status">
+  已关联的记录当前不可见。原关联已保留，可在时间线的全部事件中调整。
+ </div>;
  return <form className="pin-board" onSubmit={e=>{e.preventDefault();void pin()}}>
   <strong>{linked?.title??title}</strong><p>{linked?.description??summary}</p>
-  {linked?<><p>已放在 {linked.date}，点击时间线卡片即可打开当前作品。</p>
-   <button type="button" className="prime" disabled={busy} onClick={()=>void pin()}>查看时间线卡片</button>
+  {linked?<><p>已关联 {linked.date}。{eventPolicy(linked,localDateKey()).daily?"点击时间线卡片即可打开当前作品。":"此记录未在日常轴展示，可打开详情核对归档和实际状态。"}</p>
+   <button type="button" className="prime" disabled={busy} onClick={()=>void pin()}>{eventPolicy(linked,localDateKey()).daily?"查看时间线卡片":"查看事件详情"}</button>
    <button type="button" disabled={busy} onClick={async()=>{
     setBusy(true);
     try{await useAppStore.getState().linkStudioEvent(linked.id,board.id,true);choose(linked.id)}
@@ -47,8 +57,9 @@ export function PinBoard({board,report,flush}:{board:Board&{id:string};report:(s
     <option value="">新建摘要卡</option>
     {available.map(e=><option key={e.id} value={e.id}>{e.date} · {e.title}</option>)}</select></label>
    {useId?<p>沿用原事件及其日期，不新增统计。点击这条事件将打开本作品。</p>:<>
-    <label>放置日期<input type="date" required min={PIN_DATE_MIN} max={PIN_DATE_MAX} value={date} onChange={e=>setDate(e.target.value)}/></label>
-    <p>新建一张摘要卡会增加一条事件。已有记录可在上方直接选择。</p></>}
+    <label>放置日期<input type="date" required min={PIN_DATE_MIN} max={PIN_DATE_MAX} value={date} onChange={e=>{setDate(e.target.value);confirmOccurrence(false)}}/></label>
+    {date && date<=localDateKey() && <label><input type="checkbox" checked={confirmed} onChange={e=>confirmOccurrence(e.target.checked)}/>确认这件事已发生</label>}
+    <p>新建摘要卡会增加一条事件。未确认发生的过往事件仅在管理列表中显示。</p></>}
    <button className="prime" disabled={busy}>{useId?"关联已有事件":"放回人生时间线"}</button></>}
  </form>
 }

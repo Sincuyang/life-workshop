@@ -1,4 +1,5 @@
 import {Link,useSearchParams} from "react-router-dom";
+import {MaterialPicker} from "../../components/MaterialPicker";
 import {Settings2} from "lucide-react";
 import {useCatalog} from "./useCatalog";
 import {BondBook,usePeople} from "../../components/BondBook";
@@ -164,23 +165,25 @@ export function CardTemplateLibrary({
     const next=[t.id,...mine.filter(id=>id!==t.id)];
     setMine(next);writeIds(mineKey,next);setMessage("本机已保存文字和专属字段");choose("我的模板");
   }
-  const [tab,setTab]=useState(params.get("box")==="market"?"工坊":params.get("box")==="categories"?"分类":params.get("box")==="templates"?"模板":"常用"), [query,setQuery]=useState(""), [date,setDate]=useState("");
+  const [tab,setTab]=useState(params.get("box")==="library"?"内容库":params.get("box")==="market"?"工坊":params.get("box")==="categories"?"分类":params.get("box")==="templates"?"模板":"常用"), [query,setQuery]=useState(""), [date,setDate]=useState("");
   const [size,setSize]=useState(54);
   const [stars,setStars]=useState(()=>saved("stars")), [recent,setRecent]=useState(()=>saved("recent")), [custom,setCustom]=useState(()=>saved("custom"));
   const [glyph,setGlyph]=useState("🌱"), [name,setName]=useState(""), [message,setMessage]=useState("");
-  const [history,setHistory]=useState<{event:TimelineEvent;id:CardTemplateId;removed:boolean}[]>([]);
+  const [history,setHistory]=useState<{event:TimelineEvent;id?:CardTemplateId;material?:string;removed:boolean}[]>([]);
   const [busy,setBusy]=useState(false);
   const scroll=useRef<HTMLDivElement>(null);
   const today=localDateKey();
-  async function place(id:CardTemplateId,run:()=>Promise<TimelineEvent|undefined>) {
+  async function place(id:CardTemplateId|undefined,run:()=>Promise<TimelineEvent|undefined>,material?:string) {
     if(busy)return;
     setBusy(true);
     try {
       const event=await run();
       if(!event)return;
-      const next=[id,...recent.filter(x=>x!==id)].slice(0,40);
-      writeIds("recent",next);setRecent(next);
-      setHistory(old=>[...old.filter(h=>!h.removed).slice(-29),{event,id,removed:false}]);
+      if(id){
+        const next=[id,...recent.filter(x=>x!==id)].slice(0,40);
+        writeIds("recent",next);setRecent(next);
+      }
+      setHistory(old=>[...old.filter(h=>!h.removed).slice(-29),{event,id,material,removed:false}]);
       setMessage(event.date+" · "+event.title+" 已添加");
     }catch{setMessage("未能保存，请检查本地存储后重试");}
     finally{setBusy(false)}
@@ -203,8 +206,14 @@ export function CardTemplateLibrary({
       let current=event;
       if(redo){
         const {x,y,width,height}=event;
-        const entry=lookup(id);if(!entry||entry.create.templateVersionId!==event.templateVersionId){setMessage("模板版本已变动，请重新添加");return;}
-        current=await state.createEvent({...entry.create,personId:event.personId,date:event.date,category:entry.categoryName??event.category,tags:event.tags,files:[],position:{x,y,width,height}});
+        if(item.material){
+          current=await state.createEvent({title:event.title,date:event.date,description:event.description,category:event.category,
+            libraryItemId:item.material,tags:event.tags,files:[],position:{x,y,width,height}});
+        }else{
+          if(!id)return;
+          const entry=lookup(id);if(!entry||entry.create.templateVersionId!==event.templateVersionId){setMessage("模板版本已变动，请重新添加");return;}
+          current=await state.createEvent({...entry.create,personId:event.personId,date:event.date,category:entry.categoryName??event.category,tags:event.tags,files:[],position:{x,y,width,height}});
+        }
       }else{
         const live=state.events.find(e=>e.id===event.id);
         if(!live || live.updatedAt!==event.updatedAt || live.coverAssetId || state.eventContentNodes.some(n=>n.eventId===event.id&&n.updatedAt!==event.createdAt)){
@@ -222,7 +231,8 @@ export function CardTemplateLibrary({
     setStars(next);writeIds("stars",next);
   }
   function choose(value:string){
-    setQuery("");setTab(value);scroll.current?.scrollTo(0,0);
+    if(value==="内容库"){setStick(false);setAim(false);setPending(null)}
+    setMessage("");setQuery("");setTab(value);scroll.current?.scrollTo(0,0);
   }
   const key=query.trim().toLowerCase();
   const {resolve,all,courses,personalized}=toolboxData(items,profile,order,mine,custom);
@@ -242,7 +252,7 @@ export function CardTemplateLibrary({
     <aside data-moving={!!dragging||!!pending} data-card-template-library data-compact={compact} className="material-box absolute z-40 flex flex-col rounded-2xl border bg-card text-foreground shadow-2xl" style={compact?{height:size+"%"}:undefined}>
       <div className="flex shrink-0 items-center gap-2 px-3 py-2">
         <strong className="flex-1 truncate text-sm">人生素材箱</strong>
-        <Link data-manage-materials to={"/materials?tab="+(tab==="分类"?"categories":"templates")} className="p-1" aria-label="管理分类和模板" title="管理分类和模板"><Settings2 size={17}/></Link>
+        <Link data-manage-materials to={"/materials?tab="+(tab==="内容库"?"library":tab==="分类"?"categories":"templates")} className="p-1" aria-label="管理分类和模板" title="管理分类和模板"><Settings2 size={17}/></Link>
         <TravelBoard/>
         <button data-stick-mode className="rounded-lg px-2 py-1 text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-pressed={stick} onClick={()=>{setStick(!stick);setBatch(false);setMessage("");choose("常用")}}>贴纸</button>
         <button data-batch-mode className="rounded-lg px-2 py-1 text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-pressed={batch} onClick={()=>{setBatch(!batch);setStick(false);setMessage("");if(compact)setSize(batch?54:88)}}>批量</button>
@@ -250,16 +260,21 @@ export function CardTemplateLibrary({
         <button data-close-card-library aria-label="关闭素材箱" className="p-1" onClick={()=>onOpenChange(false)}><X size={17}/></button>
       </div>
       <div className="flex shrink-0 gap-1 px-2">
-        {batch?<span className="flex-1 self-center text-xs">选择起始日期</span>:<input aria-label="搜索素材" type="search" placeholder="搜索素材" className="h-9 min-w-0 flex-1 rounded-lg bg-muted px-2 text-xs" value={query} onChange={e=>{setQuery(e.target.value);scroll.current?.scrollTo(0,0)}}/>}
-        {!batch&&<button data-aim aria-pressed={aim} className="rounded-lg bg-muted px-2 text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={()=>setAim(!aim)}>点选放置</button>}
+        {batch||tab==="内容库"?<span className="flex-1 self-center text-xs">{batch?"选择起始日期":"点选素材创建事件"}</span>:<input aria-label="搜索素材" type="search" placeholder="搜索素材" className="h-9 min-w-0 flex-1 rounded-lg bg-muted px-2 text-xs" value={query} onChange={e=>{setQuery(e.target.value);scroll.current?.scrollTo(0,0)}}/>}
+        {!batch&&tab!=="内容库"&&<button data-aim aria-pressed={aim} className="rounded-lg bg-muted px-2 text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={()=>setAim(!aim)}>点选放置</button>}
         <input aria-label="点击添加日期" type="date" className="h-9 w-[126px] rounded-lg bg-muted px-1 text-xs" min="2000-01-01" max="2100-12-31" value={date||today} onChange={e=>{if(e.target.validity.valid)setDate(e.target.value)}}/>
       </div>
       {batch?<BatchPanel day={date||today} custom={custom}/>:<>
       {stick&&<div className="flex items-center gap-1 px-3 pt-1 text-xs"><span className="min-w-0 flex-1 truncate">{selected?"贴到 "+selected.title:"拖到卡片上或先选卡片"}</span>
         {selected?.stickers?.map((s,i)=><button key={i} aria-label={"移除贴纸"+s.name} className="py-1" onClick={async()=>{try{await useAppStore.getState().saveStickers(selected,selected.stickers!.filter((_,j)=>i!==j));setMessage("贴纸已移除")}catch{setMessage("移除失败，请重试")}}}>{s.glyph}×</button>)}</div>}
-      <nav>{["常用","工坊","分类","模板","情感","专属","卡片","地点","收藏","最近","自定义"].map(t=><button key={t} aria-pressed={!key&&tab===t} onClick={()=>choose(t)}>{t}</button>)}</nav>
+      <nav>{["常用","内容库","工坊","分类","模板","情感","专属","卡片","地点","收藏","最近","自定义"].map(t=><button key={t} aria-pressed={!key&&tab===t} onClick={()=>choose(t)}>{t}</button>)}</nav>
       {(tab==="情感"||personId)&&<BondBook value={personId??""} change={id=>{setWho(id);localStorage.setItem("default:"+peopleKey,id)}}/>}
-      <div className="flex min-h-0 flex-1 border-y">
+      {tab==="内容库"?<div className="flex min-h-0 flex-1 flex-col gap-2 border-y p-2">
+        <MaterialPicker onPick={item=>void place(undefined,()=>useAppStore.getState().createEvent({
+          title:item.name,date:date||today,description:"",category:"生活",libraryItemId:item.id,tags:[],files:[]
+        }),item.id)}/>
+        <Link className="mt-auto text-xs" to="/materials?tab=library">管理共享素材 ↗</Link>
+      </div>:<div className="flex min-h-0 flex-1 border-y">
         <div className="box-groups">{tab==="分类"&&!key?<><button aria-pressed={!cat} onClick={()=>setCat("")}>全部</button>{categoryCards.map(t=><button key={t.id} title={t.name} className="truncate" aria-pressed={cat===t.create.categoryId} onClick={()=>{setCat(t.create.categoryId!);scroll.current?.scrollTo(0,0)}}>{t.name}</button>)}</>:tab==="情感"&&!key?["情感卡片",...Object.keys(bondGroups)].map(g=><button key={g} data-bond-group={g} aria-pressed={bondTab===g} onClick={()=>{setBondTab(g);scroll.current?.scrollTo(0,0)}}>{g}</button>):["我的模板",...chosen,...categories.filter(c=>c!=="情感"),...order.filter(r=>!chosen.includes(r))].map(t=><button key={t} aria-pressed={!key&&tab===t} onClick={()=>choose(t)}>{t}</button>)}</div>
         <div ref={scroll} className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-2">
           {tab==="工坊"&&<Link className="mb-3 block rounded-lg bg-muted p-3 text-sm" to="/materials?tab=market">打开工坊市场 · 安装与导入 →</Link>}
@@ -304,10 +319,10 @@ export function CardTemplateLibrary({
             })}
           </div>
         </div>
-      </div>
+      </div>}
       <div className="flex shrink-0 items-center gap-2 px-2 py-1 text-[11px]">
-        <span title={message} role="status" className="min-w-0 flex-1 truncate text-muted-foreground">{message||(stick?"贴纸模式 · 不创建新事件":canDrag?"点击按日期添加，拖图形按落点添加":"选择上方日期，点击素材添加")}</span>
-        {cursor>0&&history[cursor-1].event.templateVersionId&&<Link data-fill-content to={"/events/"+history[cursor-1].event.id}>填内容</Link>}
+        <span title={message} role="status" className="min-w-0 flex-1 truncate text-muted-foreground">{message||(tab==="内容库"?"按所选日期引用，原始标题保留":stick?"贴纸模式 · 不创建新事件":canDrag?"点击按日期添加，拖图形按落点添加":"选择上方日期，点击素材添加")}</span>
+        {cursor>0&&(history[cursor-1].event.templateVersionId||history[cursor-1].material)&&<Link data-fill-content to={"/events/"+history[cursor-1].event.id}>填内容</Link>}
         {cursor>0&&history[cursor-1].event.eventType==="bond"&&<button data-edit-bond onClick={()=>useAppStore.getState().openEditEvent(history[cursor-1].event.id)}>补时间</button>}
         {cursor>0&&<button data-locate-material onClick={()=>{const e=useAppStore.getState().events.find(e=>e.id===history[cursor-1]?.event.id&&e.collectionId===useAppStore.getState().activeCollectionId);if(e){onOpenChange(false);onLocate(e)}else setMessage("当前项目中没有这条记录")}}>定位</button>}
         <button className="h-8 disabled:opacity-40" disabled={busy||!cursor} onClick={()=>step(false)}>撤销</button>

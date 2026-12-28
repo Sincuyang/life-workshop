@@ -1,3 +1,4 @@
+import type { Layer, Move, NetworkValue } from "../features/relationshipNetwork/layout";
 import type { SettingRecord } from "../types";
 import type { Board, Card, Source } from "./studio";
 import type { Art, ArtNode } from "./axisArt";
@@ -5,6 +6,7 @@ import type { Person } from "./bonds";
 import type { Install, Shelf } from "./market";
 
 type Project = Board & { id: string };
+type MaterialCard = Card & { materialIds?: string[] };
 type ProjectMaps = MergeSettingMaps & { people: ReadonlyMap<string, string> };
 
 export interface MergeSettingMaps {
@@ -14,6 +16,7 @@ export interface MergeSettingMaps {
   important: ReadonlyMap<string, string>;
   categories: ReadonlyMap<string, string>;
   templates: ReadonlyMap<string, string>;
+  libraryItems?: ReadonlyMap<string, string>;
 }
 
 export interface ExistingMergeSettings {
@@ -25,6 +28,47 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Relationship IDs and layer IDs are local to the graph. Only person references
+// follow the new profile IDs, including the two sides of historical snapshots.
+function remapNetwork(value: unknown, ids: Map<string, string>, makeId: (prefix: string) => string) {
+  function person(id: string) {
+    if (typeof id !== "string") throw new Error("关系网络中的人物引用格式异常，已停止合并");
+    // Reserve an unbound ID for a deleted person. Keep all their history linked
+    // without creating a profile or accidentally resolving a different collection.
+    if (!ids.has(id)) ids.set(id, makeId("missing-person"));
+    return ids.get(id)!;
+  }
+  function layers(rows: readonly Layer[]) {
+    return rows.map(row => ({ ...row, members: row.members.map(person) }));
+  }
+  function move<T extends Move>(entry: T) {
+    return { ...entry, personId: person(entry.personId) };
+  }
+  if (!isRecord(value) || !isRecord(value.graph) || !isRecord(value.graph.affinity) || !Array.isArray(value.history)) {
+    throw new Error("关系网络格式异常，已停止合并");
+  }
+  const graph = value.graph as unknown as NetworkValue;
+  return {
+    ...value,
+    graph: {
+      ...graph,
+      rings: layers(graph.rings),
+      groups: layers(graph.groups),
+      ...(graph.center === undefined ? {} : { center: person(graph.center) }),
+      affinity: Object.fromEntries(Object.entries(graph.affinity).map(([key, score]) => [person(key), score])),
+      edges: graph.edges.map(edge => ({ ...edge, from: person(edge.from), to: person(edge.to) })),
+      ...(graph.snapshots === undefined ? {} : {
+        snapshots: graph.snapshots.map(frame => ({
+          ...frame, move: move(frame.move), before: layers(frame.before), after: layers(frame.after),
+          ...(frame.previousCenter === undefined ? {} : { previousCenter: person(frame.previousCenter) }),
+          ...(frame.center === undefined ? {} : { center: person(frame.center) }),
+        })),
+      }),
+    },
+    history: value.history.map(move),
+  };
+}
+
 function remapSource(source: Source | undefined, maps: ProjectMaps): Source | undefined {
   if (!source) return source;
   if (source.type === "board") return source;
@@ -34,9 +78,9 @@ function remapSource(source: Source | undefined, maps: ProjectMaps): Source | un
   return id ? { ...source, id } : undefined;
 }
 
-function remapCard(card: Card, maps: ProjectMaps): Card {
-  const { source, fileIds, ...rest } = card;
-  const next = { ...rest } as Card;
+function remapCard(card: MaterialCard, maps: ProjectMaps): MaterialCard {
+  const { source, fileIds, materialIds, ...rest } = card;
+  const next: MaterialCard = { ...rest };
   const mappedSource = remapSource(source, maps);
   if (mappedSource) next.source = mappedSource;
   if (fileIds) {
@@ -46,6 +90,13 @@ function remapCard(card: Card, maps: ProjectMaps): Card {
     });
     if (mappedFiles.length) next.fileIds = mappedFiles;
   }
+  // Like file references, imported options must never fall back to the destination's own IDs.
+  if (Array.isArray(materialIds)) {
+    next.materialIds = materialIds.flatMap(id => {
+      const mapped = typeof id === "string" && id ? maps.libraryItems?.get(id) : undefined;
+      return mapped ? [mapped] : [];
+    });
+  }
   return next;
 }
 
@@ -54,7 +105,7 @@ function remapProjects(value: unknown, maps: ProjectMaps) {
   if (!Array.isArray(value)) return { projects: [] as Project[], boardIds };
   const projects = value.filter(isRecord).map((project) => {
     if (typeof project.id === "string") boardIds.add(project.id);
-    const cards = Array.isArray(project.cards) ? project.cards.filter(isRecord).map((card) => remapCard(card as unknown as Card, maps)) : project.cards;
+    const cards = Array.isArray(project.cards) ? project.cards.filter(isRecord).map((card) => remapCard(card as unknown as MaterialCard, maps)) : project.cards;
     return { ...project, cards } as unknown as Project;
   });
   return { projects, boardIds };
@@ -129,6 +180,7 @@ export function buildMergedSettings(
   const settings: SettingRecord[] = [];
 
   for (const [oldCollection, newCollection] of maps.collections) {
+    const localPeople = new Map<string, string>();
     const peopleKey = "people:" + oldCollection;
     if (byKey.has(peopleKey)) {
       const raw = byKey.get(peopleKey);
@@ -140,10 +192,18 @@ export function buildMergedSettings(
             id = makeId("person");
             if (oldId) personIds.set(oldId, id);
           }
+          if (oldId) localPeople.set(oldId, id);
           return { ...item, id } as unknown as Person;
         });
         settings.push({ key: "people:" + newCollection, value: people });
       }
+    }
+    const networkKey = "relationship-network.v1.";
+    if (byKey.has(networkKey + oldCollection)) {
+      settings.push({
+        key: networkKey + newCollection,
+        value: remapNetwork(byKey.get(networkKey + oldCollection), localPeople, makeId),
+      });
     }
     const profile = byKey.get("profile:" + oldCollection);
     if (profile !== undefined) settings.push({ key: "profile:" + newCollection, value: profile });

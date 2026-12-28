@@ -1,0 +1,42 @@
+.studio .cf-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:4px 0 6px}
+.studio .cf-note{color:hsl(var(--muted-foreground));font-size:12px}
+.studio .studio-actions .cf-note{flex:none;white-space:nowrap;background:hsl(var(--card));padding:5px 8px;border-radius:8px}
+.studio .cf-panel svg,.studio .cf-entry svg,.studio .cf-return svg,.studio .cf-editor svg{flex:none}
+.studio .cf-panel label,.studio .cf-ops{min-width:0}
+.studio .cf-panel input[type=range]{min-width:0}
+.studio .cf-panel .cf-ops{flex-wrap:wrap}
+.studio .cf-panel .cf-ops button:has(svg){flex-basis:108px}
+.studio .leaf[data-detail-level=symbol]:has(.studio-lock){padding-top:18px}
+.studio .cf-panel :is(button,label),.studio .cf-entry,.studio .cf-return{display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.studio .cf-panel label{padding:0;justify-content:space-between}
+.studio .cf-panel select{min-width:0;max-width:78%;flex:1;overflow:hidden;text-overflow:ellipsis}
+.studio .cf-panel input[type=range]{flex:1;accent-color:hsl(var(--primary))}
+.studio .cf-summary{display:flex;align-items:center;gap:6px;font-size:13px;color:hsl(var(--muted-foreground))}
+.studio .cf-summary button{margin-left:auto}
+.studio .cf-panel fieldset{min-width:0;display:grid;gap:8px;border-top:1px solid hsl(var(--border))}
+.studio .cf-panel legend{font-weight:600;font-size:13px;margin-bottom:8px;padding-right:8px}
+.studio .cf-panel p{margin:0;font-size:12px;color:hsl(var(--muted-foreground));line-height:1.6}
+.studio .cf-ops{display:flex;gap:4px}
+.studio .cf-ops button{padding-inline:4px;flex:1;min-width:0;font-size:13px}
+.studio .cf-editor{display:flex;align-items:center;justify-content:center;gap:5px;width:100%}
+.studio .leaf[data-detail-level]:not([data-detail-level=full]){min-height:0;height:auto;width:160px;border-radius:14px;padding:9px 12px;text-align:center;background:#fffefa;color:#203734;box-shadow:0 3px 12px #173f3624}
+.studio .leaf[data-detail-level=symbol]{width:66px;padding:7px;font-size:30px;line-height:1.25}
+.studio .leaf .cf-icon{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.studio .leaf img.cf-cover{display:block;margin:0;width:100%;height:48px;object-fit:cover}
+.studio .leaf .cf-count{display:block;background:#116c5d;color:#fff;margin:4px auto 0;border-radius:20px;font:600 12px/21px system-ui;letter-spacing:0;width:max-content;max-width:100%;padding:0 6px}
+@media(pointer:coarse),(max-width:768px){
+  .studio .cf-panel :is(button,select),.studio button.cf-editor{min-height:44px}
+  .studio .studio-actions .cf-entry,.studio .studio-actions .cf-return,.studio .cf-ops button{min-height:44px}
+}
+@media(max-width:768px),(max-height:490px){
+  .studio.editor[data-studio-view-mode=edit]>header{flex:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+  .studio.editor[data-studio-view-mode=edit]>header>button{white-space:nowrap;flex:none}
+  .studio.editor[data-studio-view-mode=edit]>header>button[role=status]{white-space:normal;max-width:100%}
+  .studio.editor[data-studio-view-mode=edit]>header>input{min-width:76px}
+  .studio.editor[data-studio-view-mode=edit]>.studio-actions{top:56px}
+  .studio.editor[data-studio-view-mode=edit]>.camera button{white-space:nowrap}
+  .studio.editor[data-studio-view-mode=edit]>aside:has(.cf-panel){max-height:calc(100% - 170px)}
+}
+@media(max-width:700px) and (min-height:491px){
+  .studio.editor[data-studio-view-mode=edit]>aside:has(.cf-panel){max-height:46%}
+}

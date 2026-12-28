@@ -1,11 +1,14 @@
+import { useTodayKey } from "../lib/useTodayKey";
+import { openTimelineRecord } from "../lib/openTimelineRecord";
+import { hiddenEvent,eventPolicy } from "../lib/eventPolicy";
+import { ContentRelations } from "../components/ContentRelations";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { liveQuery } from "dexie";
 import { Check, ListChecks, Star, X, Download, FileText, Film, Image as ImageIcon, Link2, Paperclip, RefreshCw, Search, Trash2, Unlink, Upload } from "lucide-react";
-import { db } from "../db";
 import { useAppStore } from "../store";
 import type { AssetRecord, TimelineEvent } from "../types";
-import { findExploreAssetUsage, findSettingsAssetUsage, type AssetUsage } from "../lib/assetUsage";
+import { localRemovalAllowed, readAssetUsage, type UsageIndex } from "../lib/memory/usage";
 import { formatBytes, formatShortDate } from "../lib/utils";
 import { Button } from "../components/ui/button";
 
@@ -21,15 +24,13 @@ function parseTags(value: string) {
   return [...new Set(value.split(/[,，、#\s]+/).map((tag) => tag.trim()).filter(Boolean))].slice(0, 12);
 }
 
-function useSettingsAssetUsage() {
-  const [usage, setUsage] = useState<Map<string, AssetUsage[]>>(() => new Map());
+function useAssetUsage() {
+  const [usage, setUsage] = useState<UsageIndex | "failed" | null>(null);
   useEffect(() => {
-    const sub = liveQuery(async () => {
-      const [rows, themes, memberships] = await Promise.all([db.settings.toArray(), db.exploreThemes.toArray(), db.exploreMemberships.toArray()]);
-      const merged = new Map(findSettingsAssetUsage(rows, await db.presentations.toArray()));
-      for (const [id, refs] of findExploreAssetUsage(themes, memberships)) merged.set(id, [...(merged.get(id) ?? []), ...refs]);
-      return merged;
-    }).subscribe(rows => setUsage(rows));
+    const sub = liveQuery(readAssetUsage).subscribe({
+      next: rows => setUsage(rows),
+      error: () => setUsage("failed"),
+    });
     return () => sub.unsubscribe();
   }, []);
   return usage;
@@ -96,7 +97,9 @@ function LibraryDetail({ title, close, children }: { title: string; close: () =>
 export function AssetLibraryPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { assets, assetRefs, assetUrls, events, importAssets, updateAssetMetadata, deleteAsset, attachAsset, removePhoto, replaceAsset, downloadAsset, selectEvent, setActiveCollection, activeCollectionId, collections, favorites, setFavorites, contentRelations } = useAppStore();
+  const { assets, assetRefs, assetUrls, events:allEvents, importAssets, updateAssetMetadata, deleteAsset, attachAsset, removePhoto, replaceAsset, downloadAsset, setActiveCollection, activeCollectionId, collections, favorites, setFavorites, contentRelations } = useAppStore();
+  const today = useTodayKey();
+  const events = useMemo(()=>allEvents.filter(e=>!hiddenEvent(e)),[allEvents]);
   const uploadRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
@@ -116,7 +119,9 @@ export function AssetLibraryPage() {
   const [editCategory, setEditCategory] = useState("未分类");
   const [tagsInput, setTagsInput] = useState("");
   const [error, setError] = useState("");
-  const settingUsage = useSettingsAssetUsage();
+  const usage = useAssetUsage();
+  const index = usage instanceof Map ? usage : null;
+  const warning = usage === "failed" ? "无法核对素材引用，已暂停删除。请刷新重试。" : !index ? "正在核对素材引用…" : "";
   const favoriteKeys = useMemo(() => new Set(favorites), [favorites]);
   const collection = collections.find(c => c.id === activeCollectionId);
   const entries = useMemo(() => [
@@ -125,29 +130,19 @@ export function AssetLibraryPage() {
       .map(event => recordEntry(event, assets, assetUrls)),
   ], [events, activeCollectionId, assets, assetUrls]);
 
-  const referenceCounts = useMemo(() => {
-    const counts = new Map<string, Set<string>>();
-    for (const ref of assetRefs) {
-      const ids = counts.get(ref.assetId) ?? new Set<string>();
-      ids.add(ref.eventId);
-      counts.set(ref.assetId, ids);
-    }
-    return counts;
-  }, [assetRefs]);
-
   const filtered = useMemo(() => {
     const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return entries.filter(entry => {
       if (kind === "event" ? !entry.event : kind !== "all" && entry.kind !== kind) return false;
       if (category !== "all" && entry.category !== category) return false;
       if (favoriteOnly && !favoriteKeys.has(entry.key)) return false;
-      if (unusedOnly && (!entry.asset || referenceCounts.has(entry.asset.id) || settingUsage.has(entry.asset.id))) return false;
+      if (unusedOnly && (!entry.asset || !index || index.has(entry.asset.id))) return false;
       if (!words.length) return true;
       const haystack = [entry.title, entry.event?.description, entry.category, entry.date, entry.label, ...entry.tags].join(" ").toLowerCase();
       return words.every(word => haystack.includes(word));
     }).sort((a,b) => sort === "title" ? a.title.localeCompare(b.title, "zh-CN")
       : sort === "date" ? b.date.localeCompare(a.date) : b.created.localeCompare(a.created));
-  }, [entries, kind, category, search, favoriteOnly, favoriteKeys, unusedOnly, referenceCounts, settingUsage, sort]);
+  }, [entries, kind, category, search, favoriteOnly, favoriteKeys, unusedOnly, index, sort]);
 
   const media = filtered.filter(entry => entry.asset && (entry.image || entry.video));
   if (preview && !media.some(entry => entry.key === preview)) {
@@ -208,8 +203,7 @@ export function AssetLibraryPage() {
 
   async function locate(event: TimelineEvent) {
     if (event.collectionId && event.collectionId !== activeCollectionId) await setActiveCollection(event.collectionId);
-    selectEvent(event.id);
-    navigate("/timeline");
+    openTimelineRecord(event.id,navigate);
   }
 
   const relatedFiles = record ? assets.filter(asset => asset.id === record.coverAssetId ||
@@ -217,18 +211,40 @@ export function AssetLibraryPage() {
   const relatedEvents = record ? events.filter(event => contentRelations.some(relation =>
     relation.targetType === "event" && ((relation.sourceEventId === record.id && relation.targetId === event.id) ||
       (relation.targetId === record.id && relation.sourceEventId === event.id)))) : [];
-  const selectedRefs = selected ? assetRefs.filter((ref) => ref.assetId === selected.id) : [];
-  const selectedSettingRefs = selected ? settingUsage.get(selected.id) ?? [] : [];
-  const selectedInUse = selectedRefs.length > 0 || selectedSettingRefs.length > 0;
-  const selectedEvents = [...new Set(selectedRefs.map((ref) => ref.eventId).filter(Boolean))].map((eventId) => events.find((event) => event.id === eventId)).filter(Boolean);
-  const availableEvents = events.filter((event) => !selectedRefs.some((ref) => ref.eventId === event.id));
+  // Keep the complete usage index for deletion checks. Mask protected owners only in the panel.
+  const blocked = new Set(allEvents.filter(hiddenEvent).map(e=>e.id));
+  const privateNodes = new Set(assetRefs.filter(r=>r.targetType==="contentNode" && blocked.has(r.eventId)).map(r=>r.targetId));
+  function visibleUsage(id:string) {
+    const raw=index?.get(id) ?? [];
+    return raw.filter(r=>!(r.kind==="event" && r.objectId && blocked.has(r.objectId)) &&
+      !(r.kind==="contentNode" && privateNodes.has(r.objectId)));
+  }
+  const sources = selected ? visibleUsage(selected.id) : [];
+  const named = new Map(events.map(event => [event.id, event]));
+  const direct = sources.filter(ref => ref.kind === "event" && ref.objectId && named.has(ref.objectId));
+  const selectedSettingRefs = sources.filter(ref => ref.kind !== "event" || !ref.objectId || !named.has(ref.objectId));
+  const selectedEvents = direct.map(ref => named.get(ref.objectId!)!);
+  const availableEvents = events.filter(event => !direct.some(ref => ref.objectId === event.id && ref.attached));
+  const deletionReason = warning || (sources.length ? "仍有引用，无法删除" :
+    !localRemovalAllowed() ? "无法核对其他设备的引用，暂不允许永久删除" : "");
+  async function confirmRemoval(asset: AssetRecord) {
+    if (deletionReason || !window.confirm(`永久删除“${asset.name}”及原始文件？此操作无法撤销。`)) return;
+    try {
+      if (!await deleteAsset(asset.id)) setError("素材引用或同步状态已变化，未删除。请刷新后核对。");
+    } catch {
+      setError("删除未完成，请刷新后核对素材及引用状态。");
+    }
+  }
   const availableCategories = [...new Set([...categories, ...entries.map(entry => entry.category).filter(Boolean)])];
   function usageLabel(assetId: string) {
-    const eventCount = referenceCounts.get(assetId)?.size ?? 0;
-    const settingCount = settingUsage.get(assetId)?.length ?? 0;
-    if (eventCount && settingCount) return `被 ${eventCount} 个事件、${settingCount} 处创作引用`;
+    if (!index) return warning;
+    const uses = visibleUsage(assetId);
+    if (uses.length !== index.get(assetId)?.length && index.has(assetId)) return "含受保护的引用";
+    const eventCount = uses.filter(ref => ref.kind === "event").length;
+    const settingCount = uses.length - eventCount;
+    if (eventCount && settingCount) return `被 ${eventCount} 个事件、${settingCount} 处其他引用`;
     if (eventCount) return `被 ${eventCount} 个事件使用`;
-    if (settingCount) return `被 ${settingCount} 处创作引用`;
+    if (settingCount) return `被 ${settingCount} 处引用`;
     return "未使用";
   }
 
@@ -296,6 +312,7 @@ export function AssetLibraryPage() {
           {kind === "diary" && <p className="mb-3 text-sm text-muted-foreground">日记展示记录日历中的普通记录。</p>}
           {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
           {notice && <p role="status" className="mb-3 text-sm text-primary">{notice}</p>}
+          {warning && <p role="status" className="mb-3 text-sm text-muted-foreground">{warning}</p>}
           {filtered.length ? <div className="library-grid">
             {filtered.map(entry => {
               const checked = batch ? picked.has(entry.key) : selectedKey === entry.key;
@@ -344,6 +361,7 @@ export function AssetLibraryPage() {
       </main>
       {preview && <MediaViewer entries={media} initial={preview} close={() => setPreview("")}/>}
       {selectedEntry && <LibraryDetail title={selectedEntry.title} close={() => setSelectedKey("")}>
+        <div className="px-4 pt-3"><ContentRelations target={selectedEntry.key}/></div>
         {error && <p role="alert" className="px-4 pt-3 text-sm text-destructive">{error}</p>}
         {record && <div className="space-y-4 p-4 text-sm">
           {selectedEntry.image && <img className="max-h-72 w-full rounded-xl object-contain" src={selectedEntry.image} alt={record.title}/>}
@@ -351,7 +369,7 @@ export function AssetLibraryPage() {
           <p className="text-muted-foreground">{selectedEntry.label} · {record.date} · {record.category}</p>
           <p className="whitespace-pre-wrap break-words">{record.description}</p>
           <p className="break-words text-primary">{record.tags?.map(tag => "#" + tag).join(" ")}</p>
-          <Button onClick={() => void locate(record)}>在时间线定位</Button>
+          <Button onClick={() => void locate(record)}>{eventPolicy(record,today).daily?"在时间线定位":"查看事件详情"}</Button>
           {record.studioId && <Button className="ml-2" variant="secondary" onClick={() => navigate("/studio?board=" + encodeURIComponent(record.studioId!))}>关联作品</Button>}
           <h3 className="font-semibold">关联素材 · {relatedFiles.length}</h3>
           {relatedFiles.map(file => <button key={file.id} className="flex min-h-11 w-full items-center gap-2 rounded-xl border p-2" onClick={() => setSelectedKey("asset:" + file.id)}>
@@ -369,10 +387,11 @@ export function AssetLibraryPage() {
             <div className="grid grid-cols-2 gap-2"><label className="grid gap-1.5 text-xs font-medium">分类<select data-asset-category value={editCategory} onChange={(e) => { setEditCategory(e.target.value); void updateAssetMetadata(selected.id, { name: name.trim() || selected.name, category: e.target.value, tags: parseTags(tagsInput) }); }} className="h-9 rounded-lg border bg-background px-2 text-xs font-normal outline-none">{availableCategories.map((item) => <option key={item}>{item}</option>)}</select></label><label className="grid gap-1.5 text-xs font-medium">标签<input data-asset-tags value={tagsInput} onChange={(e) => { const value = e.target.value; setTagsInput(value); void updateAssetMetadata(selected.id, { name: name.trim() || selected.name, category: editCategory, tags: parseTags(value) }); }} placeholder="逗号分隔" className="h-9 rounded-lg border bg-background px-2 text-xs font-normal outline-none" /></label></div>
             <div className="grid grid-cols-2 gap-2"><Button size="sm" variant="secondary" onClick={() => replaceRef.current?.click()}><RefreshCw className="h-3.5 w-3.5" />替换文件</Button><Button size="sm" variant="secondary" onClick={() => void downloadAsset(selected.id)}><Download className="h-3.5 w-3.5" />下载</Button></div>
             <input ref={replaceRef} type="file" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) { if (file.size > 25 * 1024 * 1024) setError("单个文件不能超过 25 MB。"); else void replaceAsset(selected.id, file).catch(() => setError("替换文件失败")); } }} />
-            <section><div className="mb-2 flex items-center justify-between text-xs font-medium"><span>被哪些事件引用</span><span className="font-normal text-muted-foreground">{selectedEvents.length} 个</span></div>{selectedEvents.length ? <div className="space-y-1.5">{selectedEvents.map((event) => event && <div key={event.id} className="flex items-center gap-2 rounded-lg border bg-background px-2.5 py-2"><button onClick={() => { void locate(event); }} className="min-w-0 flex-1 text-left"><strong className="block truncate text-xs font-medium">{event.title}</strong><span className="text-xs text-muted-foreground">{event.date}</span></button><button data-unlink-event={event.id} title="解除关联" onClick={() => void removePhoto(event.id, selected.id)} className="rounded p-1 text-destructive hover:bg-destructive/10"><Unlink className="h-3.5 w-3.5" /></button></div>)}</div> : <p className="rounded-lg border border-dashed px-3 py-3 text-center text-xs text-muted-foreground">未关联任何事件，可从下方添加到事件。</p>}</section>
-            {selectedSettingRefs.length > 0 && <section data-asset-setting-refs><div className="mb-2 flex items-center justify-between text-xs font-medium"><span>还被哪些创作或主题引用</span><span className="font-normal text-muted-foreground">{selectedSettingRefs.length} 处</span></div><div className="space-y-1.5">{selectedSettingRefs.map((ref) => <div key={`${ref.key}:${ref.kind}:${ref.label}`} className="rounded-lg border bg-background px-2.5 py-2 text-xs">{ref.label}</div>)}</div><p className="mt-2 text-xs text-muted-foreground">请先在对应画布、时间轴设计或探索主题中移除引用，再删除素材。</p></section>}
+            <p data-asset-usage-count className="text-xs text-muted-foreground">{warning || `全库共 ${sources.length} 处引用`}</p>
+            {index && <section><div className="mb-2 flex items-center justify-between text-xs font-medium"><span>被哪些事件引用</span><span className="font-normal text-muted-foreground">{selectedEvents.length} 个</span></div>{selectedEvents.length ? <div className="space-y-1.5">{selectedEvents.map((event) => event && <div key={event.id} className="flex items-center gap-2 rounded-lg border bg-background px-2.5 py-2"><button onClick={() => { void locate(event); }} className="min-w-0 flex-1 text-left"><strong className="block truncate text-xs font-medium">{event.title}</strong><span className="text-xs text-muted-foreground">{event.date}{direct.find(ref => ref.objectId === event.id)?.cover ? " · 封面" : " · 附件"}</span></button><button data-unlink-event={event.id} title="解除关联" onClick={() => void removePhoto(event.id, selected.id)} className="rounded p-1 text-destructive hover:bg-destructive/10"><Unlink className="h-3.5 w-3.5" /></button></div>)}</div> : <p className="rounded-lg border border-dashed px-3 py-3 text-center text-xs text-muted-foreground">未直接关联事件，可从下方添加到事件。</p>}</section>}
+            {selectedSettingRefs.length > 0 && <section data-asset-setting-refs><div className="mb-2 flex items-center justify-between text-xs font-medium"><span>其他引用位置</span><span className="font-normal text-muted-foreground">{selectedSettingRefs.length} 处</span></div><div className="space-y-1.5">{selectedSettingRefs.map((ref) => <div key={`${ref.key}:${ref.kind}:${ref.label}`} className="rounded-lg border bg-background px-2.5 py-2 text-xs">{ref.label}</div>)}</div><p className="mt-2 text-xs text-muted-foreground">请在对应来源移除引用。解除关联会保留资料库原件。</p></section>}
             {availableEvents.length > 0 && <section><div className="mb-2 text-xs font-medium">关联到其他事件</div><div className="space-y-1.5">{availableEvents.map((event) => <div key={event.id} className="flex items-center gap-2 rounded-lg border bg-background px-2.5 py-2"><span className="min-w-0 flex-1"><strong className="block truncate text-xs font-medium">{event.title}</strong><span className="text-xs text-muted-foreground">{event.date}</span></span><Button data-attach-event={event.id} size="sm" variant="secondary" className="h-7 px-2 text-xs" onClick={() => void attachAsset(event.id, selected.id)}><Link2 className="h-3 w-3" />关联</Button></div>)}</div></section>}
-            <Button data-delete-asset size="sm" variant="destructive" className="w-full" disabled={selectedInUse} title={selectedInUse ? "仍有事件、创作或探索主题引用，先解除或移除引用后才能删除" : "删除未使用素材"} onClick={() => { if (window.confirm(`永久删除“${selected.name}”？`)) void deleteAsset(selected.id); }}><Trash2 className="h-3.5 w-3.5" />{selectedInUse ? "仍有引用，无法删除" : "删除素材"}</Button>
+            <Button data-delete-asset size="sm" variant="destructive" className="w-full" disabled={!!deletionReason} title={deletionReason || "删除未使用素材"} onClick={() => void confirmRemoval(selected)}><Trash2 className="h-3.5 w-3.5" />{deletionReason || "删除素材"}</Button>
             <p className="text-xs text-muted-foreground">更新时间：{formatShortDate(selected.updatedAt ?? selected.createdAt)}</p>
           </div>
         </>}

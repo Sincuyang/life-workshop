@@ -1,4 +1,5 @@
 import { autoSyncDue } from "./schedule";
+import { restorePaused } from "../lib/portableWorkspace";
 import { useEffect } from "react";
 import { loadCloudflareSyncConfig, loadLastCloudflareSyncResult, syncCloudflare } from "./cloudflare";
 
@@ -9,7 +10,7 @@ export function CloudSyncRuntime({ ready }: { ready: boolean }) {
     let busy = false;
     const run = () => {
       if (disposed || busy || document.visibilityState !== "visible" || !navigator.onLine || !autoSyncDue() ||
-          !loadCloudflareSyncConfig() || loadLastCloudflareSyncResult()?.status === "conflict") return;
+          !loadCloudflareSyncConfig() || restorePaused() || loadLastCloudflareSyncResult()?.status === "conflict") return;
       busy = true;
       void syncCloudflare().catch(() => undefined).finally(() => { busy = false; });
     };

@@ -1,0 +1,196 @@
+// Real Edge/CDP validation of the cross-module materials. Never touches the normal user profile.
+// Run against a local Vite server with node --experimental-websocket. Allow isolated worktree ports.
+const { port: portNumber } = require("./run-verified-check.cjs").browserTarget(process.env.LW_TEST_PORT);
+const { spawn } = require("node:child_process");
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert/strict");
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lw-explorer-"));
+const edgePath = process.env.EDGE_PATH || "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = spawn(edgePath, ["--headless=new", "--disable-gpu", "--window-size=1440,900", "--disable-features=CalculateNativeWinOcclusion", "--no-first-run", "--lang=zh-CN", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank"], { windowsHide: true, stdio: "ignore" });
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function until(fn, label, attempts = 260) { for (let i = 0; i < attempts; i += 1) { const value = await fn(); if (value) return value; await sleep(65); } throw Error("Timeout " + label); }
+async function main() {
+  const activeFile = path.join(profile, "DevToolsActivePort");
+  await until(() => fs.existsSync(activeFile), "DevTools port");
+  const port = Number(fs.readFileSync(activeFile, "utf8").split("\n")[0]);
+  const tab = (await (await fetch("http://127.0.0.1:" + port + "/json")).json()).find(item => item.type === "page");
+  const ws = new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  let id = 0; const pending = new Map(), errors = [];
+  ws.onmessage = ({ data }) => { const message = JSON.parse(data); if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description); if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(message.params.args.map(arg => arg.value ?? arg.description).join(" ")); if (message.id) { pending.get(message.id)?.(message); pending.delete(message.id); } };
+  const send = (method, params = {}) => new Promise((resolve, reject) => { const timer = setTimeout(() => reject(Error("CDP timeout " + method)), 45000); pending.set(++id, message => { clearTimeout(timer); message.error ? reject(Error(message.error.message)) : resolve(message.result); }); ws.send(JSON.stringify({ id, method, params })); });
+  const js = async expression => { const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || expression); return result.result.value; };
+  const rectOf = selector => js(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)return null;const r=el.getBoundingClientRect();return {cx:r.left+r.width/2,cy:r.top+r.height/2}})()`);
+  const click = async (selector, wait = 160) => { await js(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({block:"center",inline:"center"})`); await sleep(60); const r = await rectOf(selector); assert.ok(r, "missing " + selector); await send("Input.dispatchMouseEvent", { type: "mousePressed", x: r.cx, y: r.cy, button: "left", clickCount: 1 }); await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: r.cx, y: r.cy, button: "left", clickCount: 1 }); await sleep(wait); };
+  const setVal = (selector, value, kind = "input") => js(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw Error("missing element");const proto=el.tagName==="TEXTAREA"?HTMLTextAreaElement.prototype:el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event(${JSON.stringify(kind)},{bubbles:true}));})()`).then(() => sleep(100));
+  const dir = "artifacts/visual/material-explorer-"+Date.now(); fs.mkdirSync(dir, { recursive: true });
+  const shot = async name => {
+    const result = await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:true});
+    fs.writeFileSync(path.join(dir,name+".png"),Buffer.from(result.data,"base64"));
+    // A screenshot can suspend begin-frame delivery in headless Edge. Reassert the original device metrics.
+    await send("Emulation.setDeviceMetricsOverride",metrics);
+    await send("Page.bringToFront");
+    await js("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
+  };
+  let metrics;
+  const results={};
+  try {
+    await send("Runtime.enable"); await send("Page.bringToFront");
+    await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Shanghai" });
+    const size = async (width, height) => {
+      metrics={width,height,mobile:width<1000,deviceScaleFactor:1};
+      await send("Emulation.setDeviceMetricsOverride",metrics);
+      await sleep(280);
+    };
+    // This suite tests foreground playback. Headless Edge can otherwise hide the
+    // target mid-run, correctly triggering the player's background pause.
+    await send("Emulation.setFocusEmulationEnabled",{enabled:true});
+    await size(1440,900);
+    await send("Page.navigate",{url:"http://127.0.0.1:"+portNumber+"/materials?tab=exchange"});
+    const check = async (exp,msg) => assert.ok(await js(exp),msg||exp);
+    const wait = (exp,msg) => until(()=>js("Boolean("+exp+")"),msg||exp);
+    console.log(dir);
+    const attach=async()=>{
+      await wait("!!document.querySelector('[data-materials-page],.ar-plane,[data-studio-arrangement],[data-scene],[data-material-picker]')","timeline");
+      await send("Page.bringToFront");
+      const url=await js("performance.getEntriesByType('resource').map(e=>e.name).find(n=>/\\/src\\/store\\.ts(\\?|$)/.test(n))");
+      await js("(async()=>{window.store=(await import("+JSON.stringify(url)+")).useAppStore;window.state=()=>store.getState();window.one=s=>document.querySelector(s);window.cards=()=>[...document.querySelectorAll('[data-arr-card]')];window.book=()=>localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('lifeWorkshop.arrangement.')));window.proj=()=>JSON.parse(book()).projects.find(p=>p.id===JSON.parse(book()).active)})()");
+    };
+    const close=async()=>{await send("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});await send("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape"});await sleep(250)};
+    const change=(s,v)=>setVal(s,v,"change");
+    const goto=async(path,marker)=>{
+      await send("Page.navigate",{url:"http://127.0.0.1:"+portNumber+path});
+      await wait("!!document.querySelector("+JSON.stringify(marker)+")",path);
+      await attach();
+    };
+    const allCount=s=>js("document.querySelectorAll("+JSON.stringify(s)+").length");
+    const noOverflow=async()=>check("document.documentElement.scrollWidth<=innerWidth+1","page overflow");
+    await attach();
+    await check("!document.querySelector('a[href=\"/content-library\"]') && !!one('a[href=\"/materials\"]')");
+    const initial=await js("JSON.stringify(state().events)");
+    await click('[aria-label="导入预设 摄影计划"]');
+    await wait("state().eventTemplates.some(t=>t.name==='摄影计划'&&t.publishedVersionId)","install preset");
+    await check("one('[aria-label=\"导入预设 摄影计划\"]').disabled");
+    const first=await js("state().contentLibraryItems.find(t=>t.name==='浅色衬衫').id");
+
+    const open=async(term,kind,id)=>{
+      await setVal("[data-material-search]",term);
+      const row='[data-material-entry="'+kind+':'+id+'"]';
+      await wait("one("+JSON.stringify(row)+")","find "+term);
+      await click(row);
+      await wait("one('[data-material-preview]')","preview "+term);
+    };
+    const touch=async selector=>{
+      await js("one("+JSON.stringify(selector)+").scrollIntoView({block:'center',inline:'center'})");
+      await sleep(120);
+      const point=await rectOf(selector);
+      await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:point.cx,y:point.cy}]});
+      await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+      await sleep(250);
+    };
+    const explorer="[data-material-explorer]";
+    const eventTemplate=await js("state().eventTemplates.find(t=>t.name==='摄影计划'&&t.publishedVersionId)");
+    await goto("/materials",explorer);
+    await noOverflow();
+    await check("one('[data-creative-recipes]')&&one('[data-manager-tab=browse]').getAttribute('aria-pressed')==='true'");
+    await shot("desktop");
+    await click("[data-material-filter=option]");
+    const groupId=await js("state().contentLibraryItems.find(t=>t.name==='摄影计划'&&t.kind==='group').id");
+    await change("[data-material-group]",groupId);
+    await check("one('[data-material-entry]').innerText.includes('摄影计划')");
+    await change("[data-material-destination]","studio");
+    await setVal("[data-material-search]","没有这个名字__");
+    await check("one('.mx-empty')&&!one('[data-material-entry]')");
+    await click("[data-material-reset]");
+    await check("one('[data-material-search]').value===''&&!!one('[data-creative-recipes]')");
+    await open("浅色衬衫","option",first);
+    await click("[data-material-to=timeline]");
+    await click("[data-material-preview] button[type=button][data-ui-button=secondary]");
+    await close();
+    await check("JSON.stringify(state().events)==="+JSON.stringify(initial));
+    await check("!one('[data-material-preview]')&&!one('[data-recipe-origin=local]')");
+    results.cancel=true;
+    await open("浅色衬衫","option",first);
+    await click("[data-material-to=studio]");
+    await check("one('[data-material-confirm]')&&one('[data-material-preview]').innerText.includes('仅保存在本机')");
+    await click("[data-material-confirm]");
+    await wait("one('[data-workflow-remove]')","single option recipe");
+    await check("one('[data-workflow-remove]').dataset.workflowRemove==="+JSON.stringify(first));
+    const recipeId=await js("one('[data-workflow-template]').value");
+    await click("[data-workflow-generate]",420);
+    await wait("one('[data-scene]')?.innerText.includes('浅色衬衫')","generate work");
+    results.studio=true;
+    await size(820,1080);
+    await goto("/materials",explorer);
+    await noOverflow();
+    await check("document.querySelectorAll('[data-recipe-origin=local]').length===1");
+    await open("浅色衬衫","option",first);
+    await check("one('a[data-material-to=arrangement]')&&one('[data-material-preview]').innerText.includes('复用')");
+    await shot("tablet");
+    await click("[data-material-to=arrangement]");
+    await wait("one('[data-workflow-remove]')","reuse exact option");
+    await check("one('[data-workflow-template]').value==="+JSON.stringify(recipeId));
+    await click("[data-workflow-generate]",420);
+    await wait("!!book()&&proj().members.some(m=>m.note?.materialIds?.includes("+JSON.stringify(first)+"))","arrangement retains option ID");
+    results.arrangement=true;
+    await goto("/materials",explorer);
+    await check("document.querySelectorAll('[data-recipe-origin=local]').length===1");
+    await open("摄影计划","template",eventTemplate.id);
+    await check("one('[data-material-preview]').innerText.includes('服装准备')");
+    await click("[data-material-to=studio]");
+    await wait("one('[data-workflow-template]')","published workflow");
+    await check("one('[data-workflow-template]').value==="+JSON.stringify(eventTemplate.id));
+    await goto("/materials",explorer);
+    await open("目标成长树","recipe","recipe:目标成长树");
+    await check("!one('[data-material-to=timeline]')");
+    await click("[data-material-to=arrangement]");
+    await wait("one('[data-workflow-template]')","builtin workflow");
+    await check("one('[data-workflow-template]').value==='recipe:目标成长树'");
+    results.templates=true;
+    await size(390,844);
+    await send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
+    await goto("/materials",explorer);
+    await noOverflow();
+    await setVal("[data-material-search]","浅色衬衫");
+    await touch('[data-material-entry="option:'+first+'"]');
+    await wait("!!one('[data-material-preview]')","mobile touch preview");
+    await touch("[data-material-to=timeline]");
+    await setVal("[data-material-date]","2025-07-12");
+    await check("!one('[data-material-preview]').innerText.includes('复用本机工作流')");
+    await check("one('[data-material-preview]').scrollWidth<=one('[data-material-preview]').clientWidth+1");
+    await noOverflow();
+    await shot("mobile");
+    await size(844,390);
+    await check("one('[data-material-preview]').scrollWidth<=one('[data-material-preview]').clientWidth+1");
+    const count=await js("state().events.length");
+    await touch("[data-material-confirm]");
+    await wait("location.pathname==='/timeline'&&state().events.length==="+(count+1),"create single linked event");
+    await check("state().events.some(e=>e.id===state().selectedEventId&&e.title==='浅色衬衫'&&e.date==='2025-07-12')");
+    await check("state().eventContentNodes.some(n=>n.eventId===state().selectedEventId&&n.selections.some(s=>s.libraryItemId==="+JSON.stringify(first)+"))");
+    results.timeline=true;
+    await send("Emulation.setTouchEmulationEnabled",{enabled:false});
+    await size(1200,820);
+    await goto("/materials",explorer);
+    await open("摄影计划","template",eventTemplate.id);
+    await click("[data-material-to=timeline]");
+    await click("[data-material-confirm]");
+    await wait("location.pathname==='/timeline'&&state().events.length==="+(count+2),"create template event");
+    await check("state().eventContentNodes.some(n=>n.eventId===state().selectedEventId)");
+    await goto("/content-library","[data-content-library-page]");
+    await check("location.search.includes('tab=library')");
+    await goto("/materials?tab=workflows","[data-creative-recipes]");
+    await check("document.querySelectorAll('[data-recipe-origin=local]').length===1");
+    results.compatibility=true;
+    assert.deepEqual(errors,[]);
+    fs.writeFileSync(path.join(dir,"browser-result.json"),JSON.stringify({passed:true,results,errors},null,2));
+    console.log("PASS material explorer", results);
+  } catch (error) {
+    results.errors=errors;
+    results.state=await js("document.body.innerText.slice(0,850)").catch(()=>null);
+    console.error(results);
+    const screenshot=await send("Page.captureScreenshot",{format:"png"}).catch(()=>null);
+    if(screenshot)fs.writeFileSync(path.join(dir,"failure.png"),Buffer.from(screenshot.data,"base64"));
+    fs.writeFileSync(path.join(dir,"browser-result.json"),JSON.stringify({...results,failed:error.stack||String(error)},null,2));
+    throw error;
+  } finally {ws.close()}
+}
+main().catch(error=>{console.error(error.stack||error);process.exitCode=1}).finally(()=>{if(edge.exitCode===null)edge.kill()});

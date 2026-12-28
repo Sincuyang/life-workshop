@@ -40,11 +40,13 @@ console.log("Date round trips passed:", count);
 const rows = new Map([["a", {id:"a", title:"first"}]]);
 const settingRows = new Map();
 const storage = new Map();
-global.localStorage = { getItem:k=>storage.get(k), setItem:(k,v)=>storage.set(k,v) };
+global.localStorage = { get length(){return storage.size}, key:i=>[...storage.keys()][i], removeItem:k=>storage.delete(k), getItem:k=>storage.get(k), setItem:(k,v)=>storage.set(k,v) };
 const db = {
+  exploreThemes: { toArray:async()=>[] }, exploreMemberships: { toArray:async()=>[] },
   blobs: { toArray:async()=>[] },
   transaction:async(_, tables, run)=>run(),
   table:name=>({
+    count:async()=> name==="events" ? rows.size : name==="settings" ? settingRows.size : 0,
     toArray:async()=>name==="events" ? [...rows.values()] : name==="settings" ? [...settingRows.values()] : [],
     get:async id=>rows.get(id),
     put:async row=>rows.set(row.id,row),
@@ -52,8 +54,11 @@ const db = {
   })
 };
 const sync = load("sync/cloudflare", {
+  "../lib/eventPolicy": load("lib/eventPolicy"),
+  "../lib/memory/schema": load("lib/memory/schema"),
   "../db": { db },
   "../store": { useAppStore: { getState:()=>({ initialize:async()=>{} }) } },
+  "../lib/portableWorkspace": load("lib/portableWorkspace", {"../db": { db }, "./exploreRecords": load("lib/exploreRecords"), "./studio": load("lib/studio", { yaml: require("yaml") }), "../sync/payload": payloadLimits }),
   "./payload": payloadLimits
 }, "\nexport {runSync};");
 const remote = [];
@@ -65,7 +70,12 @@ function publish(id,title) {
 let editDuringPull = false;
 global.fetch = async (url, options) => {
   const request = new URL(url);
-  assert.equal(request.pathname, "/v1/changes");
+  assert.equal(request.origin, "https://example.invalid");
+  if (request.pathname === "/v2/status") {
+    assert.equal(options.method ?? "GET","GET");
+    return Response.json({ok:true,cursor:remote.length,records:remote.length,blobs:0,protocolVersion:2, capabilities:{eventPolicy:1,legacyBlocked:true}, serverTime:new Date().toISOString()});
+  }
+  assert.equal(request.pathname, "/v2/changes");
   if (options.method === "POST") {
     const {changes} = JSON.parse(options.body);
     if (changes.some(change => !change.deleted && change.payload.length > 5_000_000)) {
@@ -158,12 +168,12 @@ for (const width of [320,390,844,1366,1920]) {
 assert.equal(modes.size,6);
 console.log("Camera, hit area, card sizes and all six scale modes passed");
 
-const { buildHome } = load("lib/home");
+const { buildHome } = load("lib/home",{"./eventPolicy":load("lib/eventPolicy")});
 const item = (id, date, extra={}) => ({id, date, title:id, collectionId:"one", createdAt:date, ...extra});
 const sample = [
-  item("memory","2024-12-26",{coverAssetId:"photo"}),
+  item("memory","2024-12-26",{coverAssetId:"photo",occurrenceStatus:"occurred"}),
   item("other","2025-12-26",{collectionId:"two",mockImage:"outside"}),
-  item("today","2026-12-26"),
+  item("today","2026-12-26",{occurrenceStatus:"occurred"}),
   item("future","2027-01-02",{mockImage:"future"}),
   item("done","2027-01-01",{specialConfig:{completed:true}}),
   item("annual","2020-02-29",{eventType:"anniversary",specialConfig:{yearly:true}}),
@@ -479,9 +489,9 @@ console.log("Catalog category binding, draft exclusion and published versions pa
 
 {
  const {collectionSettingKeys}=load("lib/collectionSettings");
- assert.deepEqual(collectionSettingKeys("col-x"),["studio.v1.col-x","axis.art.v1.col-x","people:col-x","profile:col-x"]);
- assert.equal(new Set(collectionSettingKeys("col-x")).size,4);
- console.log("Collection deletion removes only its four scoped settings keys");
+ assert.deepEqual(collectionSettingKeys("col-x"),["studio.v1.col-x","axis.art.v1.col-x","people:col-x","profile:col-x","relationship-network.v1.col-x"]);
+ assert.equal(new Set(collectionSettingKeys("col-x")).size,5);
+ console.log("Collection deletion removes only its five scoped settings keys");
 }
 
 {

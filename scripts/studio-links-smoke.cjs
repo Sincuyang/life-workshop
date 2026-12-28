@@ -111,7 +111,7 @@ async function run() {
       const blockedArt=await store.getState().deleteAsset(artAsset);
       const deletedUnused=await store.getState().deleteAsset(unusedAsset);
       await store.getState().deleteEvent('${result.otherId}');
-      return {canvasAsset,fileAsset,artAsset,sharedAsset,orphanAsset,unusedAsset,blockedCanvas,blockedFiles,blockedArt,deletedUnused,canvasExists:!!(await db.assets.get(canvasAsset)),filesExist:!!(await db.assets.get(fileAsset)),artExists:!!(await db.assets.get(artAsset)),sharedExists:!!(await db.assets.get(sharedAsset)),orphanExists:!!(await db.assets.get(orphanAsset)),unusedExists:!!(await db.assets.get(unusedAsset)),unusedBlobExists:!!(await db.blobs.get(unusedAsset)),eventDeleted:!(await db.events.get('${result.otherId}'))};
+      return {canvasAsset,fileAsset,artAsset,sharedAsset,orphanAsset,unusedAsset,blockedCanvas,blockedFiles,blockedArt,deletedUnused,canvasExists:!!(await db.assets.get(canvasAsset)),filesExist:!!(await db.assets.get(fileAsset)),artExists:!!(await db.assets.get(artAsset)),sharedExists:!!(await db.assets.get(sharedAsset)),orphanExists:(await db.assets.get(orphanAsset))?.name==='仅事件引用.png',orphanBytes:Array.from(new Uint8Array(await (await db.blobs.get(orphanAsset)).blob.arrayBuffer())),orphanReferences:await db.assetRefs.where("assetId").equals(orphanAsset).count(),unusedExists:!!(await db.assets.get(unusedAsset)),unusedBlobExists:!!(await db.blobs.get(unusedAsset)),eventDeleted:!(await db.events.get('${result.otherId}'))};
     })()`);
     console.log("ASSET_USAGE_RESULT", JSON.stringify(assetResult));
     assert.equal(assetResult.blockedCanvas, false);
@@ -122,7 +122,9 @@ async function run() {
     assert.equal(assetResult.filesExist, true);
     assert.equal(assetResult.artExists, true);
     assert.equal(assetResult.sharedExists, true);
-    assert.equal(assetResult.orphanExists, false);
+    assert.equal(assetResult.orphanExists, true);
+    assert.deepEqual(assetResult.orphanBytes,[1,2,3,4]);
+    assert.equal(assetResult.orphanReferences,0);
     assert.equal(assetResult.unusedExists, false);
     assert.equal(assetResult.unusedBlobExists, false);
     assert.equal(assetResult.eventDeleted, true);

@@ -64,6 +64,15 @@ async function run() {
 
     // Deterministic isolated fixture around today: enough cards for both native vertical scroll and camera navigation.
     await js(`(async()=>{const {useAppStore}=await import('/src/store.ts');const {localDateKey}=await import('/src/importantEvents.ts');const today=localDateKey();const base=Date.parse(today+'T00:00:00');for(let i=0;i<26;i++){const d=new Date(base+(i-13)*86400000);const date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');await useAppStore.getState().createEvent({title:'导航测试 '+String(i+1).padStart(2,'0'),description:'时间轴导航验证',date,category:'未分类',tags:[],files:[],contentType:'text',position:{x:550+(i%5)*360,y:170+Math.floor(i/5)*230,width:320,height:200}})}})()`);
+    // Dense dates can render as a stack. Use its dialog to expose the real
+    // cards required by the camera/drag assertions below.
+    await until(() => js(`!!document.querySelector('[data-activity-bubble]') || document.querySelectorAll('[data-event-card]').length>=20`), "fixture cards or stack");
+    if (await js(`!!document.querySelector('[data-activity-bubble]')`)) {
+      await click('[data-activity-bubble]');
+      await until(() => js(`!!document.querySelector('[role="dialog"]')`), "timeline records dialog");
+      await js(`[...document.querySelectorAll('[role="dialog"] button')].find(b=>b.textContent.trim()==='展开时间轴上的全部图形').click()`);
+      await until(() => js(`!document.querySelector('[role="dialog"],[data-activity-bubble]')`), "timeline records expanded");
+    }
     await until(() => js(`document.querySelectorAll('[data-event-card]').length>=20`), "fixture events rendered");
 
     // Reset to complete overview: the navigator must disappear instead of showing a meaningless full bar.

@@ -1,4 +1,5 @@
 import { manualOnly, setManualOnly } from "../sync/schedule";
+import { restorePaused } from "../lib/portableWorkspace";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Cloud, CloudDownload, CloudOff, CloudUpload, KeyRound, RefreshCw, Save, Server, ShieldCheck, TriangleAlert } from "lucide-react";
 import { db } from "../db";
@@ -30,6 +31,8 @@ export function CloudSyncPage() {
   const existing = loadCloudflareSyncConfig();
   const [workerUrl, setWorkerUrl] = useState(existing?.workerUrl ?? DEFAULT_CLOUDFLARE_WORKER_URL);
   const [token, setToken] = useState(existing?.token ?? "");
+  const sameTarget = workerUrl.trim().replace(/\/+$/, "") === existing?.workerUrl && token.trim() === existing?.token;
+  const extended = sameTarget && Boolean(existing?.portableScope);
   const [remote, setRemote] = useState<RemoteStatus | null>(null);
   const [last, setLast] = useState<CloudflareSyncResult | null>(() => loadLastCloudflareSyncResult());
   const [blobCount, setBlobCount] = useState(0);
@@ -43,30 +46,49 @@ export function CloudSyncPage() {
     return () => window.removeEventListener("life-workshop:sync-status", onStatus);
   }, []);
 
-  function persistConfig() {
-    const config = saveCloudflareSyncConfig(workerUrl, token);
+  function persistConfig(enablePortable?: boolean) {
+    const config = saveCloudflareSyncConfig(workerUrl, token, enablePortable);
+    if (!sameTarget || enablePortable !== undefined) {
+      setLast(null);
+      setRemote(null);
+    }
     setWorkerUrl(config.workerUrl);
     setToken(config.token);
     return config;
   }
 
+  function togglePortable() {
+    const action = extended ? "停止扩展同步" : "启用扩展同步";
+    if (!window.confirm(extended
+      ? "停止同步作品模板、编排和探索主题？本机与云端的这些数据都会保留。"
+      : `确认向 ${workerUrl.trim()} 同步所有工作空间的作品模板（含内嵌照片和视频）、时间编排、探索主题及关联（含回收站和删除标记）？手动和自动同步均会包含这些数据。建议先导出完整备份，并将其他设备升级到支持 v6 备份的版本。`)) return;
+    try {
+      persistConfig(!extended);
+      setMessage({ type: "success", text: `已${action}。下一次同步时生效。` });
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "配置保存失败。" });
+    }
+  }
+
   async function test() {
-    setBusy("test"); setMessage(null);
+    setBusy("test"); setMessage(null); setRemote(null);
     try {
       const config = persistConfig();
       const status = await testCloudflareConnection(config);
       setRemote(status);
-      setMessage({ type: "success", text: `连接成功：云端有 ${status.records} 条记录、${status.blobs} 个媒体对象，当前游标 #${status.cursor}。` });
+      setMessage({ type: "success", text: `连接成功，已确认 v2 事件保护。云端有 ${status.records} 条记录、${status.blobs} 个媒体对象，当前游标 #${status.cursor}。` });
     } catch (error) {
       setMessage({ type: "error", text: error instanceof Error ? error.message : "连接测试失败。" });
     } finally { setBusy(""); }
   }
 
   async function runSync(resolution?: "local" | "cloud") {
+    const resume = restorePaused();
+    if (resume && !window.confirm("覆盖恢复后，首次同步会重新核对所有云端数据。云端独有的内容可能重新下载，双方不同的记录会提示冲突。继续吗？")) return;
     setBusy(resolution ?? "sync"); setMessage(null);
     try {
       const config = persistConfig();
-      const result = await syncCloudflare(resolution);
+      const result = await syncCloudflare(resolution, resume);
       setLast(result);
       if (result.status === "conflict") {
         setMessage({ type: "info", text: result.message });
@@ -89,9 +111,20 @@ export function CloudSyncPage() {
 
   return <div className="scrollbar-thin h-full overflow-auto">
     <div className="mx-auto grid w-full max-w-[1060px] gap-6 px-5 py-7 lg:px-8">
+      {restorePaused() && <p role="status" className="rounded-xl border bg-card p-4 text-sm">已覆盖恢复，自动同步暂停。点击「立即同步」核对云端和本机，成功后恢复自动同步。</p>}
       <section className="flex flex-col justify-between gap-4 rounded-xl border bg-card p-6 shadow-sm sm:flex-row sm:items-center">
-        <div><div className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><Cloud className="h-3.5 w-3.5"/>Cloudflare Workers + D1 + KV</div><h2 className="mt-1 text-xl font-semibold">多设备云同步中心</h2><p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">事件和布局按记录增量同步，照片、视频和附件按 SHA-256 存入 Workers KV。同步不会替代独立备份，删除操作也可能同步传播。</p></div>
+        <div><div className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><Cloud className="h-3.5 w-3.5"/>Cloudflare Workers + D1 + KV</div><h2 className="mt-1 text-xl font-semibold">多设备云同步中心</h2><p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">记录、照片和附件按原设置同步。作品模板、时间编排和探索主题需单独开启。同步不会替代独立备份，删除操作也可能同步传播。</p></div>
         <Button onClick={() => void runSync()} disabled={Boolean(busy) || !workerUrl.trim() || !token.trim()} data-sync-now><RefreshCw className={`h-4 w-4 ${busy === "sync" ? "animate-spin" : ""}`}/>{busy === "sync" ? "正在同步…" : "立即同步"}</Button>
+      </section>
+
+      <section className="flex flex-col justify-between gap-3 rounded-xl border bg-card p-5 sm:flex-row sm:items-center" data-sync-scope>
+        <div>
+          <p className="mb-2 text-sm leading-5" data-sync-policy>近期安排和回忆归档需要 v2 云同步服务。请先更新所有设备并停用旧接口。旧版将无法同步，已下载到旧设备的离线记录仍可能显示。</p>
+          <p className="mb-2 text-xs text-muted-foreground">独立相册、时间线和标签暂只支持 v7 本机备份。检测到这类数据时会暂停云同步。</p>
+          <h3 className="text-sm font-semibold">{extended ? "扩展同步已开启" : "扩展同步未开启"}</h3>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">扩展范围包括所有工作空间的作品模板及内嵌照片、视频，时间编排，探索主题、回收站和关联。开启后手动和自动同步均生效，首次将核对云端历史。更换地址或密钥后需重新确认。</p>
+        </div>
+        <Button data-sync-portable variant={extended ? "secondary" : "default"} onClick={togglePortable} disabled={Boolean(busy) || !workerUrl.trim() || !token.trim()}>{extended ? "停止扩展同步" : "启用扩展同步"}</Button>
       </section>
 
       {message && <div data-sync-message className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-sm ${message.type === "error" ? "border-destructive/35 bg-destructive/10 text-destructive" : message.type === "info" ? "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>{message.type === "success" ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0"/> : <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0"/>}<span>{message.text}</span></div>}
@@ -122,7 +155,7 @@ export function CloudSyncPage() {
         </aside>
       </div>
 
-      {last?.status === "conflict" && <section data-sync-conflicts className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-5">
+      {sameTarget && last?.status === "conflict" && <section data-sync-conflicts className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-5">
         <div className="flex items-start gap-3"><TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"/><div className="min-w-0 flex-1"><h3 className="text-sm font-semibold">检测到同步冲突</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">以下记录在手机和电脑上都发生了不同修改。自动同步已经暂停，不会擅自覆盖任何一边。</p><div className="mt-3 flex flex-wrap gap-1.5">{last.conflicts.slice(0, 12).map((conflict) => <span key={`${conflict.collection}:${conflict.id}`} className="rounded bg-card px-2 py-1 font-mono text-xs">{conflict.collection} · {conflict.id}</span>)}</div><div className="mt-4 flex flex-wrap gap-2"><Button data-sync-resolve-local onClick={() => void runSync("local")} disabled={Boolean(busy)}><CloudUpload className="h-4 w-4"/>本机版本覆盖云端</Button><Button variant="secondary" data-sync-resolve-cloud onClick={() => void runSync("cloud")} disabled={Boolean(busy)}><CloudDownload className="h-4 w-4"/>采用云端版本</Button></div></div></div>
       </section>}
 

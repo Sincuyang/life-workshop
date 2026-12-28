@@ -1,0 +1,60 @@
+.mw-settings .mw-density-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin: 8px 0;
+  background: hsl(var(--muted));
+  border-radius: 14px;
+}
+.mw-density-options button {
+  min-height: 44px;
+  padding: 4px 0;
+  border-radius: 10px;
+  font-weight: 500;
+}
+.mw-density-options button[aria-pressed="true"] {
+  background: hsl(var(--card));
+  color: hsl(var(--primary));
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.mw-density-options button:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 1px;
+}
+
+/* Preserve the camera's outer box and the selected paper rim. Wide prints
+   share one caption line. Narrow prints retain two lines for longer titles. */
+.mw[data-rule="even"] .mw-card:not(.mw-small):has(> .mw-media + strong + small) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: 5px;
+}
+.mw[data-rule="even"] .mw-card:not(.mw-small):has(> .mw-media + strong + small) > .mw-media {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 100%;
+}
+.mw[data-rule="even"] .mw-card:not(.mw-small) > .mw-media + strong {
+  margin-top: 0;
+  font-size: 15px;
+  line-height: 21px;
+}
+.mw[data-rule="even"] .mw-card > .mw-media + strong:last-child {
+  margin-top: 4px;
+}
+.mw[data-rule="even"] .mw-card > .mw-media ~ small {
+  font-variant-numeric: tabular-nums;
+  opacity: .88;
+  font-size: 12px;
+  line-height: 15px;
+}
+.mw[data-rule="even"] .mw-small:not(.mw-photo-compact) > .mw-media + strong {
+  line-height: 17px;
+}
+.mw[data-rule="even"] .mw-photo-compact > .mw-media ~ small {
+  font-size: 11px;
+}

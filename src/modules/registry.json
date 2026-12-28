@@ -85,7 +85,7 @@
       "id": "materials",
       "route": "/materials",
       "title": "人生素材箱",
-      "subtitle": "管理事件分类与多级模板，发布后可在时间线上直接使用",
+      "subtitle": "管理共享素材和工作流，套用到时间线、时间编排与创作空间",
       "icon": "LayoutTemplate",
       "nav": { "label": "人生素材箱", "mobileOrder": 8 }
     },
@@ -94,8 +94,7 @@
       "route": "/content-library",
       "title": "内容库",
       "subtitle": "沉淀可重复使用的服装、道具、动作和菜品定义",
-      "icon": "BookOpen",
-      "nav": { "label": "内容库", "mobileOrder": 9 }
+      "icon": "BookOpen"
     },
     {
       "id": "download",

@@ -4,6 +4,7 @@ import { DialogDescription, DialogTitle } from "../../components/ui/dialog";
 import { kinds, type Entry, type Settings } from "./playbackPlan";
 
 type Props = {
+  custom?: boolean;
   value: Settings;
   event?: Entry;
   today: string;
@@ -11,7 +12,7 @@ type Props = {
   apply: (settings: Settings) => void;
 };
 
-export function PlaybackSettings({ value, event, today, years, apply }: Props) {
+export function PlaybackSettings({ custom, value, event, today, years, apply }: Props) {
   const [draft, set] = useState(value);
   const [range, setRange] = useState(value.from || value.to ? "custom" : "");
   const [error, report] = useState("");
@@ -33,9 +34,9 @@ export function PlaybackSettings({ value, event, today, years, apply }: Props) {
       perDay: Number(data.get("rate")), limit: Number(data.get("limit")) });
   }}>
     <DialogTitle>播放设置</DialogTitle>
-    <DialogDescription>设置仅在本次回忆中生效。跳过未来、未定日期和无效记录。</DialogDescription>
+    <DialogDescription>设置仅在本次回忆中生效。{custom ? "无日期影像仅在单卡片逐事件模式下播放。" : "跳过未来、未定日期和无效记录。"}</DialogDescription>
     <fieldset><legend>回忆范围</legend>
-      <label>来源<select name="scope" value={draft.all ? "all" : "view"} onChange={e => update({ all: e.target.value === "all" })}>
+      {custom ? <small>当前播放自选内容，可在「选内容」中调整范围。</small> : <><label>来源<select name="scope" value={draft.all ? "all" : "view"} onChange={e => update({ all: e.target.value === "all" })}>
         <option value="view">当前展示范围</option><option value="all">全部人生记录（跨工作空间）</option>
       </select></label>
       {draft.all && <small>将包含其他栏目和工作空间的事件，忽略当前视图及方案的事件筛选。</small>}
@@ -54,6 +55,7 @@ export function PlaybackSettings({ value, event, today, years, apply }: Props) {
         <label>开始<input name="start" type="date" min="2000-01-01" max={today} value={draft.from} onChange={e => update({ from: e.target.value })}/></label>
         <label>结束<input name="end" type="date" min="2000-01-01" max="2100-12-31" value={draft.to} onChange={e => update({ to: e.target.value })}/></label>
       </>}
+      </>}
       <label>顺序<select name="direction" value={draft.reverse ? "back" : "forward"} onChange={e => update({ reverse: e.target.value === "back" })}>
         <option value="forward">从早到晚</option><option value="back">从晚到早</option>
       </select></label>
@@ -61,12 +63,12 @@ export function PlaybackSettings({ value, event, today, years, apply }: Props) {
         <option value="monday">周一至周日</option><option value="range">范围首日起每七天</option>
       </select></label>
     </fieldset>
-    <fieldset><legend>内容 · 满足任一项</legend>
+    {!custom && <fieldset><legend>内容 · 满足任一项</legend>
       <div>{(Object.keys(kinds) as Settings["kinds"]).map(k =>
         <label key={k}><input type="checkbox" name={k} checked={draft.kinds.includes(k)} onChange={e =>
           update({ kinds: e.target.checked ? [...draft.kinds, k] : draft.kinds.filter(i => i !== k) })}/>{kinds[k]}</label>)}</div>
       <label>跳过没有可用影像的记录<input type="checkbox" name="visual" checked={draft.visualOnly} onChange={e => update({ visualOnly: e.target.checked })}/></label>
-    </fieldset>
+    </fieldset>}
     <fieldset><legend>停留时间 · 秒</legend>
       {duration("single", "每个事件", draft.singleSeconds)}
       {event && duration("override", "仅此事件 · " + event.title, draft.overrides[event.id])}

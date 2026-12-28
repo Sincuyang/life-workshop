@@ -1,3 +1,9 @@
+import { Ruler } from "lucide-react";
+import { ArrangementPage } from "../features/arrangement/ArrangementPage";
+import {ArrowLeft, Scan} from "lucide-react";
+import {CanvasFocus, snapshotFocus, useCanvasLens} from "../components/CanvasFocus";
+import {projectView, foldBranch, partialGroup, restoreCamera, type Scope} from "../lib/canvasFocus";
+import "./canvasFocus.css";
 import {Assistant} from "./Assistant";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {liveQuery} from "dexie";
@@ -19,9 +25,13 @@ import {StudioBox} from "./StudioBox";
 import "./studio.css";
 
 import "./topic.css";
+import {useLibraryCovers} from "../components/MaterialPicker";
+import {WorkflowBuilder} from "../components/WorkflowBuilder";
+import {saveRecipe} from "../lib/creativeRecipes";
+import {makeWork,materialLabels} from "../lib/sharedMaterials";
 import {TreeCreator,TreeBranches,TreeControls} from "./LifeTree";
 import {grow,parts,limbsFor,nearestBranch,classify,defaultsFor,onLimb,makeTree,movesTreeNode} from "../lib/lifeTree";
-import {spaces,newSpace,useSources,SpaceActions,SpaceMap} from "./CreativeSpaces";
+import {spaces,newSpace,SaveWorkflow,useRecipes,useSources,SpaceActions,SpaceMap} from "./CreativeSpaces";
 import {pin} from "../features/timeline/TravelBoard";
 const labels=["按日期回看生活","从一个起点长出分支","沿途串起每一站","照片与文字自由拼贴","围绕中心建立联系","按页讲述一次经历","把目标拆成台阶","按自己的顺序串联节点"];
 const glyphs=["◷","♧","⌁","▦","✧","▤","↗","⊷"];
@@ -44,6 +54,8 @@ function make(i:number):Board{
 }
 export function Studio(){
  const id=useAppStore(s=>s.activeCollectionId);
+ const [params]=useSearchParams();
+ if(params.get("arrange")==="1") return <ArrangementPage key={id} preview={params.get("mode")==="showcase"}/>;
  return <Editor key={id} storage={"studio.v1."+id}/>
 }
 function Editor({storage}:{storage:string}){
@@ -53,6 +65,13 @@ function Editor({storage}:{storage:string}){
  const selectedArt=artLibrary.entries.find(s=>s.refId===artRef);
  const [projects,setProjects]=useState<Project[]>([]),[ready,setReady]=useState(false),[active,setActive]=useState(""),[message,msg]=useState(""),[history,remember]=useState<Project[]>([]),[redoHistory,rememberRedo]=useState<Project[]>([]);
  const [search,setSearch]=useSearchParams();
+ const [workflow,setWorkflow]=useState("");
+ const [savingRecipe,setSavingRecipe]=useState(false);
+ useEffect(()=>{
+  if(!search.has("workflow"))return;
+  setWorkflow(search.get("workflow")||"pick");
+  const next=new URLSearchParams(search);next.delete("workflow");setSearch(next,{replace:true});
+ },[search,setSearch]);
  const [panel,show]=useState(""),[ids,setIds]=useState<string[]>([]),[code,setCode]=useState("");
  const selected=ids[ids.length-1],select=(id:string)=>setIds(id?[id]:[]);
  const [multi,setMulti]=useState(false),[tool,chooseTool]=useState(""),[snap,setSnap]=useState(true);
@@ -80,7 +99,7 @@ function Editor({storage}:{storage:string}){
   if(viewModeRef.current===next)return;
   viewModeRef.current=next;setViewModeState(next);
  }
- const drag=useRef<{pointer:number;start:Point;id:string;origin:Point;before:Project;add?:Card;moved:boolean;moving:string[];path?:Point[]}|null>(null);
+ const drag=useRef<{pointer:number;start:Point;id:string;origin:Point;before:Project;add?:Card;moved:boolean;moving:string[];partial:boolean;path?:Point[]}|null>(null);
  const current=useRef(projects);current.current=projects;
  const savedProjects=useRef<Project[]>([]),savedChars=useRef(0),savedRaw=useRef("");
  const [ghost,hover]=useState<Point|null>(null);
@@ -117,6 +136,79 @@ function Editor({storage}:{storage:string}){
  },[ready,storage]);
  const p=projects.find(a=>a.id===active);
  const sources=useSources(projects);
+ const cover=useLibraryCovers();
+ const [generatedFrom,trackSources]=useState<string[]>([]);
+ const draftRestricted=!!p&&generatedFrom.some(id=>!sources.records.has(id));
+ function readCurrentBlueprint(board:Board){
+   trackSources(board.cards.flatMap(c=>c.source?.type==="event"&&!sources.restricted(c)?[c.source.id]:[]));
+   setCode(JSON.stringify(portableBoard(board),null,2));
+ }
+ const restricted=p?.cards.some(sources.restricted)??false;
+ // A blueprint, AI prompt or workflow could otherwise copy an old reference label
+ // after stripping its source. Only use placeholders for these read-only projections.
+ const safeCard=(c:Card)=>sources.restricted(c)?sources.resolve(c):c;
+ const safeBoard=p&&restricted?{...p,cards:p.cards.map(safeCard)}:p;
+ function portableBoard(b:Board){
+   return blueprint({...b,cards:b.cards.map(c=>c.materialIds?.length||sources.restricted(c)?sources.resolve(c):c)});
+ }
+ const lensModel=useCanvasLens(storage,p,stage,cam,viewMode==="edit");
+ const {lens,capabilities,level}=lensModel;
+ const display=(p?.cards??[]).map(c=>{
+  const resolved=sources.resolve(c);
+  // Never persist or export object URLs for library covers.
+  const preview=!resolved.photo&&!resolved.video&&resolved.materialIds?.map(cover).find(Boolean);
+  return preview?{...resolved,...(preview.video?{video:preview.url}:{photo:preview.url})}:resolved;
+ });
+
+ const projection=projectView(display,display.filter(isNode),capabilities,lens);
+ const {counts}=projection;
+ const visible=restricted&&viewMode!=="edit"
+   ?new Set(display.filter(c=>!sources.restricted(c)&&projection.visible.has(c.id)).map(c=>c.id))
+   :projection.visible;
+ const focusStep=lens.path[lens.path.length-1];
+ const visibleKey=JSON.stringify([...visible]);
+ const requestFocusFit=useRef(false);
+ const reveal=()=>{
+   if(focusStep||lens.folds.length)lensModel.set({...lens,folds:[],path:[]});
+ };
+ useLayoutEffect(()=>{
+   if(!p||!projection.valid||ids.some(id=>!projection.visible.has(id)&&p.cards.some(c=>c.id===id))){
+     if(p)reveal();
+     return;
+   }
+   if(requestFocusFit.current&&stage.current){
+     requestFocusFit.current=false;
+     fitVisible();
+   }
+ },[visibleKey,selected,lens]);
+ function fitVisible(){
+   const el=stage.current;
+   if(!el||!p)return;
+   const rect=el.getBoundingClientRect();
+   const bottom=el.parentElement?.querySelector(".camera")?.getBoundingClientRect().top??rect.bottom;
+   const bounds=contentBoundsFromClientRects([...el.querySelectorAll<HTMLElement>("[data-leaf]")].map(n=>n.getBoundingClientRect()),rect,
+     {zoom:camRef.current.z,panX:camRef.current.x,panY:camRef.current.y});
+   const result=fitContentToViewport(bounds,{width:el.clientWidth,height:el.clientHeight},
+     {minZoom:.005,maxZoom:1,insets:{top:60,right:20,bottom:Math.max(20,rect.bottom-bottom+12),left:20}});
+   commitCamera({x:result.panX,y:result.panY,z:result.zoom});
+ }
+ function focusOn(scope:Scope){
+   if(!stage.current)return;
+   const next=snapshotFocus(stage.current,camRef.current,lens,scope,selected);
+   requestFocusFit.current=true;
+   lensModel.set(next);show("");select("");setMulti(false);chooseTool("");
+ }
+ function focusBack(){
+   if(!focusStep||!stage.current)return;
+   const {clientWidth,clientHeight}=stage.current;
+   commitCamera(restoreCamera(focusStep,clientWidth,clientHeight));
+   lensModel.set({...lens,path:lens.path.slice(0,-1),folds:focusStep.folds});
+   select(focusStep.selected??"");show("");setMulti(false);chooseTool("");
+ }
+ function changeFolds(folds:string[],id?:string){
+   lensModel.set({...lens,folds});select(id??"");show("");setMulti(false);chooseTool("");
+   requestFocusFit.current=true;
+ }
  const [branchHit,highlight]=useState<Point>();
  const [boxes,setBoxes]=useState(new Map<string,{width:number;height:number}>());
  const watched=JSON.stringify(p?.wires?.flatMap(w=>[w.from,w.to])??[]);
@@ -136,7 +228,7 @@ function Editor({storage}:{storage:string}){
   });
   el.querySelectorAll<HTMLElement>("[data-leaf]").forEach(leaf=>{if(keys.has(leaf.dataset.leaf!))observer.observe(leaf)});
   return ()=>observer.disconnect();
- },[active,watched]);
+ },[active,watched,visibleKey,level]);
  useEffect(()=>{
   const el=stage.current;if(!el)return;
   const measure=()=>({width:el.clientWidth,height:el.clientHeight});
@@ -212,13 +304,22 @@ function Editor({storage}:{storage:string}){
  commitCamera({x:w/2-(left+right)*z/2,y:h/2-(top+bottom)*z/2,z});
  }
  function enter(b:Project){
- setCode("");
+ trackSources([]);setCode("");
  if(target!==b.id)setSearch({board:b.id});
  setMulti(false);chooseTool("");setStroke([]);setGuide({});
- setActive(b.id);select("");show("");remember([]);rememberRedo([]);msg("");requestAnimationFrame(()=>fit(b.cards,isAxis(b.mode),b.space==="足迹地图"));
+ setActive(b.id);select("");show("");remember([]);rememberRedo([]);msg("");requestAnimationFrame(()=>{
+  const saved=lensModel.cameraFor(b);
+  if(saved)commitCamera(saved);else fit(b.cards,isAxis(b.mode),b.space==="足迹地图")
+ });
  }
  function create(b:Board){
   const n={...b,id:createId("board")};if(!save([n,...projects]))return;enter(n)
+ }
+ async function createFromWorkflow(b:Board){
+   const n={...b,id:createId("board")};
+   if(!save([n,...projects]))throw Error(syncSaveBlocked);
+   await pending.current;
+   enter(n);
  }
  function update(patch:Partial<Board>,before=p){
   if(!p||!before)return false;
@@ -254,8 +355,8 @@ function Editor({storage}:{storage:string}){
   const latest=camRef.current;
   const dom=contentBoundsFromClientRects(rects,origin,{zoom:latest.z,panX:latest.x,panY:latest.y});
   const extras:ContentBounds[]=[];
-  if(map)extras.push({left:0,top:0,right:2000,bottom:1000});
-  if(axis)extras.push({left:left-8,top:-14,right:right+8,bottom:14});
+  if(map&&!focusStep)extras.push({left:0,top:0,right:2000,bottom:1000});
+  if(axis&&!focusStep)extras.push({left:left-8,top:-14,right:right+8,bottom:14});
   const measured=unionBounds([dom,...extras]);
   if(measured)return measured;
   return unionBounds(cards.map(c=>({left:c.x-95*c.size,top:c.y-100*c.size,right:c.x+95*c.size,bottom:c.y+100*c.size})));
@@ -292,15 +393,23 @@ function Editor({storage}:{storage:string}){
  }
  function act(fn:()=>void){try{fn()}catch(e){msg(String(e))}}
  const io=<><p>蓝图含文字、照片、背景和视频，分享前请检查。最多 24 MB，导入会创建副本。引用只保留添加时的名称等本地展示信息，原始记录、关联文件和跳转不会导出。</p>
- <input aria-label="导入蓝图" type="file" accept=".json,.yaml,.yml" onChange={async e=>{const f=e.target.files?.[0];if(f){if(f.size>24000000)return msg("文件过大");setCode(await f.text())}}}/>
- <textarea aria-label="画布蓝图" value={code} onChange={e=>setCode(e.target.value)} placeholder="在这里粘贴 JSON / YAML"/>
- <button onClick={()=>act(()=>create(readBoard(code)))}>导入为新画布</button>
+ <input aria-label="导入蓝图" type="file" accept=".json,.yaml,.yml" onChange={async e=>{const f=e.target.files?.[0];if(f){if(f.size>24000000)return msg("文件过大");const value=await f.text();trackSources([]);setCode(value)}}}/>
+ {draftRestricted&&<p role="status">当前草稿引用了不可见的记录。请重新读取蓝图，或先恢复原记录的可见性。</p>}
+ <textarea aria-label="画布蓝图" disabled={draftRestricted} value={draftRestricted?"":code} onChange={e=>setCode(e.target.value)} placeholder="在这里粘贴 JSON / YAML"/>
+ <button disabled={draftRestricted} onClick={()=>act(()=>create(readBoard(code)))}>导入为新画布</button>
  {p&&(["json","yaml"] as const).map(ext=><button key={ext} onClick={()=>act(()=>{
- const data=blueprint(p),value=ext==="json"?JSON.stringify(data,null,2):stringify(data,{aliasDuplicateObjects:false,lineWidth:0});
+ const data=portableBoard(p),value=ext==="json"?JSON.stringify(data,null,2):stringify(data,{aliasDuplicateObjects:false,lineWidth:0});
  if(new Blob([value]).size>24000000)throw Error("蓝图超过 24 MB，请减少媒体后导出");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([value]));a.download=p.name+".life."+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  })}>导出 {ext.toUpperCase()}</button>)}</>;
  const [ai,setAi]=useState(false);
+ const {sources:recipes,recipes:forms,workflows}=useRecipes(ai||!!workflow);
+ const collection=useAppStore(s=>s.activeCollectionId);
+ function templateCopy(b:Board):Board{
+   if(!b.cards.length)throw Error("请先添加作品内容。");
+   // Keep editable structure and local shared options. Never carry live event links into a new work.
+   return {...b,cards:b.cards.map(safeCard).map(({source,destination,fileIds,...card})=>card)};
+ }
  useLayoutEffect(()=>{
   const el=stage.current;if(!el)return;
   const measure=()=>({width:el.clientWidth,height:el.clientHeight});
@@ -319,10 +428,16 @@ function Editor({storage}:{storage:string}){
   modeFitRequestRef.current=null;stageSizeRef.current=measure();
   fitModeCanvas(token);
  },[viewMode]);
- const assistant=<><button className="ai-open" onClick={()=>setAi(true)}>{p?"✦ AI":"✦ AI 创作助手"}</button>{ai&&<Assistant original={p} selectedId={selected} create={create} apply={p?applyAssistant:undefined} close={()=>setAi(false)}/>}</>;
+ const assistant=<><button className="ai-open" onClick={()=>setAi(true)}>{p?"✦ AI":"✦ AI 创作助手"}</button>{ai&&<Assistant workflows={workflows} saveWorkflow={b=>{saveRecipe(collection,templateCopy(b))}}
+  original={safeBoard} selectedId={selected} create={createFromWorkflow} apply={p&&!restricted?applyAssistant:undefined} close={()=>setAi(false)}/> } </>;
  const status=message&&<button role="status" onClick={()=>msg("")}>{message} ×</button>;
  if(!p)return <div className="studio lobby"><main><small>STUDIO　/　创作空间</small><h2>把经历放进画布</h2>{status}
- {ready&&<><div className="topic-launch"><TopicCreator create={create}/><TreeCreator create={create}/>{assistant}</div>
+ {ready&&<><div className="topic-launch"><TopicCreator create={create}/>
+ <button type="button" data-studio-arrangement className="inline-flex items-center gap-2" onClick={()=>setSearch({arrange:"1"})}><Ruler size={16}/>时间编排</button><TreeCreator create={create}/>
+ <button type="button" data-studio-workflow onClick={()=>setWorkflow("pick")}>套用工作流</button>{assistant}</div>
+ {workflow&&<WorkflowBuilder destination="studio" recipes={forms} initialId={workflow==="pick"?undefined:workflow} onClose={()=>setWorkflow("")} onGenerate={async draft=>{
+   await createFromWorkflow(makeWork(draft,()=>createId("leaf"),recipes.find(r=>r.id===draft.templateId)?.board));
+ }}/>}
  <h3>主题画布与更多空间</h3>
  <div className="space-grid">{spaces.map(([icon,name],i)=><button key={name} data-space={name} onClick={()=>create(newSpace(i,sources.events))}><span>{icon}</span>{name}</button>)}</div>
  <h3>按布局快速开始</h3><div className="boards">{modes.map((m,i)=><button key={m} onClick={()=>create(make(i))} style={{background:skins[seed[i]][3],color:i===4?"white":"#203340"}}><b style={{color:skins[seed[i]][1]}}>{glyphs[i]}</b><strong>{m}</strong>{labels[i]}</button>)}</div>
@@ -335,7 +450,8 @@ function Editor({storage}:{storage:string}){
  const {cards,style:s,mode,wires=[]}=p,card=cards.find(c=>c.id===selected);
  const tree=mode==="人生树"&&!!p.treeMode,map=p.space==="足迹地图"&&mode==="自由画布",free=p.treeMode==="自由塑形";
  const others=projects.filter(b=>b.id!==active);
- const limbs=tree?limbsFor(cards.filter(isNode)):[];
+ const limbs=tree?limbsFor(cards.filter(isNode).map(c=>c.parent&&!projection.tree.parent.has(c.id)?{...c,parent:undefined}:c))
+   .filter(l=>visible.has(l.card.id)&&(!l.card.parent||visible.has(l.card.parent))):[];
  const view=card&&sources.resolve(card);
  const record=card?.source?.type==="event"?sources.records.get(card.source.id):undefined;
  const destination=card?.destination||(card?.source?.type==="board"?card.source.id:record?.studioId);
@@ -365,8 +481,9 @@ function Editor({storage}:{storage:string}){
   if(!update({cards:next,wires:twin&&wires.length<2000?[...wires,{from:twin.id,to:n.id}]:wires}))return false;
   select(n.id);show("");setMulti(false);if(!free)fit(next);return true;
  }
- const chosen=cards.filter(c=>ids.includes(c.id)),locked=chosen.some(c=>c.locked);
- const display=cards.map(sources.resolve);
+ const chosen=cards.filter(c=>ids.includes(c.id)),partial=partialGroup(cards,ids,visible),locked=chosen.some(c=>c.locked);
+ const partialHint="组合有隐藏成员，请先展开或返回上层";
+
  const nodes=cards.filter(isNode),axis=isAxis(mode);
  const pair=wires.find(w=>ids.includes(w.from)&&ids.includes(w.to));
  const change=(patch:Partial<Card>)=>update({cards:cards.map(c=>c===card?{...c,...patch}:c)});
@@ -375,7 +492,7 @@ function Editor({storage}:{storage:string}){
  function arrange(nextMode:string,list=cards){
   if(list.some(c=>c.locked)){msg("重新排列前请先解锁元素");return false}
   if(nextMode==="人生树"&&p?.treeMode){const next=treeList(list,free);if(!update({mode:nextMode,cards:next}))return false;fit(next);show("");return true}
-  const dated=nextMode==="时间轴"?list.map(c=>c.source?{...c,date:sources.resolve(c).date}:c):list;
+  const dated=nextMode==="时间轴"?list.map(c=>c.source&&!sources.restricted(c)?{...c,date:sources.resolve(c).date}:c):list;
   const next=isAxis(nextMode)?axisLayout(dated,nextMode):layout(list,nextMode);
   if(!update({mode:nextMode,cards:next}))return false;
   fit(next,isAxis(nextMode));show("");return true;
@@ -395,6 +512,7 @@ function Editor({storage}:{storage:string}){
   return world(r.left+r.width/2,r.top+r.height/2);
  }
  function add(c:Card,point?:Point){
+  if(sources.restricted(c)){msg("这条记录已不可见");return false}
   if(cards.length>=500){msg("每幅画布最多 500 个元素");return false}
   if(tree&&isNode(c))return branch(card&&isNode(card)?card:cards.find(isNode),c);
   if(map&&!point&&c.source?.type==="event"){
@@ -433,7 +551,7 @@ function Editor({storage}:{storage:string}){
   setIds(next.cards.map(c=>c.id));setMulti(next.cards.length>1);show("");
  }
  function remove(){
-  if(!p||locked)return;
+  if(!p||locked||partial)return;
   if(!update(afterRemoval(p,new Set(ids))))return;
   select("");show("");setMulti(false);
  }
@@ -452,17 +570,20 @@ function Editor({storage}:{storage:string}){
   if(!history.length||!p)return;
   const previous=history[0],snapshot=p;
   if(!save(projects.map(b=>b===p?previous:b)))return;
-  remember(history.slice(1));rememberRedo(h=>[snapshot,...h].slice(0,30));show("");select("");fit(previous.cards);
+  remember(history.slice(1));rememberRedo(h=>[snapshot,...h].slice(0,30));show("");select("");
+  if(previous.mode!==mode||(!focusStep&&!lens.folds.length))fit(previous.cards);
  }
  function redo(){
   if(!redoHistory.length||!p)return;
   const next=redoHistory[0],snapshot=p;
   if(!save(projects.map(b=>b===p?next:b)))return;
-  rememberRedo(redoHistory.slice(1));remember(h=>[snapshot,...h].slice(0,30));show("");select("");fit(next.cards);
+  rememberRedo(redoHistory.slice(1));remember(h=>[snapshot,...h].slice(0,30));show("");select("");
+  if(next.mode!==mode||(!focusStep&&!lens.folds.length))fit(next.cards);
  }
  function keydown(e:React.KeyboardEvent){
   if((e.target as HTMLElement).closest("input,textarea,select,[contenteditable],dialog")||drag.current)return;
   if(viewModeRef.current!=="edit"){if(e.key==="Escape"){e.preventDefault();exitCanvasMode()}return}
+  if(e.key==="Escape"&&!panel&&!tool&&focusStep){focusBack();return}
   if(e.key==="Escape"){show("");chooseTool("");setMulti(false);select("");return}
   if(e.ctrlKey||e.metaKey){
    const key=e.key.toLowerCase();
@@ -496,12 +617,12 @@ function Editor({storage}:{storage:string}){
   }
   if(drag.current)return;
   const origin=cards.find(c=>c.id===id);
-  const members=origin?.group?cards.filter(c=>c.group===origin.group).map(c=>c.id):[id];
+  const members=origin?.group?cards.filter(c=>visible.has(c.id)&&c.group===origin.group).map(c=>c.id):[id];
   const toggle=multi||e.shiftKey||e.ctrlKey||e.metaKey;
   const moving=toggle&&ids.includes(id)?ids:members;
   const path=tool&&!add?[world(e.clientX,e.clientY)]:undefined;
   if(id&&!path&&!toggle)setIds([...members.filter(k=>k!==id),id]);
-  drag.current={pointer:e.pointerId,start,id,origin:origin??camRef.current,before:p!,add,moved:false,moving,path};
+  drag.current={pointer:e.pointerId,start,id,origin:origin??camRef.current,before:p!,add,moved:false,moving,path,partial:!!id&&partialGroup(cards,moving,visible)};
  }
  function motion(e:React.PointerEvent){
   const pos={x:e.clientX,y:e.clientY};const current=camRef.current;
@@ -526,11 +647,12 @@ function Editor({storage}:{storage:string}){
    return hover(pos);
   }
   if(!d.id)return commitCamera({...current,x:d.origin.x+dx,y:d.origin.y+dy});
+  if(d.partial)return;
   const original=d.before.cards;
   if(original.some(c=>d.moving.includes(c.id)&&c.locked))return;
   const delta={x:dx/current.z,y:dy/current.z},lines:Partial<Point>={};
   if(snap&&!e.altKey){
-   const others=original.filter(c=>!d.moving.includes(c.id));
+   const others=original.filter(c=>visible.has(c.id)&&!d.moving.includes(c.id));
    for(const key of ["x","y"] as const){
     const at=d.origin[key]+delta[key];
     const nearest=others.reduce((a,c)=>Math.abs(c[key]-at)<Math.abs(a-at)?c[key]:a,0);
@@ -563,7 +685,7 @@ function Editor({storage}:{storage:string}){
    if(e.clientX<r.left||e.clientY<r.top||e.clientX>r.right||e.clientY>r.bottom)return;
    const {x,y}=world(e.clientX,e.clientY);
    const under=(document.elementsFromPoint(e.clientX,e.clientY).find(el=>el.hasAttribute("data-leaf")) as HTMLElement|undefined)?.dataset.leaf;
-   const hit=cards.find(c=>c.id===under)??(!tree?cards.find(c=>Math.abs(c.x-x)<85*c.size&&Math.abs(c.y-y)<67*c.size):undefined);
+   const hit=cards.find(c=>c.id===under)??(!tree?cards.find(c=>visible.has(c.id)&&Math.abs(c.x-x)<85*c.size&&Math.abs(c.y-y)<67*c.size):undefined);
    if(tree){
     const near=nearestBranch(limbs,{x,y},32/camRef.current.z);
     if(hit&&isNode(hit))branch(hit,d.add);
@@ -573,6 +695,7 @@ function Editor({storage}:{storage:string}){
     const n={...d.add,parent:hit.id};if(cards.length>=500)return;arrange(mode,[...cards,n]);select(n.id);
    }else add(d.add,{x,y});
   }else if(d.id&&d.moved){
+   if(d.partial){msg(partialHint);return}
    if(!d.before.cards.some(c=>d.moving.includes(c.id)&&c.locked)){
     const movedNode=movesTreeNode(d.before.cards,d.moving,tree);
     update(movedNode?{cards,treeMode:"自由塑形"}:{cards},d.before);
@@ -581,7 +704,7 @@ function Editor({storage}:{storage:string}){
    if(viewModeRef.current!=="edit"){if(viewModeRef.current==="overview"&&d.id)select(d.id);return}
    if(d.id&&(multi||e.shiftKey||e.ctrlKey||e.metaKey)){
     const item=cards.find(c=>c.id===d.id);
-    const group=cards.filter(c=>c===item||item?.group&&item.group===c.group).map(c=>c.id);
+    const group=cards.filter(c=>visible.has(c.id)&&(c===item||item?.group&&item.group===c.group)).map(c=>c.id);
     setIds(ids.includes(d.id)?ids.filter(v=>!group.includes(v)):[...new Set([...ids,...group])]);setMulti(true);show("");
    }else if(d.id){
     const c=cards.find(c=>c.id===d.id);
@@ -595,13 +718,14 @@ function Editor({storage}:{storage:string}){
  }
  const edge=(a:Point,b:Point,key:string)=><StudioLine key={key} x={a.x} y={a.y} u={b.x} v={b.y} s={s}/>;
  const prev=(c:Card,i:number)=>mode==="人生树"?cards.find(a=>a.id===c.parent):mode==="星系图"?cards[0]:cards[i-1];
- const index=cards.findIndex(c=>c===card);
+ const pages=cards.filter(c=>visible.has(c.id));
+ const index=pages.findIndex(c=>c===card);
  function page(i:number){
- const c=cards[i];if(!c)return;select(c.id);show("");fit([c]);
+ const c=pages[i];if(!c)return;select(c.id);show("");fit([c]);
  }
  const toolbar=["插入","素材","主题","布局","蓝图"];
  const left=(nodes.length?Math.min(...nodes.map(c=>c.x)):0)-125,right=(nodes.length?Math.max(...nodes.map(c=>c.x)):0)+125;
- const byId=new Map(cards.map(c=>[c.id,c]));
+ const byId=new Map(pages.map(c=>[c.id,c]));
  const ordered=[...cards].sort((a,b)=>(a.layer??0)-(b.layer??0));
  const layers=new Map(ordered.map((c,i)=>[c.id,i+1]));
  const period=[p.start,p.end].filter(Boolean).join(" — ");
@@ -611,9 +735,13 @@ function Editor({storage}:{storage:string}){
   batch({[key]:value});
  }
  return <div className="studio editor" data-canvas-focus={viewMode!=="edit"?true:undefined} data-canvas-mode={viewMode} data-studio-view-mode={viewMode} tabIndex={-1} onKeyDown={keydown} onPointerMove={motion} onPointerUp={end} onPointerCancel={e=>{touches.current.delete(e.pointerId);pinch.current=null;cancelDrag()}}>
+ {savingRecipe&&<SaveWorkflow name={p.name} build={()=>templateCopy(p)}
+   hint="保留卡片、图层、连线、内嵌媒体和共享选项。事件与作品引用只留卡片本地文字，不带关联文件和跳转。"
+   onClose={()=>setSavingRecipe(false)} onSaved={()=>msg("已保存到人生素材箱 · 创作工作流")}/>}
  <header><button onClick={()=>{setSearch({});setActive("");show("");setCode("")}}>‹ 作品</button>
  <input aria-label="作品名" value={p.name} onChange={e=>update({name:e.target.value})} onBlur={()=>{if(!p.name.trim())update({name:mode})}}/>
  <button disabled={!history.length} onClick={undo}>撤销</button><button disabled={!redoHistory.length} onClick={redo}>重做</button>{assistant}
+ <button data-save-workflow onClick={()=>setSavingRecipe(true)}>存为工作流</button>
  <button className="prime" onClick={()=>show("人生时间线")}>人生时间线</button>{status}</header>
  <div className="scene" data-scene ref={stage} style={{backgroundColor:s.bg,
   backgroundImage:p.background?'url("'+p.background+'")':s.name==="星空轨迹"?"radial-gradient(#ffffff40 1px, transparent 1px)":"radial-gradient(#27324a20 1px,transparent 1px)",
@@ -629,6 +757,7 @@ function Editor({storage}:{storage:string}){
  {axis?<><g data-topic-axis>
  {edge({x:left,y:0},{x:right,y:0},"axis")}
  {p.ticks!==false&&nodes.map((node,i)=>{
+  if(!visible.has(node.id))return null;
   const c=sources.resolve(node),start=p.start||display.find(n=>n.date&&isNode(n))?.date;
   const day=c.date&&start?Math.round((Date.parse(c.date)-Date.parse(start))/86400000)+1:0;
   const offset=axisOffset(c.x-left,right-left,s.shape);
@@ -638,20 +767,23 @@ function Editor({storage}:{storage:string}){
     {mode==="时间轴"&&day>0?"第 "+day+" 天":String(i+1).padStart(2,"0")}
    </text>
   </g>})}</g>
- </>:!tree&&mode!=="自由画布"&&cards.map((c,i)=>{const a=prev(c,i);return a&&a!==c?edge(a,c,c.id):null})}
+ </>:!tree&&mode!=="自由画布"&&cards.map((c,i)=>{const a=prev(c,i);return a&&a!==c&&visible.has(c.id)&&visible.has(a.id)?edge(a,c,c.id):null})}
  {wires.map(({from,to},i)=>{
   const a=byId.get(from),b=byId.get(to);
   return a&&b?<g data-wire key={i}>{edge(wireAnchor(a,b,boxes.get(a.id)),wireAnchor(b,a,boxes.get(b.id)),"wire"+i)}</g>:null;
  })}
  {stroke.length>1&&<Ink points={stroke} color={s.a} arrow={tool==="手绘箭头"}/>}
  </svg>
- {display.map((c,i)=><button data-leaf={c.id} data-kind={c.kind} data-reference={c.source?.type} key={c.id} aria-label={c.title||"未命名"} aria-pressed={ids.includes(c.id)}
+ {display.map((c,i)=>visible.has(c.id)&&<button data-leaf={c.id} data-detail-level={isNode(c)?level:undefined} data-kind={c.kind} data-reference={c.source?.type} key={c.id} aria-label={(c.title||"未命名")+(counts.has(c.id)?"，已收起 "+counts.get(c.id)+" 项":"")} aria-pressed={ids.includes(c.id)}
   className={"leaf "+(mode==="故事册"?"book ":"")+(p.topic&&!c.kind?"topic-note ":"")+(c.kind||"")+(tree&&isNode(c)?" tree-bud":"")+(map&&isNode(c)?" map-pin":"")+(p.space==="回忆墙"&&isNode(c)?" wall-photo":"")}
   style={{left:c.x,top:c.y,transform:`translate(-50%,-50%) rotate(${c.rotation??0}deg) scale(${c.size})`,opacity:c.opacity??1,
    borderColor:ids.includes(c.id)?s.a:"transparent",zIndex:layers.get(c.id),cursor:tool?"crosshair":c.locked?"default":"grab"}}
   onPointerDown={e=>begin(e,c.id)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(c.id);show("编辑")}}}>
   {c.locked&&<LockKeyhole className="studio-lock" size={16}/>}
-  {tree&&isNode(c)?<span className="bud-content" data-part={c.branch?.part} style={{opacity:c.branch?.planned?.5:1}}>
+  {level!=="full"&&isNode(c)?(level==="symbol"?
+    c.photo?<img className="cf-cover" alt="" draggable={false} src={c.photo}/>:<span className="cf-icon">{c.icon||"◆"}</span>
+    :<strong>{c.title||"未命名"}</strong>)
+   :tree&&isNode(c)?<span className="bud-content" data-part={c.branch?.part} style={{opacity:c.branch?.planned?.5:1}}>
     {c.photo?<img src={c.photo} draggable={false}/>:<span className="bud-icon" style={{fontSize:24+(c.branch?.rating??0)*3}}>{c.branch?.planned?"🌷":c.branch?.part==="叶子"?c.icon:parts.find(t=>t[0]===c.branch?.part)?.[1]||c.icon}</span>}
     <b>{c.title||"新叶子"}</b>{c.branch?.rating?<span className="tree-stars">{"★".repeat(c.branch.rating)}</span>:null}
     {c.branch?.progress!==undefined&&<progress value={c.branch.progress} max="100"/>}
@@ -659,6 +791,7 @@ function Editor({storage}:{storage:string}){
    c.kind==="sticker"?c.icon:c.kind==="photo"&&c.photo?<Photo card={c}/>:<>
    {c.photo&&<Photo card={c}/>}<small style={{color:s.a}}><span>{mode==="故事册"?"PAGE "+(i+1):mode==="旅程轴"?"STOP "+(i+1):c.icon}</span> {mode!=="自定义轴"&&c.date} {c.video&&"▶ 视频"}</small>
    <strong>{c.title||"未命名"}</strong>{(c.note||c.fields?.length)?<p>{c.note||c.fields?.map(f=>f.value||f.name).join(" · ")}</p>:null}</>}
+  {counts.has(c.id)&&<span className="cf-count" data-fold-count={counts.get(c.id)}>+{counts.get(c.id)}</span>}
  </button>)}
  </div>
  {guide.x!==undefined&&<i className="studio-guide" style={{left:cam.x+guide.x*cam.z,top:0,width:1,height:"100%"}}/>}
@@ -666,6 +799,12 @@ function Editor({storage}:{storage:string}){
  </div>
  <div className="studio-actions">
   {tool?<button className="prime" onClick={()=>chooseTool("")}><PenLine size={15}/>{tool}中 · 取消</button>:<>
+   {!multi&&capabilities.semanticZoom&&<>
+     {focusStep&&<button className="cf-return" data-focus-back onClick={focusBack}><ArrowLeft size={15}/>返回上层</button>}
+     <button className="cf-entry" data-focus-entry aria-pressed={panel==="视野"} onClick={()=>show(panel==="视野"?"":"视野")}>
+       <Scan size={16}/>视野{visible.size<cards.length?" · "+visible.size+"/"+cards.length:""}
+     </button>
+   </>}
    {!multi&&<button className="topic-id" onClick={()=>show("布局")}>{p.topic&&topicIcon(p.topic)} {p.space||mode}{desc&&" · "+desc}</button>}
    {!multi&&tree&&<button onClick={()=>shape(!free)}>{p.treeMode}</button>}
    {!multi&&<SpaceActions board={p} events={sources.events} add={()=>show("引用")} open={()=>{show("");setMulti(true)}} replace={(next,name)=>{
@@ -675,27 +814,29 @@ function Editor({storage}:{storage:string}){
   }}/>}
    <button aria-pressed={multi} onClick={()=>{setMulti(!multi);show("");if(multi)select("")}}><MousePointer2 size={14}/>{multi?"结束多选 "+ids.length:"多选"}</button>
    {multi&&ids.length>1&&<>
-    <button disabled={locked} onClick={()=>batch({group:createId("group")})}><Group size={15}/>组合</button>
-    {chosen.some(c=>c.group)&&<button disabled={locked} onClick={()=>batch({group:undefined})}>解组</button>}
+    <button disabled={locked||partial} onClick={()=>batch({group:createId("group")})}><Group size={15}/>组合</button>
+    {chosen.some(c=>c.group)&&<button disabled={locked||partial} onClick={()=>batch({group:undefined})}>解组</button>}
     {ids.length===2&&<button disabled={locked} onClick={toggleWire}>{pair?<><Unlink size={15}/>断开</>:<><Link2 size={15}/>连接</>}</button>}
-    <button disabled={locked} onClick={()=>align("y")}>水平对齐</button><button disabled={locked} onClick={()=>align("x")}>垂直对齐</button>
+    <button disabled={locked||partial} onClick={()=>align("y")}>水平对齐</button><button disabled={locked||partial} onClick={()=>align("x")}>垂直对齐</button>
    </>}
    {multi&&ids.length>0&&<>
+    {partial&&<span className="cf-note">{partialHint}</span>}
     <button onClick={copySelected}><Copy size={15}/>复制</button>
-    <button onClick={()=>batch({locked:!locked})}>{locked?"解锁":"锁定"}</button>
-    <button disabled={locked} onClick={remove}>删除</button>
+    <button disabled={partial} onClick={()=>batch({locked:!locked})}>{locked?"解锁":"锁定"}</button>
+    <button disabled={locked||partial} onClick={remove}>删除</button>
    </>}
    {clip&&<button onClick={()=>paste()}><ClipboardPaste size={14}/>粘贴</button>}
   </>}
  </div>
- <div className="camera"><button aria-label="缩小" onClick={()=>zoom(.8)}>−</button><button onClick={()=>fit(cards,false,map)}>{Math.round(cam.z*100)}% · 适配</button><button aria-label="放大" onClick={()=>zoom(1.25)}>＋</button>
- {mode==="故事册"&&<><button disabled={index<=0} onClick={()=>page(index-1)}>上一页</button><button disabled={index>=cards.length-1} onClick={()=>page(index+1)}>下一页</button></>}<button data-enter-studio-overview onClick={()=>enterCanvasMode("overview")} title="收起工具栏和面板，自动适配整个画布"><Maximize2 size={15}/>全览</button><button data-enter-studio-presentation onClick={()=>enterCanvasMode("presentation")} title="全屏只读展示，保留缩放与平移"><Eye size={15}/>演示</button></div>
+ <div className="camera"><button aria-label="缩小" onClick={()=>zoom(.8)}>−</button><button onClick={()=>focusStep||lens.folds.length?fitVisible():fit(cards,false,map)}>{Math.round(cam.z*100)}% · 适配</button><button aria-label="放大" onClick={()=>zoom(1.25)}>＋</button>
+ {mode==="故事册"&&<><button disabled={index<=0} onClick={()=>page(index-1)}>上一页</button><button disabled={index>=pages.length-1} onClick={()=>page(index+1)}>下一页</button></>}<button data-enter-studio-overview onClick={()=>enterCanvasMode("overview")} title="收起工具栏和面板，自动适配整个画布"><Maximize2 size={15}/>全览</button><button data-enter-studio-presentation onClick={()=>enterCanvasMode("presentation")} title="全屏只读展示，保留缩放与平移"><Eye size={15}/>演示</button></div>
  <footer><button className="prime" onClick={()=>{if(add(fresh("")))show("编辑")}}>＋ {mode==="人生树"?"分支":"卡片"}</button>
- {toolbar.map(t=><button key={t} aria-pressed={t===panel} onClick={()=>{chooseTool("");if(t==="蓝图"&&panel!=="蓝图")setCode(JSON.stringify(blueprint(p),null,2));show(panel===t?"":t)}}>{t==="素材"?"素材箱":t}</button>)}</footer>
+ {toolbar.map(t=><button key={t} aria-pressed={t===panel} onClick={()=>{chooseTool("");if(t==="蓝图"&&panel!=="蓝图")readCurrentBlueprint(p);show(panel===t?"":t)}}>{t==="素材"?"素材箱":t}</button>)}</footer>
  {panel&&<aside key={panel} className={ghost?"faded":""}><header><b>{panel==="素材"?"人生素材箱":panel} · {mode}</b><button onClick={()=>show("")}>完成</button></header>
- {panel==="人生时间线"&&<PinBoard board={p} report={msg} flush={()=>pending.current}/>}
+ {panel==="视野"&&<CanvasFocus projection={projection} model={lensModel} cards={display} selected={selected} focus={focusOn} back={focusBack} change={changeFolds}/>}
+ {panel==="人生时间线"&&<PinBoard board={restricted?{...p,cards:p.cards.filter(c=>!sources.restricted(c))}:p} report={msg} flush={()=>pending.current}/>}
  {panel==="插入"&&<InsertTools add={c=>{if(add(c)&&c.kind!=="sticker")show("编辑")}} draw={t=>{chooseTool(t);show("");setMulti(false);select("")}}/>}
- {panel==="蓝图"&&<><button onClick={()=>setCode(JSON.stringify(blueprint(p),null,2))}>读取当前蓝图</button>{io}</>}
+ {panel==="蓝图"&&<><button onClick={()=>setSavingRecipe(true)}>保存为工作流</button><button onClick={()=>readCurrentBlueprint(p)}>读取当前蓝图</button>{io}</>}
  {panel==="布局"&&<>
   {mode==="人生树"&&!tree&&<button onClick={()=>shape(true,cards.map(c=>({...c,branch:{part:c.parent?"叶子":"种子",manual:{x:c.x,y:c.y}}})))}>启用自然树形 · 保留位置</button>}
   <p>切换会自动排列，可撤销。时间轴按日期排序，未填写日期的卡片排在最后。</p>
@@ -708,19 +849,37 @@ function Editor({storage}:{storage:string}){
   </>}
   {axis&&<button aria-pressed={p.ticks!==false} onClick={()=>update({ticks:p.ticks===false})}>{p.ticks===false?"显示刻度":"隐藏刻度"}</button>}
   <button aria-pressed={snap} onClick={()=>setSnap(!snap)}>自动吸附 · {snap?"开":"关"}</button>
-  <details><summary>图层 · {cards.length}</summary>{[...ordered].reverse().map(c=><button key={c.id} onClick={()=>{select(c.id);show("编辑");fit([c])}}>{c.locked?"🔒 ":""}{c.title||"未命名"}</button>)}</details>
+  <details><summary>图层 · {cards.length}</summary>{[...ordered].reverse().map(c=><button key={c.id} onClick={()=>{select(c.id);show("编辑");fit([c])}}>{c.locked?"🔒 ":""}{safeCard(c).title||"未命名"}</button>)}</details>
  </>}
- {(panel==="素材"||panel==="引用")&&<StudioBox begin={begin} add={add} sources={sources} boards={others} initial={panel==="引用"?p.space==="关系网络"?"人物档案":p.space==="回忆墙"||p.space==="人生相册"?"图库照片":"事件":undefined} parent={mode==="人生树"?(card??cards[0])?.title:undefined}/>}
- {panel==="编辑"&&card&&<>
+ {(panel==="素材"||panel==="引用")&&<StudioBox begin={begin} add={add} sources={sources} boards={others} initial={panel==="引用"?p.space==="关系网络"?"人物档案":p.space==="回忆墙"||p.space==="人生相册"?"图库照片":"事件":undefined} parent={mode==="人生树"?(view??display[0])?.title:undefined}/>}
+ {panel==="编辑"&&card&&sources.restricted(card)&&<div className="source-note">
+  <p>{view?.title}，原引用已保留。</p>
+  {locked&&<button disabled={partial} onClick={()=>batch({locked:false})}>解锁</button>}
+  <button disabled={locked||partial} onClick={remove}>移除引用</button>
+ </div>}
+ {panel==="编辑"&&card&&!sources.restricted(card)&&<>
+  {!!card.materialIds?.length&&<div className="source-note" data-linked-materials>
+    <Link to="/materials?tab=library">共享素材 ↗</Link>
+    <p>{materialLabels(card.materialIds,sources.materials)}</p>
+    {card.materialIds.map(id=><small key={id}>{sources.materials.get(id)?.description}</small>)}
+  </div>}
+  {partial&&<p className="cf-note">{partialHint}</p>}
+  {capabilities.semanticZoom&&<button className="cf-editor" data-edit-focus onClick={()=>show("视野")}><Scan size={15}/>
+    {capabilities.collapse?"聚焦与折叠":capabilities.focus==="section"?"聚焦区段":"聚焦视野"}</button>}
+  {capabilities.collapse&&!!projection.tree.children.get(card.id)?.length&&<div className="cf-ops">
+   <button data-fold-node onClick={()=>changeFolds(foldBranch(projection.tree,lens.folds,card.id,counts.has(card.id)?"level":"close"),card.id)}>
+    {counts.has(card.id)?"展开一层":"折叠分支"}</button>
+   <button data-open-node onClick={()=>changeFolds(foldBranch(projection.tree,lens.folds,card.id,"open"),card.id)}>展开全部子节点</button>
+  </div>}
   {card.source&&view&&<div className="source-note"><b>{view.title}</b> · 引用<p>{view.date} {view.note}</p>
    {view.photo&&<img src={view.photo} alt={view.title}/>}
    {view.video&&<video src={view.video} controls/>}
    {record&&<button onClick={()=>useAppStore.getState().openEditEvent(record.id)}>编辑原事件</button>}
-   <button disabled={locked} onClick={remove}>移除引用</button>
+   <button disabled={locked||partial} onClick={remove}>移除引用</button>
   </div>}
   {destination&&destination!==active&&<button onClick={()=>openBoard(destination)}>打开关联作品 ↗</button>}
-  <button onClick={()=>batch({locked:!locked})}>{locked?"解锁":"锁定"}</button>
-  {chosen.some(c=>c.group)&&<button disabled={locked} onClick={()=>batch({group:undefined})}>解组</button>}
+  <button disabled={partial} onClick={()=>batch({locked:!locked})}>{locked?"解锁":"锁定"}</button>
+  {chosen.some(c=>c.group)&&<button disabled={locked||partial} onClick={()=>batch({group:undefined})}>解组</button>}
   <button onClick={copySelected}>复制到剪贴板</button>
   <fieldset className="leaf-settings" disabled={locked}>
    <button onClick={()=>layer(true)}>置顶</button><button onClick={()=>layer(false)}>置底</button>
@@ -728,7 +887,7 @@ function Editor({storage}:{storage:string}){
    {tree&&isNode(card)&&!card.parent&&<label>对应人物<select value={card.source?.type==="person"?card.source.id:""} onChange={e=>change({source:e.target.value?{type:"person",id:e.target.value}:undefined})}>
     <option value="">使用自己的标题</option>{sources.people.map(person=><option key={person.id} value={person.id}>{person.name}</option>)}
    </select></label>}
-   {tree&&isNode(card)&&<TreeControls key={card.id} board={p} card={card} change={change} projects={others} report={msg}
+   {tree&&isNode(card)&&<TreeControls key={card.id} board={safeBoard!} card={card} change={change} projects={others} report={msg}
     moveParent={parent=>shape(free,cards.map(c=>c===card?{...c,parent:parent||undefined,branch:{...c.branch,at:1}}:c))}
     add={items=>{if(cards.length+items.length>500)return msg("每幅画布最多 500 个元素");shape(true,[...cards,...items])}}/>}
    {!card.source&&card.kind!=="sticker"&&!card.points&&<input aria-label="标题" placeholder="卡片标题" value={card.title} onChange={e=>change({title:e.target.value})}/>}
@@ -751,7 +910,7 @@ function Editor({storage}:{storage:string}){
    <label>卡片大小<input type="range" min=".5" max="2" step=".05" value={card.size} onChange={e=>change({size:+e.target.value})}/></label>
    <label>旋转 {card.rotation??0}°<input aria-label="旋转" type="range" min="-180" max="180" value={card.rotation??0} onChange={e=>change({rotation:+e.target.value})}/></label>
    <label>透明度<input type="range" min="0" max="1" step=".05" value={card.opacity??1} onChange={e=>change({opacity:+e.target.value})}/></label>
-   {!card.source&&<button onClick={remove}>删除卡片</button>}
+   {!card.source&&<button disabled={partial} onClick={remove}>删除卡片</button>}
   </fieldset>
   <button className="prime" onClick={()=>show("素材")}>{mode==="人生树"?"从素材箱添加子节点":"打开人生素材箱"}</button>
   {mode==="人生树"&&<button className="prime" onClick={()=>{if(add(fresh("新分支")))show("编辑")}}>添加子节点</button>}
@@ -772,7 +931,7 @@ function Editor({storage}:{storage:string}){
    {viewMode==="presentation"&&<button onClick={()=>setLibraryOpen(true)}>艺术轴方案库</button>}</div>}
  {libraryOpen&&<ArtLibrary {...artLibrary} close={()=>setLibraryOpen(false)} select={entry=>{setLibraryOpen(false);setArtRef(entry.refId)}}/>}
  {selectedArt&&<ArtDesk key={selectedArt.refId} source={selectedArt} events={[]} important={[]}
-   boardItems={display.filter(isNode).map(c=>({id:c.id,title:c.title,date:c.date||"",note:c.note||"",photo:c.photo,type:"normal"}))}
+   boardItems={display.filter(c=>isNode(c)&&!sources.restricted(c)).map(c=>({id:c.id,title:c.title,date:c.date||"",note:c.note||"",photo:c.photo,type:"normal",source:c.source,planned:c.branch?.planned}))}
    close={()=>setArtRef("")} openItem={()=>{}}/>}
  {viewMode!=="edit"&&<CanvasModeBar mode={viewMode} scale={cam.z} notice={modeNotice} onFit={()=>fitModeCanvas()} onZoomIn={()=>zoom(1.25)} onZoomOut={()=>zoom(.8)} onExit={exitCanvasMode}/>}
  </div>;

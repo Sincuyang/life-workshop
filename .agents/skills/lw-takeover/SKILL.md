@@ -13,8 +13,8 @@ description: 新会话、模型切换、额度中断后恢复项目或接管未�
 
 1. 读 `AGENTS.md`、`docs/CURRENT_STATE.md`；运行 `node scripts/context.cjs status` 与 `task <ID>`，查看共享状态中的 `progress`、`events`、租约和阻塞。
 2. 核对 `git status --short --branch`、`git worktree list`、当前 HEAD、未提交 diff 和最近提交；绝不清理他人修改。
-3. 若有进行中任务：检查租约是否有效、负责人是否仍在。有效则只读接手分析，不抢锁；过期用 `claim <ID> <model>` 接管，或 `tasks` 找独立任务。
-4. 在独立 worktree 用 `worktree <ID> <model>` 认领适合任务；没有可执行任务则先 `lookup` 查重，再 `intake "<需求>"` 分析入池。风险超出能力或需 GPT/用户决策，标记 blocked/paused 并写清原因，不强行接管。
+3. 若有进行中任务：检查租约是否有效、负责人是否仍在。有效则只读核查，不抢锁。按[工作树恢复检查](../../../docs/WORKTREE.md)核实原树、基准、依赖、范围和授权。已暂停、已释放或租约过期的托管任务在原树用 `resume <ID> <model> "核查依据"`。无会话的过期旧任务由集成人按并行手册判断 park，禁止直接 claim 覆盖现场。
+4. 新托管任务从集成根按[并行手册](../../../docs/PARALLEL_DEVELOPMENT.md)预检和分配，切入返回的工作树；没有可执行任务则先 `lookup` 查重，再 `intake "<需求>"` 分析入池。风险超出能力或需 GPT/用户决策，标记 blocked/paused 并写清原因，不强行接管。
 5. 用 `progress` 留下当前证据和下一步；恢复后先验证原假设再继续。
 
 ## 约束

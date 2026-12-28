@@ -53,10 +53,10 @@ async function main() {
     const url=await js("performance.getEntriesByType('resource').map(e=>e.name).find(n=>/\\/src\\/store\\.ts(\\?|$)/.test(n))");
     await js("(async()=>{window.store=(await import("+JSON.stringify(url)+")).useAppStore})()");
     await wait("store.getState().ready&&store.getState().events.length","store");
-    // Temporary in-memory fixtures, never write to the user's storage.
+    // Playback verifies events against Dexie. Seed matching records only in the fresh Edge test profile.
     await js(`(async()=>{
       const s=store.getState(), seed=s.events.find(e=>e.collectionId===s.activeCollectionId);
-      const make=(id,date,title,src)=>({...seed,id,date,title,description:"合成日记 · "+title,eventType:"normal",contentType:"mixed",mockImage:src,coverAssetId:id==="a"?"cover":undefined});
+      const make=(id,date,title,src)=>({...seed,id,date,title,archivePolicy:"memory",occurrenceStatus:id==="future"?"pending":"occurred",description:"合成日记 · "+title,eventType:"normal",contentType:"mixed",mockImage:src,coverAssetId:id==="a"?"cover":undefined});
       const sample=s.events.filter(e=>e.mockImage).map(e=>e.mockImage);
       const picture=i=>sample[i%sample.length]||"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="teal"/></svg>');
       const canvas=document.createElement('canvas');canvas.width=240;canvas.height=180;
@@ -68,6 +68,8 @@ async function main() {
       recorder.stop();await done;stream.getTracks().forEach(t=>t.stop());
       const video=URL.createObjectURL(new Blob(chunks,{type:recorder.mimeType}));
       const events=[make("a","2024-01-01","初见海岸",picture(0)),make("b","2024-01-01","午后的风",picture(1)),make("c","2024-01-03","湖边漫步",picture(2)),make("d","2024-01-07","风景短片"),make("e","2024-01-16","返程"),make("future","2099-01-01","未来计划",picture(0))];
+      const {db}=await import("/src/db.ts");
+      await db.events.bulkAdd(events);
       store.setState({events,importantEvents:[],assetRefs:[{eventId:"a",assetId:"extra"},{eventId:"a",assetId:"extra"},{eventId:"d",assetId:"clip"}],
         assets:[{id:"cover",kind:"image"},{id:"extra",kind:"image"},{id:"clip",kind:"video"}],assetUrls:{cover:picture(0),extra:picture(2),clip:video}});
       window.trace=[];
@@ -282,9 +284,12 @@ async function main() {
       assert.equal(await js('raw()'),before,"exit "+layout);
     }
     // A full wall must scroll between rows while keeping a bounded number of prints mounted.
-    await js(`(()=>{
+    await js(`(async()=>{
       const seed=store.getState().events[0];
-      store.setState({events:Array.from({length:18},(_,i)=>({...seed,id:"year"+i,date:(2001+i)+"-03-01",title:"春游 "+i}))});
+      const events=Array.from({length:18},(_,i)=>({...seed,id:"year"+i,date:(2001+i)+"-03-01",title:"春游 "+i}));
+      const {db}=await import("/src/db.ts");
+      await db.events.bulkAdd(events);
+      store.setState({events});
     })()`);
     await sleep(200);
     const wallSource=await js("raw()");

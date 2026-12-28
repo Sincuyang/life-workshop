@@ -28,7 +28,7 @@ export type Card=Point & {
  kind?:"text"|"sticker"|"ink"|"arrow"|"photo";video?:string;crop?:Crop;
  rotation?:number;opacity?:number;locked?:boolean;layer?:number;group?:string;
  points?:Point[];color?:string;
- source?:Source;destination?:string;branch?:Branch;fileIds?:string[];
+ materialIds?:string[];source?:Source;destination?:string;branch?:Branch;fileIds?:string[];
 };
 export type Wire={from:string;to:string};
 export function wireAnchor(card:Card,target:Point,box?:{width:number;height:number}):Point{
@@ -94,7 +94,7 @@ export function blueprint(board:Board){
  const {id,cards,...data}=board as Board & {id?:string};
  // References belong to the local collection. Never resolve foreign IDs on import.
  return {schema:"life-workshop",schemaVersion:1,type:"canvas",...data,
-  cards:cards.map(({source,destination,fileIds,...card})=>card)};
+  cards:cards.map(({source,destination,fileIds,materialIds,...card})=>card)};
 }
 const inRange=(n:number,min:number,max:number)=>Number.isFinite(n)&&n>=min&&n<=max;
 const imageData=(v:string)=>typeof v==="string"&&/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(v);

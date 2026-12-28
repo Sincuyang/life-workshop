@@ -1,0 +1,89 @@
+/* Only the editor owns this tray. The canvas stays reachable while dragging. */
+.ar-work .ar-box {
+  display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0;
+  flex:0 0 288px;padding:12px;border-right:1px solid var(--ar-line);
+  background:var(--ar-card);user-select:none;
+}
+.ar-work .ar-box .ar-tabs button {min-width:0;white-space:nowrap;padding-inline:2px}
+.ar-work .ar-picker {display:flex;flex-direction:column;gap:6px;flex:1;min-height:0}
+.ar-work .ar-picker>.mp-picker {flex:1}
+.ar-work .ar-picker>button {background:var(--ar-soft);color:var(--ar-accent);flex:none}
+.ar-box strong {font-size:15px}
+.ar-work .ar-box>.ar-row>button {border:none;padding:6px}
+.ar-work .ar-box .ar-box-filter {gap:6px}
+.ar-work .ar-box-filter select {max-width:45%;padding:8px 5px;font-size:12px}
+.ar-box-filter label {display:flex;align-items:center;position:relative;flex:1;min-width:0}
+.ar-box-filter svg {position:absolute;left:8px;color:var(--ar-dim)}
+.ar-work .ar-box-filter input {width:100%;padding-left:27px;font-size:12px}
+.ar-box-choice {justify-content:space-between}
+.ar-box-choice label {display:flex;align-items:center;gap:6px;cursor:pointer}
+.ar-box-choice input {accent-color:var(--ar-accent);width:16px;height:16px}
+.ar-box-list {
+  display:grid;align-content:start;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));
+  min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:3px;
+}
+.ar-box-list[data-kind="图形"] {grid-template-columns:repeat(3,minmax(0,1fr))}
+.ar-box-list[data-kind="事件"] {grid-template-columns:minmax(0,1fr)}
+.ar-work .ar-box-list button[data-box-tile] {
+  display:flex;flex-direction:column;gap:5px;padding:6px;overflow:hidden;
+  cursor:grab;position:relative;touch-action:pan-y;min-height:66px;font-size:12px;
+}
+.ar-box-list [data-box-tile]>svg {position:absolute;right:5px;top:7px;color:var(--ar-dim);touch-action:none}
+.ar-box-list [data-box-tile]:active {cursor:grabbing;border-color:var(--ar-accent)}
+.ar-box-thumb {
+  width:100%;display:grid;place-items:center;background:var(--ar-paper);color:var(--ar-accent);
+  height:60px;line-height:1;font-size:28px;font-weight:600;border-radius:6px;overflow:hidden;
+  touch-action:none;-webkit-touch-callout:none;
+}
+.ar-box-thumb img {width:100%;height:100%;object-fit:cover;min-height:0;pointer-events:none}
+.ar-box-list[data-kind="图形"] .ar-box-thumb {height:40px;background:transparent}
+.ar-box-caption {display:grid;width:100%;min-width:0;gap:1px}
+.ar-box-caption b {overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.ar-work .ar-box-list[data-kind="事件"] [data-box-tile] {flex-direction:row;text-align:left;gap:10px;padding-right:24px;min-height:60px}
+.ar-box-list[data-kind="事件"] .ar-box-thumb {width:48px;height:46px;flex:none;font-size:22px}
+.ar-box-list>small,.ar-box-more {grid-column:1/-1;text-align:center}
+.ar-work .ar-box small {color:var(--ar-dim);line-height:16px;font-size:11px}
+.ar-box-ghost {
+  pointer-events:none;position:fixed;z-index:55;display:grid;gap:2px;
+  transform:translate(-50%,calc(-100% - 12px));background:var(--ar-card);
+  border:1px dashed var(--ar-line);max-width:160px;border-radius:12px;padding:8px 14px;
+  box-shadow:0 8px 22px #162e2821;text-align:center;
+}
+.ar-box-ghost b {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ar-box-ghost[data-valid=true] {background:var(--ar-soft);border-color:var(--ar-accent)}
+@media(max-width:1030px),(max-height:570px){
+  .ar-work .ar-box {flex-basis:248px;gap:5px;padding:7px}
+  .ar-work .ar-box .ar-tabs button {min-height:34px}
+  .ar-work .ar-mobilebar [data-toggle-toolbox] {white-space:nowrap}
+}
+@media(max-width:805px) and (min-height:511px){
+  .ar-work .ar-body:has(.ar-box) {flex-direction:column-reverse}
+  .ar-work .ar-box {
+    flex-basis:min(41dvh,345px);padding:6px 10px;border-top:1px solid var(--ar-line);border-right:none;
+    position:relative;
+  }
+  .ar-work .ar-box>.ar-row:first-child {position:absolute;top:6px;right:9px}
+  .ar-work .ar-box>.ar-row:first-child>:is(strong,.ar-grow,svg) {display:none}
+  .ar-work .ar-box .ar-tabs {margin-right:42px}
+  .ar-work .ar-box-list {grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+  .ar-work .ar-box-list[data-kind="图形"] {grid-template-columns:repeat(auto-fill,minmax(66px,1fr))}
+  .ar-work .ar-box-list[data-kind="事件"] {grid-template-columns:repeat(auto-fill,minmax(164px,1fr))}
+  .ar-work .ar-mobilebar button {padding-inline:3px;font-size:12px;gap:3px}
+}
+@media(max-height:510px){
+  .ar-work .ar-box {flex-basis:clamp(158px,32vw,254px)}
+  .ar-work .ar-box-filter {flex-wrap:wrap}
+  .ar-work .ar-box-filter select {max-width:50%}
+  .ar-work .ar-box .ar-box-choice small {display:none}
+  .ar-work .ar-box .ar-tabs button {min-width:0;padding-inline:1px}
+  .ar-work:has(.ar-box) .ar-tools {overflow-x:auto;flex-wrap:nowrap;flex:none}
+  .ar-work:has(.ar-box) .ar-tools>div {width:auto;flex:none}
+  .ar-work:has(.ar-box) .ar-mobilebar {overflow:auto;justify-content:flex-start}
+  .ar-work:has(.ar-box) .ar-mobilebar button {flex:none}
+  .ar-work:has(.ar-box) footer {display:none}
+  .ar-work .ar-box>.ar-row:first-child {display:none}
+  .ar-work .ar-box>small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ar-work .ar-box-filter input,.ar-work .ar-box-filter select {padding-block:5px}
+  .ar-work .ar-mobilebar [data-toggle-toolbox] {white-space:normal}
+  .ar-work .ar-box-list[data-kind="图形"] {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

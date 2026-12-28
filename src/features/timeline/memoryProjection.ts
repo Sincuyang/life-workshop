@@ -10,6 +10,8 @@ export interface MemoryItem {
   important?: boolean;
   imageUrl?: string;
   videoUrl?: string;
+  glyphs?: string[];
+  glyphOnly?: boolean;
   u: number | null;
 }
 export interface MemoryRow { key: string; label: string; items: MemoryItem[] }
@@ -106,17 +108,54 @@ export function visibleStacks(stacks: Stack[], lens: Lens, width: number, margin
 export function memoryMetrics(width: number, height: number, config: MemoryLayout) {
   const wall = config.mode === "wall", bottom = config.mode === "bottom";
   const short = height < 320, mobile = width < 640;
+  if (config.rule === "even") {
+    // Two staggered rows share one pitch. Each upper connector passes between
+    // the two cards below it. A single row leaves space for media on short screens.
+    const lanes = bottom && height >= 394 ? 2 : 1;
+    const slot = (height-44)/lanes;
+    const desired = short ? 176 : mobile ? width*.438
+      : wall ? clamp(width*.17,196,268) : clamp(width*.178,222,320);
+    const wallHeight = Math.min(short ? 146 : 305,desired*config.size/100*(mobile ? 1.27 : 1.09))
+      + 94 + config.rowGap*.65;
+    const rowHeight = wall ? Math.min(wallHeight,Math.max(200,height)) : height;
+    // Include the rope bend and the rotated lower corners at maximum zoom.
+    const wallInset = rowHeight < 310 ? 110 : 128;
+    const available = bottom ? slot-20 : rowHeight-(wall ? wallInset : 84);
+    const ceiling = Math.max(1,Math.min(mobile ? width*.69 : Math.max(246,width*.315),
+      Math.max(195,available*1.52),wall?360:450));
+    const floor = Math.min(ceiling, mobile ? 134 : 166);
+    const card = clamp(desired*config.size/100, floor,ceiling);
+    // The camera advances by one event. Its limits must agree with the actual
+    // rendered card size, including the extra space wanted for tilted photos.
+    const gap = 12 + (config.gap-16)*(mobile ? .26 : .44);
+    const pitch = (card+gap)/lanes;
+    return {width,height,rowHeight,lanes,card,pitch,strict:false,wall,bottom,
+      min:(floor+10)/lanes,max:(ceiling+gap)/lanes,initial:pitch,
+      even:{floor,ceiling,gap,available}};
+  }
   const base = short ? 148 : mobile ? Math.min(222,width*.52)
     : wall ? clamp(Math.min(width*.18,height*.36),164,265) : clamp(width*.204,205,310);
   const card = Math.min(base*config.size/100,width*.82);
   const rowHeight = wall ? Math.min(card*1.11,short ? 132 : mobile ? 235 : 263)+103+config.rowGap : height;
   const lanes = bottom ? clamp(Math.floor((height-44)/144),1,3) : 1;
   const pitch = card+config.gap;
-  const strict = config.rule === "strict";
-  return { width, height, rowHeight, lanes, card, pitch, strict, wall, bottom,
-    min: strict ? width*.94/(lastDateX-AXIS.startX) : pitch*.45,
-    max: strict ? 160/dayWidth : pitch*2.5,
-    initial: strict ? width/(dayWidth*(mobile?165:385)) : pitch,
+  return { width, height, rowHeight, lanes, card, pitch, strict:true, wall, bottom,
+    min: width*.94/(lastDateX-AXIS.startX), max: 160/dayWidth,
+    initial: width/(dayWidth*(mobile?165:385)), even:null,
   };
 }
 export type Metrics = ReturnType<typeof memoryMetrics>;
+
+// In even mode lens.zoom is pixels per event, not a scale factor for the image.
+export function evenCardBox(m: Metrics,zoom:number) {
+  if(!m.even) return null;
+  const {floor,ceiling,gap,available}=m.even;
+  const span=zoom*m.lanes;
+  const gutter=span<m.pitch*m.lanes ? 10+(gap-10)*(zoom-m.min)/(m.pitch-m.min) : gap;
+  const width=clamp(span-gutter,floor,ceiling);
+  const height=Math.max(44,Math.min(available,
+    m.wall ? Math.min(width*1.32,Math.max(m.card*(m.width<640 ? 1.22 : 1.08),width)) :
+    m.bottom ? Math.min(width*1.25,Math.max(available*.93,width*.93)) :
+    Math.min(width*1.34,Math.max(width*1.1,available*.68))));
+  return {width,height,gap:span-width};
+}

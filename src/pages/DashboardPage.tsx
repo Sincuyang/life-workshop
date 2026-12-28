@@ -5,8 +5,10 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, FileText, ImagePlus, PencilLine, Plus } from "lucide-react";
 import { useAppStore } from "../store";
 import { useTodayKey } from "../lib/useTodayKey";
-import { buildHome } from "../lib/home";
-import { countdownFor } from "../importantEvents";
+import { buildHome, type Plan } from "../lib/home";
+import { AgendaReview, type AgendaTab } from "../components/AgendaReview";
+import { countdownFor, importantKindLabels, importantPriorityLabels } from "../importantEvents";
+import { specialEventTypeMeta } from "../features/timeline/specialEvents";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog";
 import { ImportantEventsDialog } from "../components/ImportantEventsDialog";
@@ -19,9 +21,12 @@ export function DashboardPage() {
   const home = useMemo(() => buildHome(events, activeCollectionId, importantEvents, assets, assetRefs, assetUrls, today),
     [events, activeCollectionId, importantEvents, assets, assetRefs, assetUrls, today]);
   const { moments, memories, recent, plans, scoped, covers } = home;
+  // Global reminders and collection events have separate ID spaces.
+  const reminders = useMemo(() => new Map(importantEvents.map(item => [item.id, item])), [importantEvents]);
+  const eventTypes = useMemo(() => new Map(scoped.map(item => [item.id, item.eventType])), [scoped]);
   const [index, setIndex] = useState<number | null>(null);
   const [importantId, setImportantId] = useState<string | null>(null);
-  const [allPlans, setAllPlans] = useState(false);
+  const [agenda, setAgenda] = useState<AgendaTab | null>(null);
   const [error, setError] = useState("");
   const gallery = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -42,6 +47,7 @@ export function DashboardPage() {
   const [failedCovers, setFailedCovers] = useState<string[]>([]);
   const featured = moments.find(moment => !failedCovers.includes(moment.url));
   const latest = featured?.event ?? recent[0];
+  const reviewLegacy = !latest && home.legacyCount > 0;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -71,8 +77,12 @@ export function DashboardPage() {
     }
     setBusy(true);
     try {
-      await importAssets(files);
-      setNotice(`已将 ${files.length} 张照片存入资料库`);
+      const results = await importAssets(files);
+      const added = results.filter(r => r.status === "added").length;
+      const reused = results.filter(r => r.status === "reused").length;
+      const incomplete = results.length - added - reused;
+      setNotice(`资料库新增 ${added} 张，复用 ${reused} 张`);
+      if (incomplete) setError(`${incomplete} 张未完成，请在资料库的「导入整理」查看并重试。`);
     } catch {
       setError("照片导入失败，请检查可用空间和资料库后重试。");
     } finally {
@@ -92,6 +102,32 @@ export function DashboardPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function renderPlan(plan: Plan) {
+    const count = countdownFor(plan,today);
+    const reminder = plan.global ? reminders.get(plan.id) : undefined;
+    const type = plan.global ? undefined : eventTypes.get(plan.id);
+    const kind = reminder?.kind ?? type;
+    const coloredKind = kind === "normal" || kind === "custom" ? undefined : kind;
+    const label = kind === "deadline" ? "DDL" : reminder ? importantKindLabels[reminder.kind]
+      : type && type !== "normal" ? specialEventTypeMeta[type]?.label : undefined;
+    const priority = reminder && importantPriorityLabels[reminder.priority];
+    return <button data-plan data-kind={coloredKind} key={String(plan.global)+plan.id} className="flex w-full items-center gap-3 py-3 text-left hover:bg-muted"
+      onClick={() => { setAgenda(null); if (plan.global) setImportantId(plan.id); else openRecord(plan.id); }}>
+      <span className="home-day"><span>{Number(plan.startDate.slice(5,7))}月</span><b>{plan.startDate.slice(8)}</b></span>
+      <span className="home-plan-details min-w-0 flex-1"><strong className="block truncate text-sm font-medium">{plan.title}</strong>
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          {label && <span className="home-plan-kind font-medium">{label}</span>}
+          <span className="home-plan-date">{plan.startDate}</span>
+          {plan.global && <span>全局</span>}
+        </span>
+      </span>
+      <span data-priority={priority?.label} className="shrink-0 text-right text-xs font-medium text-primary">
+        {priority && <span className="mb-1 block font-semibold" title={priority.hint}>{priority.label}<span className="sr-only"> {priority.hint}</span></span>}
+        {count.phase === "ongoing" ? plan.startDate === today ? "今天" : "进行中" : "还有 " + count.number + " 天"}
+      </span>
+    </button>;
   }
 
   return <div data-home className="home-surface scrollbar-thin h-full overflow-auto">
@@ -127,33 +163,38 @@ export function DashboardPage() {
           {featured && <img src={featured.url} alt="" onError={() => setFailedCovers(previous => [...previous, featured.url])}/>}
           <div className="home-caption">
             <p>{latest ? `${featured ? "最近照片" : "最近记录"} · ${latest.date}` : dateLabel}</p>
-            <h2>{latest ? latest.title : "从今天的一个瞬间开始"}</h2>
+            <h2>{latest ? latest.title : reviewLegacy ? "哪些经历，想再重温？" : "从今天的一个瞬间开始"}</h2>
+            {reviewLegacy && <p className="mb-4">旧记录和素材已保留。将回忆型事件标为「已发生」，就能在这里回顾。</p>}
             {!featured && latest?.description && <p className="mb-4 line-clamp-2">{latest.description}</p>}
             <Button className="h-11 rounded-xl bg-white text-[#203734] hover:bg-[#e0eee8]" data-home-feature
-              onClick={() => featured ? setIndex(moments.indexOf(featured)) : latest ? openRecord(latest.id) : openCreateEvent()}>
-              {latest ? "重温这一天" : "写下第一条记录"}<ArrowRight size={16}/>
+              onClick={() => featured ? setIndex(moments.indexOf(featured)) : latest ? openRecord(latest.id) :
+                reviewLegacy ? navigate("/timeline?manage=legacy") : openCreateEvent()}>
+              {latest ? "重温这一天" : reviewLegacy ? "整理旧记录" : scoped.length ? "写一条记录" : "写下第一条记录"}<ArrowRight size={16}/>
             </Button>
           </div>
         </section>
-        <section id="home-plans" className="home-schedule" data-expanded={allPlans}>
+        <section id="home-plans" className="home-schedule">
           <div className="mb-1 flex items-center justify-between"><h2 className="text-xl font-semibold">近期安排</h2>
             <button className="flex min-h-11 items-center gap-1 text-sm text-primary" onClick={() => setImportantId("new")}><Plus size={16}/>重要事项</button>
           </div>
           <div className="home-plan-list divide-y">
-            {plans.slice(0, allPlans ? plans.length : 4).map(plan => {
-              const count = countdownFor(plan,today);
-              return <button data-plan key={String(plan.global)+plan.id} className="flex w-full items-center gap-3 py-3 text-left hover:bg-muted"
-                onClick={() => plan.global ? setImportantId(plan.id) : openRecord(plan.id)}>
-                <span className="home-day"><span>{Number(plan.startDate.slice(5,7))}月</span><b>{plan.startDate.slice(8)}</b></span>
-                <span className="min-w-0 flex-1"><strong className="block truncate text-sm font-medium">{plan.title}</strong>
-                  <span className="mt-1 block text-xs text-muted-foreground">{plan.startDate}{plan.global && " · 全局"}</span>
-                </span>
-                <span className="shrink-0 text-xs font-medium text-primary">{count.phase === "ongoing" ? plan.startDate === today ? "今天" : "进行中" : "还有 " + count.number + " 天"}</span>
-              </button>;
-            })}
-            {!plans.length && <p className="p-5 text-sm text-muted-foreground">暂无安排</p>}
+            {plans.slice(0, 4).map(renderPlan)}
+            {!plans.length && <div className="my-4 rounded-xl bg-muted/60 p-4 text-center text-sm">
+              <p className="text-muted-foreground">暂无安排</p>
+              <div className="flex flex-wrap justify-center gap-x-5 text-primary">
+                <button className="min-h-11" onClick={openCreateEvent}>新建安排</button>
+                <button className="min-h-11" onClick={() => navigate("/timeline?manage=all")}>查看全部事件</button>
+              </div>
+            </div>}
           </div>
-          {plans.length > 4 && <button aria-expanded={allPlans} className="min-h-11 w-full border-t text-sm text-primary" onClick={() => setAllPlans(!allPlans)}>{allPlans ? "收起" : "查看全部 " + plans.length + " 项"}</button>}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 border-t py-1 text-sm font-medium text-primary">
+            <button data-agenda-open className="flex min-h-11 items-center gap-1" onClick={() => setAgenda("plans")}>
+              查看全部安排<ChevronRight size={16}/>
+            </button>
+            <button data-agenda-review className="flex min-h-11 items-center gap-1" onClick={() => setAgenda("review")}>
+              待确认 <span className="rounded-full bg-accent px-2 py-0.5 text-xs tabular-nums">{home.overdue.length}</span>
+            </button>
+          </div>
         </section>
       </div>
       <section className="min-w-0">
@@ -172,7 +213,7 @@ export function DashboardPage() {
               <span className="block text-xs">{event.date}</span><strong className="mt-1 block truncate font-medium">{event.title}</strong>
             </span>
           </button>)}
-        </div> : <button className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed bg-card px-4 py-10 text-sm text-primary" onClick={() => picker.current?.click()}><ImagePlus size={20}/>添加第一张照片</button>}
+        </div> : <button className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed bg-card px-4 py-10 text-sm text-primary" onClick={() => picker.current?.click()}><ImagePlus size={20}/>{assets.length ? "添加照片" : "添加第一张照片"}</button>}
       </section>
 
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(270px,1fr)] lg:gap-8">
@@ -201,7 +242,7 @@ export function DashboardPage() {
                 </span>
                 <ChevronRight size={16} className="shrink-0 text-muted-foreground"/>
               </button>)}
-              {!recent.length && <button className="w-full p-6 text-sm text-primary" onClick={openCreateEvent}>写下今天的第一条记录</button>}
+              {!recent.length && <button className="w-full p-6 text-sm text-primary" onClick={openCreateEvent}>{scoped.length ? "记录今天的生活" : "写下今天的第一条记录"}</button>}
             </div>
           </section>
         </div>
@@ -249,6 +290,8 @@ export function DashboardPage() {
         </div>
       </DialogContent>
     </Dialog>
+    <AgendaReview key={activeCollectionId} tab={agenda} onChange={setAgenda} today={today} name={collection?.name}
+      plans={plans} overdue={home.overdue} renderPlan={renderPlan} onEdit={openRecord} onCreate={openCreateEvent}/>
     <ImportantEventsDialog open={importantId !== null} initialEventId={importantId || null} onOpenChange={open => {if (!open) setImportantId(null);}}/>
     <Dialog open={!!current} onOpenChange={open => { if (!open) setIndex(null); }}>
       {current && <DialogContent data-photo-viewer className="max-h-[96dvh] w-[min(900px,96vw)] overflow-auto p-4" onKeyDown={e => {

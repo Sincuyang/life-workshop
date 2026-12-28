@@ -1,3 +1,4 @@
+import { hiddenEvent } from "../lib/eventPolicy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "../store";
 import type { ContentFieldDefinition, ContentSelection, TemplateNodeKind } from "../types";
+import { libraryEntries, MaterialPicker } from "../components/MaterialPicker";
 import { Button } from "../components/ui/button";
 import { ContentFieldEditor, FieldControl } from "../features/content/ContentFieldEditor";
 
@@ -54,15 +56,29 @@ export function EventContentWorkspace() {
   const [customLabel, setCustomLabel] = useState("");
   const [attachAssetId, setAttachAssetId] = useState("");
 
-  const event = events.find((item) => item.id === eventId);
+  const event = events.find((item) => !hiddenEvent(item) && item.id === eventId);
   const nodes = useMemo(() => eventContentNodes.filter((node) => node.eventId === eventId), [eventContentNodes, eventId]);
   const selected = nodes.find((node) => node.id === selectedNodeId) ?? null;
   const version = templateVersions.find((item) => item.id === event?.templateVersionId);
   const template = eventTemplates.find((item) => item.id === version?.templateId);
   const selectedChildren = selected ? nodes.filter((node) => node.parentId === selected.id).sort((a, b) => a.order - b.order) : [];
   const nodeRefs = selected ? assetRefs.filter((ref) => ref.targetType === "contentNode" && ref.targetId === selected.id) : [];
-  const availableOptions = contentLibraryItems.filter((item) => item.kind === "option" && !item.archived && (!selected?.config.libraryGroupId || item.parentId === selected.config.libraryGroupId));
-
+  const groupId = selected?.config.libraryGroupId;
+  const availableOptions = useMemo(() => libraryEntries(contentLibraryItems)
+    .filter(({ item, parents }) => item.kind === "option" && (!groupId || parents.some(group => group.id === groupId)))
+    .map(({ item }) => item), [contentLibraryItems, groupId]);
+  const selectedIds = selected?.selections.flatMap(s => s.libraryItemId ? [s.libraryItemId] : []) ?? [];
+  const eligible = availableOptions.filter(item => !selectedIds.includes(item.id));
+  const selectionId = eligible.some(item => item.id === optionToAdd) ? optionToAdd : "";
+  const selecting = useRef(false);
+  async function pick(id: string) {
+    if (!selected || selecting.current || !eligible.some(item => item.id === id)) return;
+    selecting.current = true;
+    try {
+      await addEventSelection(selected.id, id);
+      setOptionToAdd("");
+    } finally { selecting.current = false; }
+  }
   useEffect(() => {
     if (!nodes.some((node) => node.id === selectedNodeId)) setSelectedNodeId(nodes.filter((node) => node.parentId === null).sort((a, b) => a.order - b.order)[0]?.id ?? "");
   }, [nodes, selectedNodeId]);
@@ -158,7 +174,17 @@ export function EventContentWorkspace() {
             {selected.kind === "choice" && <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-3 py-2.5 text-xs"><label className="flex items-center gap-1.5"><input type="checkbox" checked={Boolean(selected.config.multiple)} onChange={(change) => void updateEventNode(selected.id, { config: { ...selected.config, multiple: change.target.checked } })} />允许多选</label><label className="flex items-center gap-1.5"><input type="checkbox" checked={Boolean(selected.config.allowCustom)} onChange={(change) => void updateEventNode(selected.id, { config: { ...selected.config, allowCustom: change.target.checked } })} />允许临时新增</label><span className="ml-auto text-xs text-muted-foreground">已选 {selected.selections.length} 项</span></div>
               {selected.selections.length > 0 ? <div className="space-y-3">{selected.selections.map((selection) => <SelectionEditor key={selection.id} selection={selection} item={contentLibraryItems.find((item) => item.id === selection.libraryItemId)} onValue={(fieldId, value) => void setEventSelectionValue(selected.id, selection.id, fieldId, value)} onDelete={() => void deleteEventSelection(selected.id, selection.id)} />)}</div> : <div className="rounded-xl border border-dashed bg-card px-4 py-8 text-center"><ListChecks className="mx-auto mb-2 h-6 w-6 text-muted-foreground" /><p className="text-xs text-muted-foreground">还没有选择内容。可以从内容库添加已有选项。</p></div>}
-              <div className="grid gap-2 rounded-xl border bg-card p-3"><div className="flex gap-1.5"><select data-add-selection value={optionToAdd} onChange={(change) => setOptionToAdd(change.target.value)} className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-2 text-xs outline-none"><option value="">从内容库选择一个选项</option>{availableOptions.filter((item) => !selected.selections.some((selection) => selection.libraryItemId === item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><Button size="sm" disabled={!optionToAdd} onClick={() => { void addEventSelection(selected.id, optionToAdd); setOptionToAdd(""); }}><Plus className="h-3.5 w-3.5" />添加</Button></div>{selected.config.allowCustom && <div className="flex gap-1.5 border-t pt-2"><input value={customLabel} onChange={(change) => setCustomLabel(change.target.value)} onKeyDown={(change) => { if (change.key === "Enter" && customLabel.trim()) { void addEventSelection(selected.id, undefined, customLabel); setCustomLabel(""); } }} placeholder="本次事件的临时选项名称" className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-2.5 text-xs outline-none" /><Button data-add-custom-selection size="sm" variant="secondary" disabled={!customLabel.trim()} onClick={() => { void addEventSelection(selected.id, undefined, customLabel); setCustomLabel(""); }}>仅本事件使用</Button></div>}</div>
+              <div className="grid min-w-0 gap-3 rounded-xl border bg-card p-3">
+                <MaterialPicker key={selected.id} groupId={groupId} selectedIds={selectedIds} onPick={item => void pick(item.id)} />
+                <div className="flex min-w-0 gap-1.5">
+                  <select data-add-selection aria-label="从内容库选择一个选项" value={selectionId}
+                    onChange={change => setOptionToAdd(change.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-2 text-xs">
+                    <option value="">从内容库选择一个选项</option>
+                    {eligible.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                  <Button size="sm" disabled={!selectionId} onClick={() => void pick(selectionId)}><Plus className="h-3.5 w-3.5" />添加</Button>
+                </div>
+                {selected.config.allowCustom && <div className="flex gap-1.5 border-t pt-2"><input value={customLabel} onChange={(change) => setCustomLabel(change.target.value)} onKeyDown={(change) => { if (change.key === "Enter" && customLabel.trim()) { void addEventSelection(selected.id, undefined, customLabel); setCustomLabel(""); } }} placeholder="本次事件的临时选项名称" className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-2.5 text-xs outline-none" /><Button data-add-custom-selection size="sm" variant="secondary" disabled={!customLabel.trim()} onClick={() => { void addEventSelection(selected.id, undefined, customLabel); setCustomLabel(""); }}>仅本事件使用</Button></div>}</div>
             </div>}
             {selected.kind === "assets" && <div className="space-y-3">
               <div className="flex items-center justify-between"><div><h3 className="text-xs font-medium">关联素材</h3><p className="mt-0.5 text-xs text-muted-foreground">素材仍保存在统一资料库，这里只记录本次内容的引用关系。</p></div><Button size="sm" variant="secondary" onClick={() => uploadRef.current?.click()}><Upload className="h-3.5 w-3.5" />上传素材</Button></div>
@@ -190,7 +216,7 @@ function SelectionEditor({
 }) {
   const fields: ContentFieldDefinition[] = item?.fields ?? [];
   return <div className="rounded-xl border bg-card p-3" data-selection-id={selection.id}>
-    <div className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-primary" /><strong className="min-w-0 flex-1 truncate text-xs font-medium">{selection.label}</strong>{item ? <span className="text-xs text-muted-foreground">内容库 · {item.name}</span> : <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground">仅本事件</span>}<button title="移除此选项" onClick={onDelete} className="grid h-7 w-7 place-items-center rounded text-destructive hover:bg-destructive/10"><X className="h-3.5 w-3.5" /></button></div>
+    <div className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-primary" /><strong className="min-w-0 flex-1 truncate text-xs font-medium">{selection.label}</strong>{item ? <span className="text-xs text-muted-foreground">内容库 · {item.name}{item.archived ? "（已停用）" : ""}</span> : <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground">{selection.libraryItemId ? "原选项已失效" : "仅本事件"}</span>}<button title="移除此选项" onClick={onDelete} className="grid h-7 w-7 place-items-center rounded text-destructive hover:bg-destructive/10"><X className="h-3.5 w-3.5" /></button></div>
     {fields.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2.5">{fields.map((field) => <label key={field.id} className="grid gap-1 text-xs text-muted-foreground"><span>{field.label}{selection.overrides[field.id] !== undefined && <em className="ml-1 not-italic text-primary">已个性化</em>}</span><FieldControl field={field} value={selection.overrides[field.id] ?? item?.values[field.id]} onCommit={(value) => onValue(field.id, value)} compact /></label>)}</div>}
   </div>;
 }

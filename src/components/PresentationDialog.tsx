@@ -1,3 +1,4 @@
+import { hiddenEvent } from "../lib/eventPolicy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArtDesk } from "./ArtDesk";
 import { ArtScene } from "./ArtScene";
@@ -21,7 +22,7 @@ interface Props {
   memoryOverride?: MemoryLayout | null;
   onSaved: () => void;
   showSavedArt: (id:string) => void;
-  openItem: (id:string) => void;
+  openItem: (id:string,source?:"event"|"important") => void;
   visibleEvents: TimelineEvent[];
   important: ImportantEventRecord[];
   onOpenChange: (open: boolean) => void;
@@ -70,7 +71,7 @@ export function PresentationDialog({ open, onOpenChange, onPreview, artShortcut,
   const saved = draft && !isNew ? presentations.find(item => item.id === draft.id) : null;
   const savedNormalized = saved ? normalizePresentation(saved, timelineOrientation) : null;
   const dirty = !!draft && (isNew || !savedNormalized || draft.name !== savedNormalized.name || JSON.stringify(draft.display) !== JSON.stringify(savedNormalized.display) || draft.theme !== savedNormalized.theme || draft.cardStyle !== savedNormalized.cardStyle || draft.fontFamily !== savedNormalized.fontFamily || draft.accentColor !== savedNormalized.accentColor);
-  const collectionEvents = events.filter(event => event.collectionId === activeCollectionId);
+  const collectionEvents = events.filter(event => !hiddenEvent(event) && event.collectionId === activeCollectionId);
   const defaultId = presentationDefaults[activeCollectionId];
 
   const art = draft?.display?.art;
@@ -214,7 +215,7 @@ export function PresentationDialog({ open, onOpenChange, onPreview, artShortcut,
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">{PRESENTATION_PRESETS.map(preset => <button type="button" key={preset.id} data-preset-style={preset.id} title={preset.description} onClick={() => { setDraft(applyPresentationPreset(draft, preset.id, timelineOrientation)); setNotice(""); }} className={`rounded-lg border p-2 text-left text-[11px] ${draft.display?.preset === preset.id ? "border-primary bg-accent text-accent-foreground" : "bg-background hover:bg-secondary"}`}><strong>{preset.label}</strong><span className="mt-0.5 block text-[9px] leading-relaxed opacity-70">{preset.description}</span></button>)}</div>
               {art && <div className="mt-3 grid gap-3 rounded-xl border bg-background p-3 sm:grid-cols-2">
                 <div className="pointer-events-none self-center overflow-hidden rounded-lg" aria-hidden="true" aria-label="艺术轴效果示例">
-                  <ArtScene art={art} items={[]} selected="" select={()=>{}} edit={false} change={()=>{}} assets={store.assetUrls} sample={[]}/>
+                  <ArtScene art={art} items={[]} selected="" select={()=>{}} edit={false} change={()=>{}} assets={draft.display?.content.showImages===false?{}:store.assetUrls} sample={[]}/>
                 </div>
                 <div className="grid content-center gap-2 text-xs">
                   <label>艺术风格<select className={field} data-art-theme value={art.theme} onChange={e=>applyArt(artPreset(Number(e.target.value)))}>
@@ -322,9 +323,9 @@ export function PresentationDialog({ open, onOpenChange, onPreview, artShortcut,
           </>}
         </DialogFooter>
       </DialogContent>
-      {art && panel === "design" && <ArtDesk initialArt={art} onApply={applyArt} events={visibleEvents} important={important} close={()=>setPanel(null)} openItem={openItem}/>}
-      {panel === "legacy" && draft && <ArtDesk events={visibleEvents} important={important} close={()=>setPanel(null)}
-        openItem={id=>{onOpenChange(false); openItem(id);}}
+      {art && panel === "design" && <ArtDesk initialArt={art} onApply={applyArt} events={visibleEvents} important={important} content={draft?.display?.content} close={()=>setPanel(null)} openItem={openItem}/>}
+      {panel === "legacy" && draft && <ArtDesk events={visibleEvents} important={important} content={draft.display?.content} close={()=>setPanel(null)}
+        openItem={(id,source)=>{onOpenChange(false); openItem(id,source);}}
         onShow={async entry=>{
           const saved = await savePresentation(entry.name, applyAxisArt(draft, entry.art, timelineOrientation));
           onOpenChange(false);

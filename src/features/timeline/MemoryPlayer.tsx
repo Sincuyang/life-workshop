@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Content, Portal, Overlay } from "@radix-ui/react-dialog";
-import { CalendarDays, Maximize, Pause, Play, RotateCcw, Settings2, SkipBack, SkipForward, X } from "lucide-react";
+import { ListPlus, CalendarDays, Maximize, Pause, Play, RotateCcw, Settings2, SkipBack, SkipForward, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
 import { Button } from "../../components/ui/button";
 import { useAppStore } from "../../store";
 import { formatMemoryPlaybackTime } from "../../lib/memoryPlayback";
-import { localDateValue } from "../../lib/localDate";
+import { useTodayKey } from "../../lib/useTodayKey";
 import { memoryLayout } from "../../lib/presentationSchemes";
 import type { MemoryLayout, ImportantEventRecord, PresentationRecord, TimelineEvent } from "../../types";
 import { PlaybackSettings } from "./PlaybackSettings";
@@ -13,6 +13,11 @@ import { PlaybackStage } from "./PlaybackStage";
 import { atTime, defaults, frameAtDate, makeReel, readEntries, units, type Layout, type Media, type Unit } from "./playbackPlan";
 import { clamp } from "./memoryProjection";
 import "./memoryPlayer.css";
+import { MemoryPicker } from "./MemoryPicker";
+import { playbackOriginal, recheckMemorySession, type SessionRequest } from "../../lib/memory/session";
+import { mediaKeys, useSessionMedia } from "./sessionMedia";
+import { continuePlayback, locateAnchor, photoEntries, type PlaybackAnchor } from "./playbackContinuity";
+import { playerEntries, selectedReel, useMemoryLibrary, usePlaybackHistory, type Picked } from "./sessionSource";
 
 interface Props {
   events: TimelineEvent[];
@@ -20,39 +25,116 @@ interface Props {
   scheme: PresentationRecord;
   scene?: MemoryLayout;
   close: () => void;
+  initialPick?: Picked;
+  rangeTitle?: string;
+  startId?: string;
 }
-type Panel = "date" | "settings" | "details" | "speed" | { media: Media };
+type Panel = "picker" | "date" | "settings" | "details" | "speed" | { media: Media };
 const modes = { card: "单卡片", center: "居中轴", bottom: "底部轴", single: "单绳", wall: "多绳墙" };
 const rates = [.5, 1, 1.5, 2, 4];
 
-export function MemoryPlayer({ events, important, scheme, scene, close }: Props) {
+export function MemoryPlayer({ events, scheme, scene, close, startId, initialPick, rangeTitle }: Props) {
   const { content, image } = scheme.display!;
-  const { events: all, assets, assetRefs, assetUrls, importantEvents, collections, activeCollectionId } = useAppStore();
-  const [today] = useState(() => localDateValue());
+  const { events: all, assets, assetRefs, assetUrls, eventContentNodes, importantEvents, collections, activeCollectionId, activeWorkspaceId } = useAppStore();
+  const today = useTodayKey();
   const [options, setOptions] = useState(defaults);
   const [layout, setLayout] = useState<Layout>(scene?.mode ?? "card");
   const rope = useMemo(() => layout === "single" || layout === "wall"
     ? memoryLayout(layout, scene && scene.mode !== "bottom" ? scene : undefined) : undefined, [layout, scene]);
   const categories = useMemo(() => new Map(all.map(e => ["event:" + e.id, e.category || "记录"])), [all]);
-  const [unit, setUnit] = useState<Unit>("single");
+  const [organization,setUnit] = useState<Unit | "photo">("single");
+  const unit = organization==="photo" ? "single" : organization;
+  const anchor = useRef<PlaybackAnchor | null>(startId ? {entryId:startId} : null);
+  const focusPending = useRef(!!startId);
+  const largeVideo = useRef<HTMLVideoElement>(null);
+  const [previewIds, requestPreview] = useState<string[]>([]);
   const [panel, setPanel] = useState<Panel | null>(null);
+  // Mount the second modal after Radix has installed the outer focus layer.
+  const openPickerOnMount = useRef(!initialPick && new URLSearchParams(window.location.search).get("pick")==="1");
+  const [picked,setPicked] = useState<Picked | null>(initialPick ?? null);
+  const pendingStart = useRef<"resume"|"new"|"preview"|null>(null);
+  const space = collections.find(c=>c.id===activeCollectionId)?.workspaceId ?? activeWorkspaceId;
+  const library = useMemoryLibrary(space,content,panel === "picker" || !!picked,today);
+  const history = usePlaybackHistory(options.all ? all : events, today, !picked || panel === "picker");
+  const reminders = useMemo(() => options.globalImportant
+    ? importantEvents.filter(e => e.startDate <= today) : [], [options.globalImportant,importantEvents,today]);
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [broken, setBroken] = useState(new Set<string>());
+  const [failures, setBroken] = useState(new Set<string>());
   const [notice, setNotice] = useState("");
   const [page, setPage] = useState(0);
   const clock = useRef(0);
   const inspectPoint = useRef<number | null>(null);
   const scrub = useRef(false);
   const fullscreen = useRef(false);
-  const title = options.all ? "全部人生记录" : collections.find(c => c.id === activeCollectionId)?.name ?? scheme.name;
+  const origin = initialPick?.request.sources[0];
+  const sameLine = origin?.kind === "timeline" && picked?.request.sources.length === 1 &&
+    picked.request.sources[0].kind === origin.kind && picked.request.sources[0].id === origin.id;
+  const title = picked ? (sameLine && rangeTitle ? rangeTitle : "自选回忆") : options.all ? "全部人生记录" : collections.find(c => c.id === activeCollectionId)?.name ?? scheme.name;
 
-  const source = useMemo(() => readEntries(options.all ? all : events, options.globalImportant ? importantEvents : important,
-    assets, assetRefs, assetUrls, content.showImages, content.showDescription, broken),
-    [options.all, options.globalImportant, all, events, importantEvents, important, assets, assetRefs, assetUrls,
-      content.showImages, content.showDescription, broken]);
-  const reel = useMemo(() => makeReel(source, unit, options, today), [source, unit, options, today]);
+  const initial = useMemo<SessionRequest>(()=>initialPick?.request ?? ({
+    space, asOfDay:today, placement:"card",
+    showImages:content.showImages, showDescriptions:content.showDescription, showTitles:true,
+    sources: [...history.map(e=>({kind:"event" as const,id:e.id})),
+      ...reminders.map(e=>({kind:"important" as const,id:e.id}))],
+  }),[initialPick,space,today,content.showImages,content.showDescription,history,reminders]);
+  useLayoutEffect(() => {
+    if (!picked || library === undefined || (library && picked.session.version === library.input.version)) return;
+    const request = {...picked.request, asOfDay: picked.request.asOfDay < today ? picked.request.asOfDay : today,
+      showImages:picked.request.showImages && content.showImages,
+      showDescriptions:picked.request.showDescriptions && content.showDescription};
+    const result = recheckMemorySession(picked.session,library?.input ?? null,request);
+    setPicked({request,session:result.session});
+    if (result.invalidated || !library) {
+      setPlaying(false);
+      setPanel(p=>p==="picker"?p:null);
+      setNotice("内容已变更，已暂停播放。请重新核对所选记录。");
+    }
+  }, [library,content.showImages,content.showDescription,picked?.session.version,today]);
+  const requested = useMemo(()=>content.showImages ? [
+    ...(panel==="picker" ? previewIds : []),
+    ...(picked?.session.entries.flatMap(e=>e.media.map(m=>m.id)) ?? [])
+  ] : [],[picked,panel,previewIds,content.showImages]);
+  const verifiedUrls = useSessionMedia(library,assets,assetUrls,requested);
+  const revisionKeys = useMemo(()=>mediaKeys(picked ? library?.shelf.originals ?? [] : assets,
+    picked ? verifiedUrls : assetUrls),[library,!!picked,assets,verifiedUrls,assetUrls]);
+  const broken = useMemo(()=>{
+    const blocked=new Set(failures);
+    for (const [url,key] of revisionKeys) if (failures.has(key)) blocked.add(url);
+    return blocked;
+  },[failures,revisionKeys]);
+  const source = useMemo(() => {
+    if (picked) {
+      if (!library || picked.session.space !== space) return [];
+      const validated = picked.session.version === library.input.version ? picked.session
+        : recheckMemorySession(picked.session, library.input, {...picked.request,asOfDay:today}).session;
+      return playerEntries(validated,verifiedUrls,broken);
+    }
+    const owners = new Map(eventContentNodes.map(n => [n.id,n.eventId]));
+    const refs = assetRefs.filter(r => r.targetType === "contentNode"
+      ? !!r.targetId && owners.get(r.targetId) === r.eventId
+      : (!r.targetType || r.targetType === "event") && (!r.targetId || r.targetId === r.eventId));
+    return readEntries(history, reminders, assets.filter(a => playbackOriginal(a,today)), refs,
+      assetUrls, content.showImages, content.showDescription, broken);
+  }, [picked,library,verifiedUrls,space,history,reminders,assets,eventContentNodes,assetRefs,assetUrls,
+      content.showImages,content.showDescription,broken,today]);
+  const reel = useMemo(() => {
+    const perPhoto = organization === "photo";
+    const eligible = perPhoto ? photoEntries(source.filter(e=>
+      (picked || (e.date >= "2000-01-01" && e.date <= "2100-12-31" && Number.isFinite(Date.parse(e.date)))) &&
+      (!e.date || e.date<=today) && (!options.from || e.date>=options.from) && (!options.to || e.date<=options.to))
+      .map(e=>({...e,media:e.media.filter(m=>options.kinds.includes(m.kind))}))) : source;
+    const rules = perPhoto ? {...options,visualOnly:true} : options;
+    return picked ? selectedReel(eligible,layout,unit,rules,today) : makeReel(eligible,unit,rules,today);
+  }, [source,organization,options,today,!!picked,layout==="card"]);
+  const dated = useMemo(()=>({...reel,frames:reel.frames.filter(f=>f.entries[0].date)}),[reel]);
+  const enlarged = panel && typeof panel==="object" ? panel.media : null;
+  const currentMedia = enlarged && content.showImages ? source.flatMap(e=>e.media).find(m=>m.id===enlarged.id) : undefined;
+  const canEnlarge = !!currentMedia;
+  useLayoutEffect(()=>{
+    if (enlarged && !canEnlarge) setPanel(null);
+  },[enlarged,canEnlarge]);
   const previous = useRef(reel);
   const moment = atTime(reel, elapsed);
   const frame = moment?.frame;
@@ -65,15 +147,23 @@ export function MemoryPlayer({ events, important, scheme, scene, close }: Props)
   // Rebuilding a queue (filters, calendar unit, missing media) keeps the current item when possible.
   useLayoutEffect(() => {
     const old = previous.current;
+    if (focusPending.current && reel.frames.length) {
+      focusPending.current=false;
+      previous.current=reel;
+      seek(locateAnchor(reel,anchor.current!));
+      return;
+    }
     if (old === reel) return;
     previous.current = reel;
-    const before = atTime(old, clock.current);
-    const id = before?.frame.entries[0].id;
-    const current = reel.frames.find(f => f.entries.some(e => e.id === id));
-    inspectPoint.current = null;
-    if (!before || old.reverse !== reel.reverse) seek(0);
-    else if (current) seek(current.startMs + (old.unit === reel.unit ? before.frameProgress * (current.endMs - current.startMs) : 0));
-    else seek(frameAtDate(reel, before.frame.start)?.startMs ?? 0);
+    const action = pendingStart.current;
+    pendingStart.current=null;
+    if (!reel.frames.length) setPlaying(false);
+    inspectPoint.current=null;
+    const next = continuePlayback(old,clock.current,reel,anchor.current);
+    anchor.current = action==="new" || action==="preview" ? null : next.anchor;
+    seek(action==="new" || action==="preview" ? 0 : next.ms);
+    if (action==="resume" && clock.current>=reel.totalMs) seek(0);
+    if (action) setPlaying(action!=="preview" && !!reel.totalMs && !document.hidden);
   }, [reel, seek]);
 
   useEffect(() => {
@@ -88,7 +178,7 @@ export function MemoryPlayer({ events, important, scheme, scene, close }: Props)
     return () => cancelAnimationFrame(id);
   }, [playing, speed, reel.totalMs, seek]);
   useEffect(() => {
-    const hide = () => { if (document.hidden) { scrub.current = false; setPlaying(false); } };
+    const hide = () => { if (document.hidden) { largeVideo.current?.pause(); scrub.current = false; setPlaying(false); } };
     document.addEventListener("visibilitychange", hide);
     return () => {
       document.removeEventListener("visibilitychange", hide);
@@ -106,6 +196,21 @@ export function MemoryPlayer({ events, important, scheme, scene, close }: Props)
   }, []);
   function open(value: Panel) {
     setPlaying(false); setPanel(value); setPage(0);
+  }
+  function applySelection(choice:Picked|null, preview=false) {
+    const value=choice ?? initialPick ?? null;
+    const reapply=!!picked && !!value && JSON.stringify(picked.request)===JSON.stringify(value.request);
+    focusPending.current=false;
+    const extra = value?.session.entries.some(e=>!e.date || e.date<"2000-01-01");
+    if (extra) { setLayout("card"); setUnit("single"); setNotice("包含无法放上时间轴的影像，已使用单卡片播放"); }
+    if(value?.request.mediaOnly) setUnit("photo");
+    else if (picked?.request.mediaOnly || !value) setUnit("single");
+    setOptions(prev=>({...defaults(),overrides:prev.overrides,groupSeconds:prev.groupSeconds,singleSeconds:prev.singleSeconds,
+      reverse:prev.reverse,gap:prev.gap,perDay:prev.perDay,limit:prev.limit,weekStart:prev.weekStart}));
+    pendingStart.current = !choice ? null : preview ? "preview" : reapply ? "resume" : "new";
+    inspectPoint.current=null;
+    setPanel(null); setPlaying(false); setPicked(value);
+    if (!reapply) setBroken(new Set());
   }
   function start(ms: number) {
     if (!reel.totalMs) return;
@@ -135,7 +240,12 @@ export function MemoryPlayer({ events, important, scheme, scene, close }: Props)
 
   return <Dialog open onOpenChange={on => { if (!on) close(); }}>
     <Portal><Overlay className="rp-overlay"/>
-      <Content className="rp-player" data-replay={layout} data-unit={unit} data-playing={playing}
+      <Content onOpenAutoFocus={()=>{
+          if (openPickerOnMount.current) {
+            openPickerOnMount.current=false;
+            setPanel("picker");
+          }
+        }} className="rp-player" data-replay={layout} data-unit={organization} data-playing={playing}
         onKeyDown={e => {
           if (panel || e.ctrlKey || e.altKey || e.metaKey || (e.target as Element).matches("input,select,video")) return;
           if (e.key === " ") { e.preventDefault(); toggle(); }
@@ -150,25 +260,31 @@ export function MemoryPlayer({ events, important, scheme, scene, close }: Props)
           <nav aria-label="回忆形式">
             {(Object.keys(modes) as Layout[]).map(m => <button key={m} data-replay-mode={m} aria-pressed={layout === m}
               onClick={() => setLayout(m)}>{modes[m]}</button>)}
-            <select aria-label="播放单位" data-replay-unit value={unit} onChange={e => setUnit(e.target.value as Unit)}>
+            <select aria-label="播放单位" data-replay-unit value={organization} onChange={e => setUnit(e.target.value as Unit | "photo")}>
+              {content.showImages && <option value="photo">单张影像</option>}
               {Object.entries(units).map(([id,text]) => <option key={id} value={id}>{text}</option>)}
             </select>
           </nav>
-          <div><button title="全屏 (F)" aria-label="全屏" onClick={full}><Maximize/></button>
+          <div><button className="mp-open" data-replay-pick onClick={()=>open("picker")}><ListPlus/>选内容{picked ? " · "+source.length : ""}</button>
+            <button title="全屏 (F)" aria-label="全屏" onClick={full}><Maximize/></button>
             <button data-replay-close onClick={close} aria-label="退出播放"><X/>退出</button></div>
         </header>
-        {moment && frame ? <PlaybackStage key={unit} rope={rope} categories={categories} scheme={scheme}
+        {moment && frame ? <PlaybackStage key={organization} rope={rope} categories={categories} scheme={scheme}
           reel={reel} moment={moment} layout={layout} playing={playing}
           speed={speed} elapsed={elapsed} showDate={showDate} fit={image.fit === "contain" ? "contain" : "cover"}
           inspect={inspect} restore={() => { if (inspectPoint.current !== null) seek(inspectPoint.current); inspectPoint.current = null; }}
           next={next} seek={seek} details={() => open("details")} enlarge={media => open({ media })}
           failed={url => {
             setNotice("影像无法读取，已跳过");
-            setBroken(prev => prev.has(url) ? prev : new Set([...prev, url]));
+            const key=revisionKeys.get(url) ?? url;
+            setBroken(prev => prev.has(key) ? prev : new Set([...prev, key]));
           }}/>
           : <div className="rp-empty"><h2>没有可播放的回忆</h2>
-            <p>请调整日期或内容筛选。未来记录和未定日期的素材不会进入回忆。</p>
-            <button onClick={() => open("settings")}>调整范围</button></div>}
+            <p>{picked && library===null ? "资料库暂不可用，请重新选择。" : reel.excluded>0 && picked
+              ? "当前布局无法放置这些日期。请切换到单卡片逐事件或单张影像。"
+              : organization==="photo" ? "本次范围没有可用影像，可改为逐事件。" : "仅播放已确认发生的回忆型事件。请检查事件状态或调整筛选。"}</p>
+            <button onClick={() => open(picked ? "picker":"settings")}>调整范围</button></div>}
+        {picked && !notice && reel.excluded>0 && <div className="mp-omitted" role="status">当前布局跳过 {reel.excluded} 条，可切换到单卡片逐事件查看</div>}
         {notice && <div role="status" className="rp-toast">{notice}</div>}
         <footer>
           <div className="rp-scrub">
@@ -184,7 +300,7 @@ export function MemoryPlayer({ events, important, scheme, scene, close }: Props)
           </div>
           <div className="rp-controls">
             <div><button aria-label="重新开始" title="重新开始" onClick={() => start(0)} disabled={!moment}><RotateCcw/><span>重新开始</span></button>
-              <button aria-label="按日期播放" data-replay-jump onClick={() => open("date")} disabled={!moment}><CalendarDays/><span>定位</span></button></div>
+              <button aria-label="按日期播放" data-replay-jump onClick={() => open("date")} disabled={!dated.frames.length}><CalendarDays/><span>定位</span></button></div>
             <div><button aria-label="上一幕" data-replay-prev onClick={() => next(-1)} disabled={!elapsed}><SkipBack/></button>
               <button data-replay-play disabled={!moment} onClick={toggle}>{playing ? <Pause/> : <Play/>}{label}</button>
               <button aria-label="下一幕" data-replay-next onClick={() => next(1)} disabled={!moment || moment.ended}><SkipForward/></button></div>
@@ -199,10 +315,16 @@ export function MemoryPlayer({ events, important, scheme, scene, close }: Props)
           </div>
         </footer>
         <Dialog open={!!panel} onOpenChange={v => { if (!v) setPanel(null); }}>
-          {panel && <DialogContent className={"rp-panel max-h-[88dvh] overflow-y-auto p-5" + (typeof panel === "object" ? " w-[94vw] max-w-6xl" : "")}
+          {panel && <DialogContent className={panel === "picker" ? "mp-shell" : "rp-panel max-h-[88dvh] overflow-y-auto p-5" + (typeof panel === "object" ? " w-[94vw] max-w-6xl" : "")}
             onKeyDown={e => e.stopPropagation()}>
-            {panel === "settings" && <PlaybackSettings value={options} today={today}
-              years={Array.from(new Set(all.map(e => e.date?.slice(0,4)).concat(importantEvents.map(e => e.startDate?.slice(0,4)))
+            {panel === "picker" && (library
+              ? <MemoryPicker requestPreview={requestPreview} library={library} urls={verifiedUrls} initial={initial} picked={picked?.request.space === space ? picked : undefined}
+                  apply={applySelection} cancel={()=>setPanel(null)}/>
+              : <div className="p-6"><DialogTitle>选择回忆</DialogTitle><DialogDescription>
+                  {library === null ? "未能读取资料库，请关闭后重试。" : "正在读取资料库…"}
+                </DialogDescription></div>)}
+            {panel === "settings" && <PlaybackSettings custom={!!picked} value={options} today={today}
+              years={Array.from(new Set(source.map(e => e.date?.slice(0,4))
                 .filter(y => /^\d{4}$/.test(y) && y <= today.slice(0,4)))).sort().reverse()}
               event={unit === "single" ? frame?.entries[0] : undefined} apply={settings => { setPanel(null); setOptions(settings); }}/>}
             {panel === "speed" && <form onSubmit={e => {
@@ -215,14 +337,14 @@ export function MemoryPlayer({ events, important, scheme, scene, close }: Props)
             {panel === "date" && <form onSubmit={e => {
               e.preventDefault();
               const date = String(new FormData(e.currentTarget).get("date"));
-              const target = frameAtDate(reel, date);
+              const target = frameAtDate(dated, date);
               if (target) {
                 if (target.start > date || target.end < date) setNotice("该日没有记录，已定位至 " + target.start);
                 setPanel(null); start(target.startMs);
               }
             }}>
               <DialogTitle>从指定日期播放</DialogTitle><DialogDescription>时间段将从该日期所在的一组开始，空白日按播放方向查找。</DialogDescription>
-              <input aria-label="起始日期" type="date" name="date" required min="2000-01-01" max={today}
+              <input aria-label="起始日期" type="date" name="date" required min={picked?"0001-01-01":"2000-01-01"} max={today}
                 defaultValue={frame?.entries[0].date}/>
               <Button type="submit">开始播放</Button>
             </form>}
@@ -240,11 +362,11 @@ export function MemoryPlayer({ events, important, scheme, scene, close }: Props)
                 <Button disabled={(page+1)*20 >= frame.entries.length} onClick={() => setPage(page+1)}>下一页</Button>
               </div>}
             </>}
-            {typeof panel === "object" && <>
-              <DialogTitle>{panel.media.title || "回忆"}</DialogTitle>
-              <DialogDescription>{panel.media.kind === "image" ? "原图" : "视频"}</DialogDescription>
-              {panel.media.kind === "image" ? <img className="max-h-[70dvh] w-full object-contain" src={panel.media.url} alt={panel.media.title}/>
-                : <video className="max-h-[70dvh] w-full" src={panel.media.url} playsInline controls/>}
+            {typeof panel === "object" && canEnlarge && <>
+              <DialogTitle>{currentMedia!.title || "回忆"}</DialogTitle>
+              <DialogDescription>{currentMedia!.kind === "image" ? "原图" : "视频"}</DialogDescription>
+              {currentMedia!.kind === "image" ? <img className="max-h-[70dvh] w-full object-contain" src={currentMedia!.url} alt={currentMedia!.title}/>
+                : <video ref={largeVideo} className="max-h-[70dvh] w-full" src={currentMedia!.url} playsInline controls/>}
             </>}
           </DialogContent>}
         </Dialog>

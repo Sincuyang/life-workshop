@@ -186,6 +186,7 @@ export function VerticalTimeline({
       {span>0&&<button className="rounded-lg bg-secondary px-2 py-2 text-xs" onClick={()=>setSpan(0)}>显示全部日期 ×</button>}
     </div>}
     <div className="flex min-h-0 flex-1">
+    <div className="relative flex min-h-0 min-w-0 flex-1">
     <div ref={scrollRef} onScroll={handleScroll} className="scrollbar-thin min-w-0 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-24 pt-3 sm:px-5">
       <div ref={column} className="mx-auto w-full max-w-[620px]">
         {upcoming.length > 0 && <section className="mb-5" data-vertical-important-section><button type="button" data-mobile-countdown aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex h-11 w-full items-center gap-2 rounded-xl border bg-card px-3 text-xs">
@@ -204,10 +205,12 @@ export function VerticalTimeline({
           return <div key={event.id} role="button" tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget && (e.key==="Enter"||e.key===" ")){e.preventDefault();if(!showcase){onSelect(event.id);onOpen();}}}} data-vertical-event={event.id} onClick={() => {if(!showcase){onSelect(event.id);onOpen();}}} className={`relative mx-auto cursor-pointer overflow-hidden rounded-xl transition ${selectedId === event.id ? "ring-2 ring-primary/25" : ""}`} style={{borderRadius:pure?0:undefined, width: event.width * scale, height: event.height * scale, maxWidth: "100%" }}><EventCard person={people.find(p=>p.id===event.personId)?.name} event={event} left={0} top={0} presentation={presentation} visualScale={scale} imageUrl={hideImages?"":media.imageUrl} videoUrl={hideImages?"":media.videoUrl} selected={false} photoCount={imageCounts.get(event.id) ?? 0} dragging={false} dark={theme === "dark"} onPointerDown={() => undefined} onResizePointerDown={() => undefined}/></div>; })}</div></section></Fragment>)}</div>{todayInsertIndex<0&&<TodayMarkerVertical today={today} variant={presentation.display?.axis.todayStyle}/>}{!groups.length&&<div className="grid min-h-64 place-items-center rounded-xl border border-dashed bg-card text-center"><div><p className="text-sm font-medium">这个视图暂时没有事件</p><p className="mt-1 text-xs text-muted-foreground">切换时间线或添加一个事件。</p></div></div>}
       </div>
     </div>
+    {!showcase&&<div className="absolute bottom-5 right-3 z-20 flex items-center gap-2 sm:right-5">
+    <button type="button" data-vertical-open-card-library onClick={onOpenCardLibrary} className="flex h-11 items-center gap-1.5 rounded-2xl border bg-card px-3 text-xs font-medium text-foreground shadow-lg transition active:scale-95" aria-label="打开人生素材箱"><LayoutGrid className="h-4 w-4 text-primary"/>素材箱</button>
+    <button type="button" data-vertical-add-event onClick={openCreateEvent} className="grid h-12 w-12 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg transition active:scale-95" aria-label="快速添加事件"><Plus className="h-5 w-5"/></button>
+    </div>}
+    </div>
     <ElementTimelineNavigator scrollRef={scrollRef}/>
     </div>
-    {!showcase&&<><button type="button" data-vertical-open-card-library onClick={onOpenCardLibrary} className="absolute bottom-5 right-[76px] z-20 flex h-11 items-center gap-1.5 rounded-2xl border bg-card px-3 text-xs font-medium text-foreground shadow-lg transition active:scale-95" aria-label="打开人生素材箱"><LayoutGrid className="h-4 w-4 text-primary"/>素材箱</button>
-    <button type="button" data-vertical-add-event onClick={openCreateEvent} className="absolute bottom-5 right-5 z-20 grid h-12 w-12 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg transition active:scale-95" aria-label="快速添加事件"><Plus className="h-5 w-5"/></button>
-  </>}
   </div>;
 }

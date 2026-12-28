@@ -1,3 +1,4 @@
+import { hiddenEvent } from "../lib/eventPolicy";
 import { defaults as everyday } from "../features/timeline/materials";
 import { AgeBook } from "../features/timeline/AgeBook";
 import { ArtPicker } from "../features/timeline/CardArt";
@@ -66,8 +67,9 @@ export function JournalPage() {
 }
 
 function Journal() {
-  const { activeCollectionId, collections, events, assets, assetRefs, assetUrls, createEvent, editEvent,
+  const { activeCollectionId, collections, events:allEvents, assets, assetRefs, assetUrls, createEvent, editEvent,
     addAssets, openCreateOnDate, openEditEvent, selectEvent } = useAppStore();
+  const events = useMemo(()=>allEvents.filter(e=>!hiddenEvent(e)),[allEvents]);
   const today = useTodayKey();
   const [day, setDay] = useState(today);
   const [mode, setMode] = useState<"calendar"|"card">("calendar");
@@ -154,23 +156,25 @@ function Journal() {
     if (!canLeave()) return;
     setOpen(false); setMode("calendar"); setDraft(draftOf()); setDirty(false);
   }
+  const submitting = useRef(false);
   async function save() {
-    if (saving) return;
+    if (saving || submitting.current) return;
     if (!draft.title.trim() && !draft.description.trim() && !draft.mood && !draft.files.length && !existing.length && !video) {
       setError("写点文字、选个心情或添加照片后再保存。"); return;
     }
     if (draft.id && !original) { setError("这条记录已变化，请重新打开。"); return; }
     if (!dirty && original) { close(); return; }
+    submitting.current = true;
     setSaving(true);
     try {
       if (original) {
         if (draft.files.length) await addAssets(original.id, draft.files, fields);
         else await editEvent(original.id, fields);
         selectEvent(original.id);
-      } else await createEvent({...fields,files:draft.files});
+      } else await createEvent({...fields,files:draft.files,occurrenceStatus: day<=today?"occurred":"pending"});
       setDirty(false); setDraft(draftOf()); setOpen(false); setMode("calendar"); setStatus(day+" 已保存");
     } catch (e) { setError(e instanceof Error ? e.message : "保存失败，草稿已保留。"); }
-    finally { setSaving(false); }
+    finally { submitting.current = false; setSaving(false); }
   }
   const switcher = <div className="journal-modes" role="group" aria-label="记录模式">
     <button data-mode="calendar" aria-pressed={!card} onClick={()=>setMode("calendar")}><CalendarDays size={16}/>日历</button>
@@ -267,7 +271,7 @@ function Journal() {
             if(original)openEditEvent(original.id);else openCreateOnDate(day);
           }}>{original?"完整编辑":"添加事件"}</button>
           <span className="text-xs text-muted-foreground">{dirty?"未保存":""}</span>
-          <Button className="h-11" disabled={saving} data-save-journal onClick={save}>{saving?"保存中…":original?"保存修改":"保存记录"}</Button>
+          <Button className="h-11" disabled={saving} data-save-journal onClick={save}>{saving?"保存中…":original?"保存修改":day<=today?"保存为已发生":"保存为待确认"}</Button>
         </div>
       </DialogContent>
     </Dialog>

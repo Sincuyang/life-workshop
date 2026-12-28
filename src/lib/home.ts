@@ -1,21 +1,39 @@
 import type { AssetRecord, AssetReference, ImportantEventRecord, TimelineEvent } from "../types";
+import { eventPolicy } from "./eventPolicy";
 
 export interface Moment { event: TimelineEvent; url: string }
 export interface Plan { id: string; title: string; startDate: string; endDate?: string; global: boolean }
 
-function nextAnniversary(date: string, today: string) {
-  if (date >= today) return date;
-  for (let year = Number(today.slice(0, 4)); year <= 2100; year++) {
-    const candidate = year + date.slice(4);
-    if (candidate >= today && new Date(candidate + "T00:00Z").toISOString().slice(0,10) === candidate) return candidate;
-  }
-}
+const endOf = (event: TimelineEvent) => event.eventType === "holiday" && event.specialConfig?.endDate || event.date;
 
 export function buildHome(events: TimelineEvent[], collectionId: string, important: ImportantEventRecord[],
   assets: AssetRecord[], refs: AssetReference[], urls: Record<string,string>, today: string) {
-  const scoped = events.filter(event => event.collectionId === collectionId)
-    .sort((a,b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
-  const history = scoped.filter(event => event.date <= today);
+  const scoped: TimelineEvent[] = [];
+  const history: TimelineEvent[] = [];
+  const overdue: TimelineEvent[] = [];
+  let legacyCount = 0;
+  const plans: Plan[] = important.filter(item => (item.endDate || item.startDate) >= today)
+    .map(({ id, title, startDate, endDate }) => ({ id, title, startDate, endDate, global: true }));
+  const unique = new Set<string>();
+  for (const event of events) {
+    if (event.collectionId !== collectionId || unique.has(event.id)) continue;
+    unique.add(event.id);
+    const policy = eventPolicy(event, today);
+    if (policy.hidden || policy.phase === "invalid") continue;
+    if (policy.legacy && policy.phase !== "future") legacyCount++;
+    scoped.push(event);
+    if (policy.history) history.push(event);
+    if (policy.overdue) overdue.push(event);
+    if (policy.agenda) plans.push({
+      id: event.id, title: event.title, startDate: policy.nextDate ?? event.date,
+      endDate: event.eventType === "holiday" ? event.specialConfig?.endDate : undefined, global: false,
+    });
+  }
+  const recentFirst = (a: TimelineEvent, b: TimelineEvent) =>
+    b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt);
+  scoped.sort(recentFirst);
+  history.sort(recentFirst);
+  overdue.sort((a,b) => endOf(b).localeCompare(endOf(a)) || recentFirst(a,b));
   const memories = history.filter(event => event.date < today && event.date.slice(5) === today.slice(5));
   const images = new Set(assets.filter(asset => asset.kind === "image").map(asset => asset.id));
   const attached = new Map<string, string[]>();
@@ -40,17 +58,6 @@ export function buildHome(events: TimelineEvent[], collectionId: string, importa
       seen.add(url);
     }
   }
-  const plans: Plan[] = important.filter(item => (item.endDate || item.startDate) >= today)
-    .map(({ id, title, startDate, endDate }) => ({ id, title, startDate, endDate, global: true }));
-  for (const event of scoped) {
-    if (event.specialConfig?.completed) continue;
-    const repeat = event.eventType === "anniversary" && event.specialConfig?.yearly;
-    const startDate = repeat ? nextAnniversary(event.date, today) : event.date;
-    const endDate = event.eventType === "holiday" ? event.specialConfig?.endDate : undefined;
-    if (!startDate || (endDate || startDate) < today) continue;
-    if (startDate === today && (!event.eventType || event.eventType === "normal")) continue;
-    plans.push({ id:event.id, title:event.title, startDate, endDate, global:false });
-  }
   plans.sort((a,b) => a.startDate.localeCompare(b.startDate));
-  return { scoped, recent:history.slice(0,6), memories, moments, covers, plans };
+  return { scoped, recent:history.slice(0,6), memories, moments, covers, plans, overdue, legacyCount };
 }

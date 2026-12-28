@@ -18,7 +18,17 @@
 | CI/CD 配置 | `.github/workflows/` | 本次新增唯一的 `ci.yml`；修改 CI 需工程任务授权，不在产品 Bug 修复里顺手改。权限默认 `contents: read`，不放密钥。 |
 | 依赖和工具工作树 | `node_modules/`、`.worktrees/`、`.git/` | 不作为源码编辑；仅包管理/集成流程使用。`.worktrees` 是共享任务池隔离工作树，不等于测试临时目录。 |
 
-**AI 默认边界：** 只修改任务卡允许的文件；测试代码与业务代码分开审查；发现跨层问题记录并交还，不能把业务断言改成通过、不能删除失败测试、不能直接编辑共享状态绕过认领。并行 Agent 使用各自 worktree；本任务仅修改唯一工作区并保留所有未提交工作。
+### 并行交付的三级验证
+
+按[主控调度](MULTI_AGENT.md)和[看板](TASK_BOARD.md)分工。下列三级是验证顺序，各级仍按本手册的 Level 1–3 选择实际测试范围。
+
+1. **子任务独立验证**。写入者在自己的基线执行模块测试、必要的类型检查与真实交互，记录命令、退出码、目标版本、测试数据、环境、失败及未测项。主控核查产物。纯文档用链接、规则一致性和相关流程演练验证。
+2. **主控集成验证**。对照各树起点、未提交差异及已验收版本，在隔离候选中检查重叠文件、契约、结构、重复实现、跨模块行为与用户原改动。冲突区域按唯一写入者串行处理。候选联验未改变正式集成状态。
+3. **联合回归**。主控对最终组合按影响面运行跨模块场景。数据库、核心架构、数据生命周期和发布必须按 Level 3 跑完整必要回归。正式合入后对真实集成版本复核。只复用同版本、同路径、同配置且证据有效的测试，基线或接口变化要补跑受影响项。不得删用例、跳过失败场景或降低断言强度。
+
+报告分别列出代码已写、独立测试、集成目标与状态、联合回归、最终验收。注明脚本原件或兼容副本、浏览器模拟或真机、模拟服务或真实环境。对新增规则页，除 `node scripts/context.cjs check` 外另查新页的出站链接、主入口索引、状态映射、只读 plan 与前后 Git/共享状态差异。该命令检查固定清单和跟踪镜像，不能单独证明新页内部及运行池一致。
+
+**AI 默认边界：** 只修改任务卡允许的文件；测试代码与业务代码分开审查；发现跨层问题记录并交还，不能把业务断言改成通过、不能删除失败测试、不能直接编辑共享状态绕过认领。并行写任务使用各自工作树并保留所有未提交工作。
 
 ## 2. 测试分类
 
@@ -42,8 +52,9 @@
 
 ## 4. 测试环境管理
 
-- **本地开发。** 先 `node -v`、`npm -v`、`npm ls --depth=0`。当前实际本机：Windows、Node v20.19.0、npm10.8.2、Edge `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`；README 建议更新版 Node22.x，但本次 CI 固定到本地实际验证的 Node20.19.0。正常启动 `npm run dev`，本次审查时原 PID31720 的 Vite 已在 `http://127.0.0.1:5173` 运行，保留不重启。不要同时启动第二实例或把测试指向别的端口；不同 origin 的 IndexedDB 不共享。
-- **自动启动。** `scripts/run-verified-check.cjs <browser-check>` 对浏览器/媒体类检查先探测5173：若已是返回 LifeWorkshop HTML 的现有 app server，则复用且**不关闭用户的服务器**，报告 `server.mode=reused-existing-app-server`；若端口空闲，以当前 Node 直接启动 `node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort`，日志写本次报告目录的 `vite.log`，最多等60秒，自身创建的子进程在 finally 关闭，报告 `spawned-managed-vite`。若端口被其他服务占用，停止并归 D 环境；不能杀未知进程。
+- **端口隔离。** 以 `scripts/run-verified-check.cjs` 的 browserTarget 和[并行手册](PARALLEL_DEVELOPMENT.md)为准。主区默认 5173，非托管可指定 LW_TEST_PORT。托管任务绑定分配端口，runner 遇占用即停止。独立脚本需核实目标树、服务和端口，不能误测主区。不同 origin 不共享 IndexedDB。
+- **本地开发。** 先 `node -v`、`npm -v`、`npm ls --depth=0`。当前实际本机：Windows、Node v20.19.0、npm10.8.2、Edge `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`；README 建议更新版 Node22.x，但本次 CI 固定到本地实际验证的 Node20.19.0。正常启动 `npm run dev`，既有验证记录见下。不要打断用户或其他任务运行中的服务。
+- **自动启动。** `scripts/run-verified-check.cjs <browser-check>` 对浏览器/媒体类检查先探测目标端口。仅非托管且已是返回 LifeWorkshop HTML 的现有 app server，则复用且**不关闭用户的服务器**，报告 `server.mode=reused-existing-app-server`；若端口空闲，以当前 Node 直接启动 `node_modules/vite/bin/vite.js --host 127.0.0.1 --port <目标端口> --strictPort`，日志写本次报告目录的 `vite.log`，最多等60秒，自身创建的子进程在 finally 关闭，报告 `spawned-managed-vite`。若端口被其他服务占用，停止并归 D 环境；不能杀未知进程。
 - **验证现状。** 本次本地已实测“复用现有 app server”路径（Explore 持久化浏览器 exit0，报告记录 reused）。空闲端口自启动/关闭分支因5173被用户现成服务占用未在本机单独实测；它是 CI windows runner 的预期路径，远程尚未触发，不能报告为已经云端验证。
 - **端口检查。** PowerShell：`Get-NetTCPConnection -State Listen -LocalPort 5173`；Node runner 用 TCP connect + HTTP 内容识别。不要用 `taskkill /IM node.exe` 或强杀所有 Edge。只清理自己拥有的 PID，未知占用先查进程命令行。
 - **环境变量/密钥。** 正常纯回归与浏览器使用合成数据，不需要 API key、Cloudflare token、D1 凭据。脚本可能有 `EDGE_PATH` 等显式浏览器配置，可读取当前实现；凭据只走原有本地/CI secret，绝不写入仓库、日志或截图。CI 设 `CI=true`、`TZ=Asia/Shanghai`、固定 Node；没有 `.env` 注入，没有自动读取本机 `.dev.vars`。真实同步/Worker 测试须另立任务并使用隔离配置/模拟端。

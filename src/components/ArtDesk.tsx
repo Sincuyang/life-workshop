@@ -4,7 +4,10 @@ import {Dialog,DialogContent,DialogTitle,DialogDescription} from "./ui/dialog";
 import {useAppStore} from "../store";
 import {db,createId} from "../db";
 import {usePeople} from "./BondBook";
-import {resolveEventMedia} from "../features/timeline/eventMedia";
+import {useTodayKey} from "../lib/useTodayKey";
+import {usePlaybackHistory} from "../features/timeline/sessionSource";
+import {playbackOriginal} from "../lib/memory/session";
+import {boardHistory,type BoardPlaybackItem,artPlaybackItems,collagePhotos,type ArtContent} from "./artPlayback";
 import {localDateValue} from "../lib/localDate";
 import type {TimelineEvent,ImportantEventRecord} from "../types";
 import {ArtScene} from "./ArtScene";
@@ -44,18 +47,26 @@ export function usePhotoPalette(url?:string){
  },[url]);
  return colors;
 }
-export function ArtDesk({events,important,close,openItem,source,boardItems,onShow,initialArt,onApply}:{initialArt?:Art;onApply?:(art:Art)=>void;source?:SavedArt;boardItems?:ArtItem[];onShow?:(entry:Scheme)=>Promise<void>;events:TimelineEvent[];important:ImportantEventRecord[];close:()=>void;openItem:(id:string)=>void}){
- const collection=useAppStore(s=>s.activeCollectionId),urls=useAppStore(s=>s.assetUrls),assets=useAppStore(s=>s.assets);
+export function ArtDesk({events,important,content,close,openItem,source,boardItems,includeReminders=false,onShow,initialArt,onApply}:{content?:ArtContent;initialArt?:Art;onApply?:(art:Art)=>void;source?:SavedArt;boardItems?:BoardPlaybackItem[];includeReminders?:boolean;onShow?:(entry:Scheme)=>Promise<void>;events:TimelineEvent[];important:ImportantEventRecord[];close:()=>void;openItem:(id:string,source?:"event"|"important")=>void}){
+ const collection=useAppStore(s=>s.activeCollectionId),rawUrls=useAppStore(s=>s.assetUrls),assets=useAppStore(s=>s.assets);
  const {people}=usePeople();
  const key="axis.art.v1."+collection;
- const photos=assets.filter(a=>a.kind==="image");
- const eventItems=useMemo<ArtItem[]>(()=>[...events.filter(e=>e.collectionId===collection).map(e=>({
-  id:e.id,title:e.title,date:e.date,note:e.description,photo:resolveEventMedia(e,assets,urls).imageUrl,
-  type:e.eventType||"normal",important:["anniversary","milestone","memory"].includes(e.eventType||""),
-  mood:e.mood?.valence,person:e.personId,avatar:people.find(p=>p.id===e.personId)?.avatar,done:e.specialConfig?.completed
- })),...important.map(e=>({id:e.id,title:e.title,date:e.startDate,type:e.kind,note:e.description,important:true}))]
- .sort((a,b)=>a.date.localeCompare(b.date)),[events,important,collection,assets,urls,people]);
- const items=boardItems ?? eventItems;
+ const today=useTodayKey();
+ const [reminders,setReminders]=useState(includeReminders);
+ const all=useAppStore(s=>s.events);
+ const scope=useMemo(()=>{
+  if(!boardItems)return events;
+  const ids=new Set(boardItems.map(item=>item.source?.type==="event"?item.source.id:undefined));
+  return all.filter(e=>ids.has(e.id));
+ },[events,boardItems,all]);
+ const history=usePlaybackHistory(scope,today);
+ const photos=useMemo(()=>assets.filter(a=>a.kind==="image"&&playbackOriginal(a,today)),[assets,today]);
+ const urls=useMemo(()=>Object.fromEntries(photos.map(a=>[a.id,rawUrls[a.id]])),[photos,rawUrls]);
+ const sources=useMemo(()=>({events,important,collection,assets,urls,people,content,today}),
+  [events,important,collection,assets,urls,people,content,today]);
+ const items=useMemo(()=>boardItems?boardHistory(boardItems,history,assets,today):
+  artPlaybackItems({...sources,events:history,important:reminders?important:[]}),[boardItems,history,assets,today,sources,reminders,important]);
+ const showImages=content?.showImages!==false;
  const [lib,setLib]=useState<Library>({chosen:"",list:[]}),[ready,setReady]=useState(false);
  const [draft,setArt]=useState<Art>(()=>initialArt ?? preset(0)),[title,name]=useState("我的时间线"),[active,setActive]=useState("");
  const [tab,setTab]=useState(0),[index,seek]=useState(0),[playing,play]=useState(false),[single,only]=useState(false);
@@ -63,16 +74,22 @@ export function ArtDesk({events,important,close,openItem,source,boardItems,onSho
  const elapsedRef=useRef(0);
  const art=source ? (boardItems || source.source!==collection ? portableArt(source.art) : source.art) : draft;
  const [viewOnly,read]=useState(!!source),[status,report]=useState(""),[saving,busy]=useState(false);
- const page=Math.floor(index/pageSize),start=page*pageSize,visible=items.slice(start,start+pageSize);
+ const [planId,designPlan]=useState("");
+ const editingNodes=!viewOnly&&!playing&&tab===4;
+ const plans=useMemo(()=>editingNodes?artPlaybackItems(sources,"futureDesign"):[],[editingNodes,sources]);
+ const plan=plans.find(item=>item.id===planId);
+ const page=Math.floor(index/pageSize),start=page*pageSize,visible=plan?[plan]:items.slice(start,start+pageSize);
  const playbackPlan=useMemo(()=>buildMemoryPlaybackPlan(items,playMode),[items,playMode]);
  const playback=locateMemoryPlayback(playbackPlan,elapsed);
  const playbackFrame=playback?.frame;
  const playbackItems=useMemo(()=>new Map(playbackFrame?.itemIds.flatMap(id=>{const item=items.find(candidate=>candidate.id===id);return item?[[id,item] as const]:[]})??[]),[items,playbackFrame]);
- const playbackPhotos=[...playbackItems.values()].filter(item=>item.photo);
- const current=items[index],individual=single&&current;
+ const playbackPhotos=useMemo(()=>boardItems?[...playbackItems.values()].filter(item=>item.photo):collagePhotos(playbackItems.values()),[boardItems,playbackItems]);
+ const current=plan??items[index],individual=single&&current;
  const captionItem=playbackItems.size?[...playbackItems.values()][0]:current;
+ const reminderId=(captionItem as (ArtItem & {reminderId?:string}) | undefined)?.reminderId;
  const node={...art.node,...(individual?art.overrides[current.id]:{})};
- const sample=usePhotoPalette(urls[art.photo]);
+ const sample=usePhotoPalette(showImages?urls[art.photo]:undefined);
+ const emptyHistory=viewOnly&&!visible.length;
  function choose(s:Scheme){
    setActive(s.id);setArt(s.art);name(s.name);report("");play(false);elapsedRef.current=0;setElapsed(0);setEnded(false);
  }
@@ -166,12 +183,15 @@ export function ArtDesk({events,important,close,openItem,source,boardItems,onSho
     {!initialArt&&<select aria-label="切换美术方案" value={active} onChange={e=>{const s=lib.list.find(t=>t.id===e.target.value);if(s)choose(s)}}>
      <option value="" disabled>我的方案 · {lib.list.length}</option>{lib.list.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}
     </select>}
-    <button onClick={()=>read(!viewOnly)}>{viewOnly?"继续设计":"沉浸浏览"}</button></>}
+    <button onClick={()=>{designPlan("");read(!viewOnly)}}>{viewOnly?"继续设计":"沉浸浏览"}</button></>}
    </header>
    <div className={"art-main"+(viewOnly?" reading":"")}>
     <section className="art-view">
-     <div className="art-scroll"><ArtScene art={art} items={visible} selected={current?.id||""} select={id=>go(items.findIndex(e=>e.id===id))}
-      edit={!viewOnly&&tab===1} change={change} assets={urls} sample={sample}/></div>
+     <div className="art-scroll">{emptyHistory?
+      <p data-art-playback-empty role="status" className="p-6 text-center text-muted-foreground">{boardItems?"这件作品还没有可播放的内容":"当前范围没有可播放的历史回忆"}</p>:
+      <ArtScene art={art} items={visible} selected={current?.id||""} select={id=>{if(!plan)go(items.findIndex(e=>e.id===id))}}
+       edit={!viewOnly&&tab===1} change={change} assets={showImages?urls:{}} sample={showImages?sample:[]}/>}</div>
+     {plan?<div className="art-controls">仅设计未来节点，不参与回忆<button onClick={()=>designPlan("")}>返回回忆</button></div>:<>
      <div className="art-controls">
       <button aria-label="上一条" data-playback-prev disabled={!playback||playback.frameIndex<=0} onClick={()=>stepPlayback(-1)}><ChevronLeft size={17}/></button>
       <button data-playback-toggle disabled={!playbackPlan.frames.length} onClick={togglePlayback}>{playing?<Pause size={16}/>:<Play size={16}/>} {playing?"暂停":ended?"重新播放":elapsed>0?"继续":"播放回忆"}</button>
@@ -180,7 +200,8 @@ export function ArtDesk({events,important,close,openItem,source,boardItems,onSho
        const i=items.findIndex(e=>e.date>=localDateValue());go(i<0?items.length-1:i);
       }}>今天</button>
       <select aria-label="回忆播放方式" data-playback-mode value={playMode} onChange={event=>changePlayMode(event.target.value as MemoryPlaybackMode)}><option value="single">逐条播放</option><option value="week">按周拼贴</option></select>
-      <span data-playback-counter>{playback?playback.frameIndex+1+" / "+playbackPlan.frames.length:"示例"}</span>
+      {!boardItems&&!!important.length&&<button type="button" aria-pressed={reminders} onClick={()=>setReminders(v=>!v)}>{reminders?"移除提醒":"加入提醒"}</button>}
+      <span data-playback-counter>{playback?playback.frameIndex+1+" / "+playbackPlan.frames.length:viewOnly?"0 / 0":"示例"}</span>
      </div>
      {playbackFrame&&<div className="memory-playback-bar" data-memory-playback={playMode} data-playback-state={playing?"playing":ended?"ended":elapsed>0?"paused":"idle"} data-playback-frame={playbackFrame.id} data-playback-date={playbackFrame.dateLabel}>
       <div className="memory-playback-heading"><b><time data-playback-date dateTime={playbackFrame.dateStart||undefined}>{playbackFrame.dateLabel}</time></b><span>{playback?Math.round(playback.overallProgress*100):0}%</span></div>
@@ -192,11 +213,12 @@ export function ArtDesk({events,important,close,openItem,source,boardItems,onSho
        {playbackPhotos.length?playbackPhotos.map(item=><figure key={item.id} data-week-photo={item.id}><img src={item.photo} alt={item.title}/><figcaption><time>{item.date}</time><span>{item.title}</span></figcaption></figure>):<p>这一周没有照片，保留文字回忆。</p>}
       </div>:playbackPhotos[0]?.photo?<img className="memory-playback-photo" data-playback-photo src={playbackPhotos[0].photo} alt={captionItem.title}/>:null}
       <div className="memory-caption-copy"><b><time dateTime={playbackFrame.dateStart||undefined}>{playbackFrame.dateLabel}</time>　{captionItem.title}</b><p>{captionItem.note}</p></div>
-      {!boardItems&&!initialArt&&<button onClick={()=>openItem(captionItem.id)}>打开记录</button>}
+      {!boardItems&&!initialArt&&<button onClick={()=>openItem(reminderId??captionItem.id,reminderId?"important":"event")}>打开记录</button>}
      </div>}
-    </section>
+     </>}
+     </section>
     {!viewOnly&&<section className="art-tools">
-     <nav>{tabs.map((t,i)=><button key={t} aria-pressed={tab===i} onClick={()=>setTab(i)}>{t}</button>)}</nav>
+     <nav>{tabs.map((t,i)=><button key={t} aria-pressed={tab===i} onClick={()=>{designPlan("");setTab(i)}}>{t}</button>)}</nav>
      <div className="art-settings">
       {tab===0&&<>
        <div className="art-themes">{themes.map(([icon,label,bg,a,b],i)=><button key={label} aria-pressed={art.theme===i} onClick={()=>theme(i)}>
@@ -231,6 +253,9 @@ export function ArtDesk({events,important,close,openItem,source,boardItems,onSho
       </>}
       {tab===3&&<Options values={textures} value={art.texture} change={texture=>change({texture})}/>}
       {tab===4&&<>
+       {!!plans.length&&<label>设计未来节点<select data-art-future-node value={plan?.id??""} onChange={e=>{designPlan(e.target.value);only(true)}}>
+        <option value="">返回回忆</option>{plans.map(item=><option key={item.id} value={item.id}>{item.date} · {item.title}</option>)}
+       </select></label>}
        <button aria-pressed={!single} onClick={()=>only(false)}>所有节点</button>
        <button disabled={!current} aria-pressed={single} onClick={()=>only(true)}>当前事件</button>
        {individual&&<p>{current.title}</p>}

@@ -6,13 +6,12 @@ import { JournalPage } from "../pages/JournalPage";
 import { TimelinePage } from "../pages/TimelinePage";
 import { ExplorePage } from "../pages/ExplorePage";
 import { InsightsPage } from "../pages/InsightsPage";
-import { AssetLibraryPage } from "../pages/AssetLibraryPage";
+import { MemoryLibraryPage } from "../pages/MemoryLibraryPage";
 import { SearchPage } from "../pages/SearchPage";
 import { BackupPage } from "../pages/BackupPage";
 import { CloudSyncPage } from "../pages/CloudSyncPage";
 import { Studio } from "../pages/Studio";
 import { MaterialsPage } from "../pages/MaterialsPage";
-import { ContentLibraryPage } from "../pages/ContentLibraryPage";
 import { DownloadPage } from "../pages/DownloadPage";
 import { EventContentWorkspace } from "../pages/EventContentWorkspace";
 
@@ -45,13 +44,13 @@ const COMPONENTS: Record<string, ComponentType> = {
   timeline: TimelinePage,
   explore: ExplorePage,
   insights: InsightsPage,
-  library: AssetLibraryPage,
+  library: MemoryLibraryPage,
   search: SearchPage,
   backup: BackupPage,
   sync: CloudSyncPage,
   studio: Studio,
   materials: MaterialsPage,
-  "content-library": ContentLibraryPage,
+  "content-library": MaterialsPage,
   download: DownloadPage,
   "event-content": EventContentWorkspace,
 };

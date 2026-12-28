@@ -2,9 +2,12 @@
 
 适用于本目录及其子目录。请从本 Git 根启动。若在外层 github 工作区，先进入 `life-workshop` 并显式读取本文件。外层 Flutter 工程、实验目录和历史 HTML 不属于本应用的源码。工具不能自动加载规则时，将本文件作为任务的第一份输入。
 
-## 多会话入口
+## 默认由主 Agent 调度
 
-先读 [并行开发操作规范](docs/PARALLEL_DEVELOPMENT.md)。默认由 Codex 主控承担查重、分配、验证和交接。用户同时交付多个独立开发需求时，请用独立子 Agent 并行完成可拆分部分。写任务每人各自在集成根运行 `node scripts/context.cjs board`、`plan`、`start`，再进入各自工作树。禁止多会话共写一个目录。公共路径及集成按规范串行。单一小需求不必多开实现者，交付前由另一会话独立审查。只读任务无需认领。
+- 接到开发需求，当前主 Agent 主动负责需求澄清、读取最小上下文、现有功能查重、在途/暂停/未集成工作核查、规模与风险分级、依赖分析。L1 默认单人，L2 按收益，L3 优先并行，L4 由主控独占方案和公共接口决策。
+- 按[多智能体调度规则](docs/MULTI_AGENT.md)处理 A/B/C 依赖。环境、用户授权与上层规则允许时，主动创建或复用子 Agent，不等用户重复提醒。明确角色、允许文件、唯一写入者、验收及回退。资源不足则单人分阶段执行，如实列出未完成的独立审查。
+- 主控按[任务看板](docs/TASK_BOARD.md)、[工作树生命周期](docs/WORKTREE.md)和[并行命令手册](docs/PARALLEL_DEVELOPMENT.md)协调基线、分支和契约，跟踪进度、冲突及恢复条件。新增需求不默认中断旧任务。只读不认领。
+- 主控负责审查实际差异、按授权集成、联合回归、状态与交接更新和最终汇报。必须核对最终版本及证据，不能仅凭子 Agent 报告宣布完成。
 
 ## 开工顺序
 
@@ -17,18 +20,16 @@
 ### AI 开发流程的强制引用
 
 - **所有 AI Agent 的开发任务必须遵循 [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md)**：接到任务先明确目标、模块、允许/可能修改范围、相关依赖、公共/数据/状态风险、历史问题与起始 Level；先读状态与相关材料，不重新扫描整个项目。
-- 工作流程以 **AI_WORKFLOW.md 为唯一规范**；测试分类、失败 A/B/C/D、实际命令、验收与 CI 报告以 **[docs/TESTING.md](docs/TESTING.md) 为执行和验收规范**；当前事实摘要看 **[docs/CURRENT_STATE.md](docs/CURRENT_STATE.md)**。三份文件互相引用，不在各 Agent 自定规则里复制或改写标准。
+- [AI_WORKFLOW](docs/AI_WORKFLOW.md) 统领流程和规则分工，[TESTING](docs/TESTING.md) 规定验证强度、失败归类与验收。调度 L1–L4、测试 Level 1–3、工程健康度与任务阶段分别判断。
 - 测试级别按实际影响：局部 Level 1 → 关联 Level 2 → 核心公共/数据/全局/基础设施/发布或系统性风险 Level 3 完整回归。可为省成本选最小必要验证，**不能为省 Token 跳过必要测试，也不能为形式完整无差别全套重跑**；升级范围/失败处理/交接模板见 AI_WORKFLOW 与 TESTING。
 - 发现与本文或 TESTING 冲突的旧说法，保留历史上下文但不得据此降低要求；先报告冲突并按当前实际代码/测试和更严格规则处理。其他既有任务池、收尾、权限约束继续适用。
 
 ## 自主需求处理、防重复与任务认领
 
-- **统一事实源：** [docs/project-state.json](docs/project-state.json) 机器可读地索引功能地图（implemented/partial/defective/unimplemented）、模块导航、任务状态/模型/风险/依赖/验收/提交、当前交接与发行。说明、证据与历史留在现有 FEATURES/ARCHITECTURE/KNOWN_ISSUES/DECISIONS/HANDOFF/CHANGELOG，不在 JSON 重复长文；两边冲突时以源码、测试和 Git 为准并修正状态。
+- **状态来源。** 本机执行以 Git common dir 共享任务池、Git 现场与验证证据为准。[结构化索引](docs/project-state.json) 是可提交镜像。先查 status、tasks、board 及相关 task、events。状态与真实进度不一致时先核实再接手。
 - **接需求先查重：** 用 `context.cjs lookup <关键词>`、`tasks`、`features`、`task <ID>` 检查完成、重复、认领、可复用模块。新自然语言需求用 `node scripts/context.cjs intake "<需求>"` 预览关联/拆分/风险/模型，确认新增才 `--add`（疑似重复会拒绝，确需新建才 `--force`）。不得无故重做已修复或已交付内容。
-- **状态与认领：** 任务状态为 `pending_analysis`（待分析）、`pending_claim`（待认领）、`in_progress`、`blocked`、`waiting_review`、`waiting_merge`、`completed`、`paused`。认领必须走原子工具 start 或 worktree，外部已有同基线 task 分支才用 claim。共享状态存于 Git common dir，由原子锁串行写入；不要手工改共享状态或抢未过期锁。模型不匹配先用 `reassign` 或选其它任务；不要用 `--override` 绕过高风险分工。
-- **租约、进度与接管：** 任务认领有租约，长任务用 `heartbeat` 续租，重要节点用 `progress <ID> <model> <说明>` 记录事实与 gitHead；中断后别手改状态。租约过期后其它 Agent 核对原工作树后可用 resume 接管，保留原 progress；不自动调用/通知模型。暂不执行用 `release`。事件用 `message <ID> <type> <from> <内容>`，`events <ID>` 查看；已配置的 `worktree`/claim 都是同一共享任务池。
-- **并行与合并：** 每个 Agent 用独立 Git worktree/任务分支，不改同一工作目录。认领工具检查依赖（必须 completed）、模型匹配、文件重叠；高耦合就顺序执行。提交审查 `transition <ID> <model> waiting_review <说明> --commit <sha>`，通过后 `waiting_merge`，集成人用 integrate 合入并验收后用 `completed` 并写入真实提交；队列与审查 Skill 为 `lw-review-merge`。集成人合并时保留别人未提交改动，不硬覆盖；状态镜像由 `sync` 同步后再提交。
-- **角色：** 自然语言 start 默认 GPT。保留 DeepSeek 的既有认领和路由，按需 reassign。任务风险高/跨模块/需产品取舍而当前模型不适配时，生成结构化任务说明并标 waiting_model，不假设可调用其它模型。
+- **写入与集成。** 并行写任务每人独立身份和工作树。新建托管任务先 plan，再按手册 start/worktree。已有托管树按恢复流程处理。不得手改锁、抢占、忽略依赖或绕过共享路径保护。长任务 heartbeat，关键节点 progress，转交用 message 和 events。托管提交需真实 SHA、独立审查与集成人验收，按 [合并审查](.agents/skills/lw-review-merge/SKILL.md) 执行。
+- **角色：** 自然语言 start 默认 GPT。保留 DeepSeek 的既有认领和路由，按需 reassign。任务风险高/跨模块/需产品取舍而当前模型不适配时，生成结构化任务说明并记录待指定模型的原因，不假设可调用其它模型。
 - **轻量化：** 优先用 `scripts/context.cjs`/Git/现有测试提取事实；按风险验证，只有相关事实变化时更新文档，不建并行重复台账、RAG、MCP 或多智能体框架。结构化状态修改后运行 `node scripts/context.cjs check`。
 
 ## 开发模式与验证强度
@@ -88,15 +89,15 @@ GPT、DeepSeek 和其他客户端遵循同一份任务卡。权限按角色与�
 - 先复核 `git diff`、`git diff --cached` 和未跟踪文件，按测试手册跑适用检查。给出成功、失败、未运行及原因，区分模拟和实体设备。
 - 行为变化改 FEATURES 与对应契约；数据变化改 DATA_MODEL；长期取舍才追加 DECISIONS；问题新增、解决或复发改 KNOWN_ISSUES。问题无变化在 CURRENT_STATE 写明即可。有效旧说明保留或标明替代依据。
 - CHANGELOG 追加有意义的交付记录。CURRENT_STATE 仅保留接手所需的当前摘要、证据、遗留与下一步，历史沉到变更和问题表。中断也要留下恢复点。只读任务不强行改文档。
-- 收尾用 `context.cjs progress`/`transition` 更新共享状态并提交真实提交证据，`sync` 更新 `docs/project-state.json` 镜像；保持 CURRENT_STATE 摘要一致。运行 `node scripts/context.cjs check`。它检查结构/链接/索引/状态引用，不证明业务正确。检查新文件是否被 Git 忽略，交付前说明未验证和未发布项。区分本地提交与对外发布授权。本地提交按用户授权执行，不推送、不部署、不启用外部服务。
+- 按权限记录进度。正式队列由集成人按手册同步镜像，禁止未授权提交、推送或部署。无提交授权时保留真实交接，不强行流转。运行 `node scripts/context.cjs check`，额外检查未收录的新文档与未跟踪文件。结构检查不能证明业务验收。
 - **用户批准未提交交付的窄例外：** 标准 `completed` 仍必须有真实提交证据。只有用户明确验收并指示“不得 commit/push，但将任务置为 completed”时，才可在任务中记录 `completionEvidence:{kind:"user-approved-uncommitted-delivery",approvedBy:"user",recordedAt,noCommitRequested:true,approval,worktreeHead}`；`commits` 必须保持为空，禁止借用 HEAD/旧任务 SHA 冒充交付提交。`engineeringState:"STABLE"` 必须逐项列 `acceptedStableScopes` 与证据；`KNOWN_ISSUES` 的未解决/未验证项及其他模块不自动 STABLE。该例外已由 K32 最终审阅使用，`context check` 验证该记录；一旦另行提交推送，应补真实提交证据并将交付状态改为已提交。
 - **每次任务结束由集成人统一更新 [CURRENT_STATE.md](docs/CURRENT_STATE.md)。** 至少写明：本阶段已完成内容、实际修改/新增文件、测试命令与真实结果（区分纯函数、浏览器自动化、人工/视觉验收及未运行项）、未解决问题与已知限制、当前分支/HEAD/未提交和未跟踪文件的 Git 状态、下一步建议及建议先做的检查。未完成或暂停时也写恢复点并标为 `IN_PROGRESS`/`BLOCKED`/`BROKEN`；不得只更新聊天或任务池。
 - **新接手的 Agent 必须先读 AGENTS.md 和 CURRENT_STATE.md，再检查实际代码、Git diff、测试。** 历史聊天、任务标题、旧提交说明或文档摘要都不是“当前代码已实现且已验收”的证据；如有冲突以实际代码、可复现行为和测试为准。不得在未核对前声称某项功能完成或安全。
 
 ## 用户可用指令（Agent 自主解释，无需用户指定内部路径）
 
-- “继续开发当前项目”：查共享状态/Git/租约，选 nextTaskIds 或适合独立任务，必要时先只读分析。
-- “从任务池中选择适合你的任务”：按模型能力/风险/依赖/租约选择，先 `lookup` 再 `claim`。
+- “继续开发当前项目”：核对授权、共享状态、Git 与租约。nextTaskIds 只作线索，先排除已有成果和用户暂停项。
+- “从任务池中选择适合你的任务”：查重后核对实际树和任务身份。已有托管树符合条件时用 `resume`，仅干净、同基线且未托管的独立任务分支适用 `claim`。
 - “接管上一个 Agent 未完成的工作”：按 `lw-takeover` 查看 progress/events/租约/未提交 diff，合法接管。
 - “检查项目并提出下一步建议”：只读 `status`/`tasks`/audit，报告已实现、风险、下一步。
 - “将这个新需求加入任务池”：`intake "<原文>"` 自动查重/拆分/风险模型建议，确认新需求才 `--add`。

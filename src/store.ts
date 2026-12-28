@@ -1,3 +1,10 @@
+import { checkEventVersion, decideEvents, reschedule, notifyEventChange } from "./lib/eventDecisions";
+import { newEventPolicy, validateDecision, type EventPolicyFields } from "./lib/eventPolicy";
+import { localDateKey as policyDate } from "./importantEvents";
+import { prepareMedia, commitMedia, prepareReplacement, replaceMedia } from "./lib/memory/mediaRepository";
+import { importBatch, type ImportResult } from "./lib/memory/import/queue";
+import { directAttachment, addTargetFile, attachExisting, detachMemoryEvents, deleteLineDefault } from "./lib/memory/lifecycle";
+import {localWorkUses,usedInWork} from "./lib/sharedMaterials";
 import {importedPhoto} from "./features/timeline/photoSize";
 import { create } from "zustand";
 import { createId, db, DEFAULT_CATEGORY_ID, DEFAULT_COLLECTION_ID, DEFAULT_WORKSPACE_ID, ensureSeeded } from "./db";
@@ -5,7 +12,6 @@ import type {
   ActivityIntervalRecord,
   AssetRecord,
   AssetReference,
-  BlobRecord,
   CameraState,
   CollectionRecord,
   CollectionType,
@@ -39,10 +45,11 @@ import type {
 import { AXIS, FIXED_CARD_SCREEN_SCALE, dateToAxisX } from "./features/timeline/coords";
 import { randomCardTint } from "./features/timeline/cardTints";
 import { buildDuplicateEvent, findStudioSummaryConflict, STUDIO_SUMMARY_CONFLICT_MESSAGE } from "./lib/studioLinks";
-import { findExploreAssetUsage, findSettingsAssetUsage } from "./lib/assetUsage";
+import type { MediaAsset } from "./lib/memory/schema";
+import { bindUsageWorkspace, directReference, removeUnusedOriginal, queryAssetUsage, withConfirmedUsage } from "./lib/memory/usage";
 import { collectionSettingKeys } from "./lib/collectionSettings";
 
-interface EventPatch {
+interface EventPatch extends EventPolicyFields {
   personId?:string;
   cardTint?: string;
   title: string;
@@ -110,11 +117,16 @@ interface AppState {
   saveStickers: (event:TimelineEvent, stickers:NonNullable<TimelineEvent["stickers"]>)=>Promise<void>;
   stampActivities: (items:{title:string;glyph:string;date:string;clock:string;group:string}[])=>Promise<TimelineEvent[]>;
   undoStamps: (rows:TimelineEvent[])=>Promise<void>;
-  createEvent: (input: EventInput) => Promise<TimelineEvent>;
+  createEvent: (input: EventInput & {libraryItemId?:string; existingAssetIds?:string[]; requestId?:string}) => Promise<TimelineEvent>;
   linkStudioEvent: (eventId:string,boardId:string,detach?:boolean) => Promise<TimelineEvent>;
+  setEventPolicy: (ids: string[], patch: EventPolicyFields) => Promise<() => Promise<void>>;
   editEvent: (id: string, input: EventPatch) => Promise<void>;
   addAssets: (eventId: string, files: File[], patch?: EventPatch) => Promise<void>;
-  importAssets: (files: File[]) => Promise<void>;
+  importAssets: (files: File[]) => Promise<ImportResult[]>;
+  importProgress: ImportResult[];
+  importing: boolean;
+  cancelImport: () => void;
+  attachAssets: (eventId: string, ids: string[]) => Promise<void>;
   attachAsset: (eventId: string, assetId: string) => Promise<void>;
   removePhoto: (eventId: string, assetId: string) => Promise<void>;
   replaceAsset: (assetId: string, file: File) => Promise<void>;
@@ -218,13 +230,6 @@ interface AppState {
   closeEditor: () => void;
 }
 
-function assetKind(file: Pick<File, "type" | "name">): AssetRecord["kind"] {
-  if (file.type.startsWith("image/")) return "image";
-  if (file.type.startsWith("video/")) return "video";
-  if (file.type === "application/pdf" || /\.(docx?|xlsx?|pptx?|txt|md|csv)$/i.test(file.name)) return "document";
-  return "attachment";
-}
-
 function isVisualAssetKind(kind: AssetRecord["kind"]): kind is "image" | "video" {
   return kind === "image" || kind === "video";
 }
@@ -318,7 +323,37 @@ function descendantIds(nodes: Array<{ id: string; parentId: string | null }>, ro
   return ids;
 }
 
+// One transaction for a single event or a whole collection. There is deliberately
+// no blobs table in this write set: removing a parent never owns the original.
+const eventDeletionTables = [db.events, db.assets, db.assetRefs, db.contentRelations,
+  db.contentBlocks, db.eventContentNodes, db.activityIntervals, db.timelineEvents, db.tagRelations];
+async function removeEventRows(ids: string[]) {
+  if (!ids.length) return;
+  const deleted = new Set(ids);
+  const nodeIds = await db.eventContentNodes.where("eventId").anyOf(ids).primaryKeys();
+  await db.assetRefs.where("eventId").anyOf(ids).filter(directReference).delete();
+  // Legacy node references can carry a stale eventId. Their actual owner is targetId.
+  if (nodeIds.length) await db.assetRefs.where("targetId").anyOf(nodeIds)
+    .filter(ref => ref.targetType === "contentNode").delete();
+  await db.assets.filter(asset => !!asset.eventId && deleted.has(asset.eventId)).modify(asset => { delete asset.eventId; });
+  await db.contentRelations.where("sourceEventId").anyOf(ids).delete();
+  await db.contentRelations.where("targetId").anyOf(ids).filter(row => row.targetType === "event").delete();
+  await db.contentBlocks.where("eventId").anyOf(ids).delete();
+  await db.eventContentNodes.bulkDelete(nodeIds);
+  await db.activityIntervals.where("eventId").anyOf(ids).delete();
+  await detachMemoryEvents(ids);
+  await db.events.bulkDelete(ids);
+}
+
+async function removeCollectionRows(collectionIds: string[]) {
+  await db.contentRelations.where("targetId").anyOf(collectionIds).filter(row => row.targetType === "collection").delete();
+  await db.settings.bulkDelete(collectionIds.flatMap(collectionSettingKeys));
+  await db.collections.bulkDelete(collectionIds);
+}
+
 export const useAppStore = create<AppState>((set, get) => {
+  bindUsageWorkspace(() => get()?.activeWorkspaceId);
+  let importController: AbortController | undefined;
   async function changeFavorites(keys: string[], enabled?: boolean) {
     const next = await db.transaction("rw", db.settings, async () => {
       const row = await db.settings.get("favorites");
@@ -427,6 +462,9 @@ export const useAppStore = create<AppState>((set, get) => {
     editingEventId: null,
 
     refreshMarket: refreshFromDb,
+    importing: false,
+    importProgress: [],
+    cancelImport: () => importController?.abort(),
     initialize: async () => {
       try {
         await ensureSeeded();
@@ -539,7 +577,7 @@ export const useAppStore = create<AppState>((set, get) => {
         perDay.set(date,n+1);
         const x=dateToAxisX(date)+(Math.floor(n/6)*60-25)/camera.zoom;
         const y=AXIS.y+(n%2===0?-87-Math.floor(n%6/2)*58:36+Math.floor(n%6/2)*58)/camera.zoom;
-        return {id:createId("evt"),title,date,description:"",category:"未分类",categoryId:DEFAULT_CATEGORY_ID,tags:[group],
+        return {...newEventPolicy(),id:createId("evt"),title,date,description:"",category:"未分类",categoryId:DEFAULT_CATEGORY_ID,tags:[group],
           workspaceId,collectionId,x,y,width:140,height:140,createdAt:now,updatedAt:now,contentType:"mixed",eventType:"activity",
           specialConfig:{glyph,display:"图文",clock}};
       });
@@ -557,7 +595,7 @@ export const useAppStore = create<AppState>((set, get) => {
       return rows;
     },
     undoStamps: async rows=>{
-      await db.transaction("rw",[db.events,db.assetRefs,db.contentBlocks,db.eventContentNodes,db.activityIntervals,db.contentRelations],async()=>{
+      await db.transaction("rw",[db.events,db.assetRefs,db.contentBlocks,db.eventContentNodes,db.activityIntervals,db.contentRelations,db.timelineEvents,db.tagRelations],async()=>{
         const ids=new Set(rows.map(r=>r.id));
         const live=await db.events.bulkGet([...ids]);
         const changed=live.some((e,i)=>!e||e.collectionId!==get().activeCollectionId||e.updatedAt!==rows[i].updatedAt)
@@ -567,6 +605,7 @@ export const useAppStore = create<AppState>((set, get) => {
           ||await db.activityIntervals.filter(r=>ids.has(r.eventId)).first()
           ||await db.contentRelations.filter(r=>ids.has(r.sourceEventId)||ids.has(r.targetId)).first();
         if(changed)throw new Error("这批记录已变动，已停止撤销");
+        await detachMemoryEvents([...ids]);
         await db.events.bulkDelete([...ids]);
       });
       await refreshFromDb();
@@ -593,25 +632,21 @@ export const useAppStore = create<AppState>((set, get) => {
     createEvent: async (input) => {
       const now = new Date().toISOString();
       const index = get().events.length;
-      const id = createId("evt");
+      const id = input.requestId ?? createId("evt");
       const activeCollection = get().collections.find((item) => item.id === get().activeCollectionId) ?? get().collections[0];
       const workspaceId = activeCollection?.workspaceId ?? get().activeWorkspaceId;
       const collectionId = activeCollection?.id ?? get().activeCollectionId;
       const categoryId = input.categoryId ?? get().eventCategories.find((item) => item.name === input.category)?.id ?? DEFAULT_CATEGORY_ID;
-      const assets: AssetRecord[] = input.files.map((file) => {
-        const kind = assetKind(file);
-        return {
-        id: createId("asset"),
-        kind,
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        category: kind === "document" ? "文档" : "未分类",
-        tags: [],
-        createdAt: now,
-      }});
+      const prepared = input.files.length ? await prepareMedia(input.files) : [];
+      const requested = [...new Set(input.existingAssetIds ?? [])];
+      const prior = requested.length ? await db.assets.bulkGet(requested) : [];
+      const assets: AssetRecord[] = prepared.map(p => p.asset);
+      for (const asset of prior) {
+        if (!asset) throw Error("有素材已移除，请重新选择。");
+        if (!assets.some(a => a.id === asset.id)) assets.push(asset);
+      }
       const visualAsset = assets.find((asset) => isVisualAssetKind(asset.kind));
-      const refs: AssetReference[] = assets.map((asset) => ({ id: createId("ref"), assetId: asset.id, eventId: id, role: asset.kind, createdAt: now }));
+      const refs = assets.map(asset => directAttachment(asset,id,now));
       const templateVersionId = input.templateVersionId && get().templateVersions.some((version) => version.id === input.templateVersionId && version.state === "published") ? input.templateVersionId : undefined;
       const contentNodes = buildTemplateInstanceNodes(templateVersionId, id, input.templateRootIds, get().templateNodes, now);
       const contentType = input.contentType ?? (visualAsset ? "mixed" : "text");
@@ -620,8 +655,9 @@ export const useAppStore = create<AppState>((set, get) => {
       const eventType = input.eventType ?? "normal";
       const defaultSize = eventType==="bond"?{width:390,height:260}:eventType==="identity"?{width:380,height:242}:eventType === "activity" ? {width:140,height:140} : eventType === "place" ? {width:390,height:270} : eventType === "life" || eventType === "memory" ? { width:390,height:260 } : eventType === "holiday" ? { width: 500, height: 280 } : eventType === "milestone" ? { width: 480, height: 330 } : eventType === "anniversary" ? { width: 390, height: 260 } : eventType === "deadline" || eventType === "countdown" ? { width: 380, height: 270 } : { width: 320, height: 200 };
       const initialWidth=input.position?.width??defaultSize.width,initialHeight=input.position?.height??defaultSize.height;
-      const {width,height}=contentType==="image"&&visualAsset?.kind==="image"
-        ? await importedPhoto(input.files[assets.indexOf(visualAsset)],initialWidth,initialHeight)
+      const sizingFile = prepared.find(p => p.asset.id === visualAsset?.id)?.file;
+      const {width,height}=contentType==="image"&&visualAsset?.kind==="image"&&sizingFile
+        ? await importedPhoto(sizingFile,initialWidth,initialHeight)
         : {width:initialWidth,height:initialHeight};
       let x = input.position?.x ?? 500 + (index % 4) * 390;
       let y = input.position?.y ?? (index % 2 === 0 ? 250 : 980);
@@ -656,6 +692,7 @@ export const useAppStore = create<AppState>((set, get) => {
         y = (screenTop - currentCamera.panY) / currentCamera.zoom;
       }
       const event: TimelineEvent = {
+        ...newEventPolicy(input),
         id,
         title: input.title,
         description: input.description,
@@ -686,44 +723,84 @@ export const useAppStore = create<AppState>((set, get) => {
         mediaMode: input.mediaMode ?? (visualAsset?.kind === "video" ? "video" : undefined),
         cardLayout: input.cardLayout,
       };
-      await db.transaction("rw", [db.events, db.assets, db.assetRefs, db.contentBlocks, db.eventContentNodes, db.blobs], async () => {
+      validateDecision(event, policyDate());
+      const saved = await db.transaction("rw", [db.events, db.assets, db.assetRefs, db.contentBlocks, db.eventContentNodes, db.blobs, db.collections,
+        ...(input.libraryItemId?[db.contentLibraryItems]:[])], async () => {
+        const previous = input.requestId ? await db.events.get(id) : undefined;
+        if (previous) return previous;
+        if ((await db.collections.get(collectionId))?.workspaceId !== workspaceId) throw Error("当前栏目已变动，请重新选择。");
+        if (requested.length) {
+          const originals = await db.blobs.bulkGet(requested);
+          const current = await db.assets.bulkGet(requested);
+          if (originals.some((f,i) => !f || !current[i] || current[i]?.updatedAt !== prior[i]?.updatedAt))
+            throw Error("素材已发生变化，请重新选择。");
+        }
+        if (prepared.length) await commitMedia(prepared);
+        if(input.libraryItemId){
+          const item=await db.contentLibraryItems.get(input.libraryItemId);
+          if(!item || item.kind!=="option" || item.archived)throw Error("选项已停用或不存在");
+          contentNodes.push({
+            id:createId("node"),eventId:id,parentId:null,kind:"choice",title:"共享素材",
+            order:contentNodes.length,origin:"custom",config:{libraryGroupId:item.parentId??undefined},
+            fields:[],values:{},selections:[{id:createId("selection"),libraryItemId:item.id,label:item.name,overrides:{}}],
+            createdAt:now,updatedAt:now
+          });
+        }
         await db.events.put(event);
         if (input.description.trim()) await db.contentBlocks.put({ id: createId("blk"), eventId: id, type: "text", schemaVersion: 1, order: 0, content: { text: input.description.trim() }, createdAt: now, updatedAt: now });
         if (contentNodes.length) await db.eventContentNodes.bulkPut(contentNodes);
-        await db.assets.bulkPut(assets);
-        await db.assetRefs.bulkPut(refs);
-        await db.blobs.bulkPut(input.files.map((file, i): BlobRecord => ({ id: assets[i].id, blob: file })));
+        if (refs.length) await db.assetRefs.bulkAdd(refs);
+        return event;
       });
+      // The write is already durable. Never invite a duplicate submission
+      // when only the subsequent UI read failed.
+      try {
+        await refreshFromDb();
+        set({ selectedEventId: id });
+      } catch {
+        window.alert("记录已经保存，列表刷新失败。请刷新页面查看，无需重复保存。");
+      }
+      return saved;
+    },
+
+    setEventPolicy: async (ids, patch) => {
+      const undo = await decideEvents(get().events,ids,patch);
+      notifyEventChange(ids);
       await refreshFromDb();
-      set({ selectedEventId: id });
-      return event;
+      return async () => { await undo(); notifyEventChange(ids); await refreshFromDb(); };
     },
 
     editEvent: async (id, input) => {
-      const updatedAt = new Date().toISOString();
-      if (!await db.events.update(id, { ...input, updatedAt })) throw new Error("这条记录已不存在，请重新打开。");
+      const expected = get().events.find(e=>e.id===id);
+      await db.transaction("rw",db.events,async()=>{
+        const row=await db.events.get(id);
+        checkEventVersion(row,expected);
+        validateDecision({...row,...input},policyDate());
+        await db.events.update(id,{...input,updatedAt:new Date().toISOString()});
+      });
+      notifyEventChange([id]);
       await refreshFromDb();
     },
 
     addAssets: async (eventId, files, patch) => {
       const now = new Date().toISOString();
-      const assets: AssetRecord[] = files.map((file) => {
-        const kind = assetKind(file);
-        return { id: createId("asset"), kind, name: file.name, type: file.type, size: file.size, category: kind === "document" ? "文档" : "未分类", tags: [], createdAt: now };
-      });
-      const refs: AssetReference[] = assets.map((asset) => ({ id: createId("ref"), assetId: asset.id, eventId, role: asset.kind, createdAt: now }));
-      const event = await db.events.get(eventId);
-      if (!event) throw new Error("这条记录已不存在，请重新打开。");
-      const existingVisualRef = get().assetRefs.some((ref) => {
-        if (ref.eventId !== eventId) return false;
-        const referencedAsset = get().assets.find((asset) => asset.id === ref.assetId);
-        return referencedAsset ? isVisualAssetKind(referencedAsset.kind) : false;
-      });
-      const firstNewVisual = assets.find((asset) => isVisualAssetKind(asset.kind));
+      const expected = get().events.find(e=>e.id===eventId);
+      const prepared = await prepareMedia(files);
       await db.transaction("rw", db.events, db.assets, db.assetRefs, db.blobs, async () => {
-        await db.assets.bulkPut(assets);
-        await db.assetRefs.bulkPut(refs);
-        await db.blobs.bulkPut(files.map((file, i) => ({ id: assets[i].id, blob: file })));
+        const event = await db.events.get(eventId);
+        if(patch) {
+          checkEventVersion(event,expected);
+          validateDecision({...event,...patch},policyDate());
+        }
+        if (!event) throw Error("这条记录已不存在，请重新打开。");
+        await commitMedia(prepared);
+        const linked = await db.assetRefs.where("eventId").equals(eventId).toArray();
+        const direct = new Set(linked.filter(directReference).map(r => r.assetId));
+        const incoming = prepared.map(p => p.asset);
+        const refs = incoming.filter(a => !direct.has(a.id)).map(a => directAttachment(a,eventId,now));
+        const existingVisualRef = linked.some(r => isVisualAssetKind(r.role));
+        const firstNewVisual = incoming.find(a => isVisualAssetKind(a.kind));
+        if (refs.length) await db.assetRefs.bulkAdd(refs);
         await db.events.update(eventId, {
           ...patch,
           coverAssetId: event.coverAssetId ?? firstNewVisual?.id,
@@ -732,49 +809,49 @@ export const useAppStore = create<AppState>((set, get) => {
           updatedAt: now,
         });
       });
+      if(patch) notifyEventChange([eventId]);
       await refreshFromDb();
     },
 
     importAssets: async (files) => {
-      const now = new Date().toISOString();
-      const assets: AssetRecord[] = files.map((file) => {
-        const kind = assetKind(file);
-        return { id: createId("asset"), kind, name: file.name, type: file.type || "application/octet-stream", size: file.size, category: kind === "document" ? "文档" : "未分类", tags: [], createdAt: now };
-      });
-      await db.transaction("rw", db.assets, db.blobs, async () => {
-        await db.assets.bulkPut(assets);
-        await db.blobs.bulkPut(files.map((file, index) => ({ id: assets[index].id, blob: file })));
-      });
-      await refreshFromDb();
+      if (!files.length) return [];
+      if (importController) throw Error("请等待当前导入结束。");
+      importController = new AbortController();
+      const pause = () => { if (document.hidden) importController?.abort(); };
+      document.addEventListener("visibilitychange", pause);
+      pause();
+      set({ importing:true, importProgress:[] });
+      try {
+        const results = await importBatch(files, items => set({ importProgress:[...items] }), importController.signal);
+        set({ importProgress:[...results] });
+        return results;
+      } finally {
+        document.removeEventListener("visibilitychange", pause);
+        try { await refreshFromDb(); }
+        finally { importController = undefined; set({ importing:false }); }
+      }
     },
 
+    attachAssets: async (eventId, ids) => {
+      await attachExisting(eventId,ids);
+      await refreshFromDb();
+    },
     attachAsset: async (eventId, assetId) => {
-      const asset = get().assets.find((item) => item.id === assetId);
-      const event = get().events.find((item) => item.id === eventId);
-      if (!asset || !event) return;
-      if (get().assetRefs.some((ref) => ref.assetId === assetId && ref.eventId === eventId)) return;
-      const now = new Date().toISOString();
-      await db.transaction("rw", db.events, db.assetRefs, async () => {
-        await db.assetRefs.put({ id: createId("ref"), assetId, eventId, role: asset.kind, createdAt: now });
-        await db.events.update(eventId, {
-          coverAssetId: event.coverAssetId ?? (isVisualAssetKind(asset.kind) ? assetId : undefined),
-          mediaMode: event.mediaMode ?? (!event.coverAssetId && asset.kind === "video" ? "video" : undefined),
-          mockImage: isVisualAssetKind(asset.kind) && !event.coverAssetId ? undefined : event.mockImage,
-          updatedAt: now,
-        });
-      });
+      await attachExisting(eventId,[assetId]);
       await refreshFromDb();
     },
 
     removePhoto: async (eventId, assetId) => {
-      const refs = get().assetRefs.filter((ref) => ref.eventId === eventId && ref.assetId === assetId);
-      const event = get().events.find((item) => item.id === eventId);
-      if (!event || !refs.length) return;
-      const remainingRefs = get().assetRefs.filter((ref) => ref.eventId === eventId && ref.assetId !== assetId);
-      const nextVisual = remainingRefs.map((ref) => get().assets.find((asset) => asset.id === ref.assetId)).find((asset) => asset ? isVisualAssetKind(asset.kind) : false);
-      await db.transaction("rw", db.events, db.assetRefs, async () => {
-        await db.assetRefs.bulkDelete(refs.map((ref) => ref.id));
+      await db.transaction("rw", db.assets, db.events, db.assetRefs, async () => {
+        const event = await db.events.get(eventId);
+        if (!event) return;
+        const refs = (await db.assetRefs.where("eventId").equals(eventId).toArray()).filter(directReference);
+        await db.assetRefs.bulkDelete(refs.filter(ref => ref.assetId === assetId).map(ref => ref.id));
+        if ((await db.assets.get(assetId))?.eventId === eventId)
+          await db.assets.update(assetId, { eventId: undefined });
         if (event.coverAssetId === assetId) {
+          const remaining = await db.assets.bulkGet(refs.filter(ref => ref.assetId !== assetId).map(ref => ref.assetId));
+          const nextVisual = remaining.find(item => item && isVisualAssetKind(item.kind));
           await db.events.update(eventId, {
             coverAssetId: nextVisual?.id,
             mediaMode: nextVisual?.kind === "video" ? (event.mediaMode ?? "video") : undefined,
@@ -787,19 +864,34 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     replaceAsset: async (assetId, file) => {
-      const asset = get().assets.find((item) => item.id === assetId);
+      const asset: MediaAsset | undefined = get().assets.find((item) => item.id === assetId);
       if (!asset) return;
       const updatedAt = new Date().toISOString();
-      const kind = assetKind(file);
-      const affectedEventIds = [...new Set(get().assetRefs.filter((ref) => ref.assetId === assetId).map((ref) => ref.eventId))];
-      await db.transaction("rw", db.events, db.assets, db.assetRefs, db.blobs, async () => {
-        await db.assets.update(assetId, { kind, name: file.name, type: file.type || "application/octet-stream", size: file.size, updatedAt });
-        await db.blobs.put({ id: assetId, blob: file });
+      const replacement = await prepareReplacement(assetId, file);
+      if (replacement.reused) return;
+      const { sources } = await queryAssetUsage(assetId);
+      if (sources.some(r => r.key === "album:restricted"))
+        throw Error("其他空间或失效相册仍在引用这份素材，请核对使用位置后再替换。");
+      const places = sources.slice(0,4).map(s => s.label).join("、");
+      const impact = sources.length ? "所有引用都会更新，包括" + places + (sources.length>4?"等。":"。") : "该素材暂无引用。";
+      if (!window.confirm("将用「" + file.name + "」替换「" + asset.name + "」的原件。"
+        + impact + "原文件不能直接撤销，确认替换？")) return;
+      const affectedEventIds = sources.filter(s => s.kind === "event" && s.objectId).map(s => s.objectId!);
+      const stale = new Error("原件已变动，请核对最新文件后再替换。");
+      await withConfirmedUsage(assetId,sources,async () => {
+        const current: MediaAsset | undefined = await db.assets.get(assetId);
+        if (!current || current.byteRevision !== asset.byteRevision || current.contentHash !== asset.contentHash
+          || current.updatedAt !== asset.updatedAt || current.name !== asset.name || current.size !== asset.size)
+          throw stale;
+        const {kind} = await replaceMedia(assetId, file, replacement);
+        await db.assetRefs.where("assetId").equals(assetId).modify({role:kind});
         if (!isVisualAssetKind(kind)) {
           for (const eventId of affectedEventIds) {
-            const event = get().events.find((item) => item.id === eventId);
+            const event = await db.events.get(eventId);
             if (event?.coverAssetId !== assetId) continue;
-            const nextCover = get().assetRefs.filter((ref) => ref.eventId === eventId && ref.assetId !== assetId).map((ref) => get().assets.find((item) => item.id === ref.assetId)).find((item) => item ? isVisualAssetKind(item.kind) : false);
+            const refs = await db.assetRefs.where("eventId").equals(eventId).toArray();
+            const nextCover = (await db.assets.bulkGet(refs.filter(r => r.assetId !== assetId && directReference(r))
+              .map(r => r.assetId))).find(row => row && isVisualAssetKind(row.kind));
             await db.events.update(eventId, {
               coverAssetId: nextCover?.id,
               mediaMode: nextCover?.kind === "video" ? (event.mediaMode ?? "video") : undefined,
@@ -809,10 +901,13 @@ export const useAppStore = create<AppState>((set, get) => {
           }
         } else if (kind === "video") {
           for (const eventId of affectedEventIds) {
-            const event = get().events.find((item) => item.id === eventId);
+            const event = await db.events.get(eventId);
             if (event?.coverAssetId === assetId && !event.mediaMode) await db.events.update(eventId, { mediaMode: "video", updatedAt });
           }
         }
+      }).catch(async error => {
+        if (error === stale) await refreshFromDb();
+        throw error;
       });
       await refreshFromDb();
     },
@@ -832,15 +927,7 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     deleteAsset: async (assetId) => {
-      if (get().assetRefs.some((ref) => ref.assetId === assetId)) return false;
-      let deleted = false;
-      await db.transaction("rw", [db.assets, db.blobs, db.settings, db.presentations, db.exploreThemes, db.exploreMemberships], async () => {
-        if (findSettingsAssetUsage(await db.settings.toArray(), await db.presentations.toArray()).has(assetId)) return;
-        if (findExploreAssetUsage(await db.exploreThemes.toArray(), await db.exploreMemberships.where("targetId").equals(assetId).toArray()).has(assetId)) return;
-        await db.assets.delete(assetId);
-        await db.blobs.delete(assetId);
-        deleted = true;
-      });
+      const deleted = await removeUnusedOriginal(assetId);
       if (!deleted) return false;
       await refreshFromDb();
       return true;
@@ -852,14 +939,15 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     setCover: async (eventId, assetId) => {
-      const asset = get().assets.find((item) => item.id === assetId);
-      if (!asset || !isVisualAssetKind(asset.kind)) return;
       const now = new Date().toISOString();
-      await db.transaction("rw", db.events, db.assetRefs, async () => {
-        if (!get().assetRefs.some((ref) => ref.eventId === eventId && ref.assetId === assetId)) {
+      await db.transaction("rw", db.assets, db.events, db.assetRefs, async () => {
+        const asset = await db.assets.get(assetId);
+        const event = await db.events.get(eventId);
+        if (!event || !asset || !isVisualAssetKind(asset.kind)) return;
+        const refs = await db.assetRefs.where("eventId").equals(eventId).toArray();
+        if (!refs.some(ref => ref.assetId === assetId && directReference(ref))) {
           await db.assetRefs.put({ id: createId("ref"), assetId, eventId, role: asset.kind, createdAt: now });
         }
-        const event = get().events.find((item) => item.id === eventId);
         await db.events.update(eventId, {
           coverAssetId: assetId,
           mediaMode: asset.kind === "video" ? (event?.mediaMode ?? "video") : undefined,
@@ -871,27 +959,7 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     deleteEvent: async (id) => {
-      const eventRefs = get().assetRefs.filter((ref) => ref.eventId === id);
-      const assetIds = [...new Set(eventRefs.map((ref) => ref.assetId))];
-      const remainingAssetIds = new Set(get().assetRefs.filter((ref) => ref.eventId !== id).map((ref) => ref.assetId));
-      const orphanIds = assetIds.filter((assetId) => !remainingAssetIds.has(assetId));
-      const relationIds = get().contentRelations.filter((relation) => relation.sourceEventId === id || (relation.targetType === "event" && relation.targetId === id)).map((relation) => relation.id);
-      const blockIds = get().contentBlocks.filter((block) => block.eventId === id).map((block) => block.id);
-      const contentNodeIds = get().eventContentNodes.filter((node) => node.eventId === id).map((node) => node.id);
-      const intervalIds = get().activityIntervals.filter((interval) => interval.eventId === id).map((interval) => interval.id);
-      await db.transaction("rw", [db.events, db.assets, db.assetRefs, db.contentRelations, db.contentBlocks, db.eventContentNodes, db.activityIntervals, db.blobs, db.settings, db.presentations, db.exploreThemes, db.exploreMemberships], async () => {
-        const referencedBySettings = findSettingsAssetUsage(await db.settings.toArray(), await db.presentations.toArray());
-        const referencedByExplore = findExploreAssetUsage(await db.exploreThemes.toArray(), await db.exploreMemberships.toArray());
-        const removableOrphans = orphanIds.filter((assetId) => !referencedBySettings.has(assetId) && !referencedByExplore.has(assetId));
-        await db.events.delete(id);
-        await db.assetRefs.bulkDelete(eventRefs.map((ref) => ref.id));
-        await db.contentRelations.bulkDelete(relationIds);
-        await db.contentBlocks.bulkDelete(blockIds);
-        await db.eventContentNodes.bulkDelete(contentNodeIds);
-        await db.activityIntervals.bulkDelete(intervalIds);
-        await db.assets.bulkDelete(removableOrphans);
-        await db.blobs.bulkDelete(removableOrphans);
-      });
+      await db.transaction("rw", eventDeletionTables, () => removeEventRows([id]));
       await refreshFromDb();
       set((state) => ({ selectedEventId: state.selectedEventId === id ? (state.events[0]?.id ?? null) : state.selectedEventId }));
     },
@@ -916,11 +984,13 @@ export const useAppStore = create<AppState>((set, get) => {
         createdAt: now,
         updatedAt: now,
       }));
-      const copiedRefs = sourceRefs.map((ref) => ({
+      const copiedRefs = sourceRefs.filter(ref => directReference(ref) ||
+        (ref.targetType === "contentNode" && ref.targetId && nodeMap.has(ref.targetId))).map((ref) => ({
         ...ref,
         id: createId("ref"),
         eventId: copyId,
-        targetId: ref.targetType === "contentNode" && ref.targetId ? nodeMap.get(ref.targetId) : ref.targetId,
+        ...("directKey" in ref && ref.directKey && directReference(ref) ? {directKey: [copyId,ref.assetId] as [string,string]} : {}),
+        targetId: ref.targetType === "contentNode" && ref.targetId ? nodeMap.get(ref.targetId) : ref.targetId ? copyId : undefined,
         createdAt: now,
       }));
       const copiedBlocks = get().contentBlocks.filter((block) => block.eventId === id).map((block) => ({ ...block, id: createId("blk"), eventId: copyId, createdAt: now, updatedAt: now }));
@@ -945,7 +1015,9 @@ export const useAppStore = create<AppState>((set, get) => {
     persistEventRect: async (id) => {
       const event = get().events.find((item) => item.id === id);
       if (!event) return;
-      await db.events.update(id, { x: event.x, y: event.y, width: event.width, height: event.height, updatedAt: new Date().toISOString() });
+      const updatedAt=new Date().toISOString();
+      await db.events.update(id, { x: event.x, y: event.y, width: event.width, height: event.height, updatedAt });
+      set(state=>({ events:state.events.map(e=>e.id===id?{...e,updatedAt}:e) }));
     },
 
     reprojectEventRects: (from, to) => {
@@ -982,9 +1054,23 @@ export const useAppStore = create<AppState>((set, get) => {
     persistEventFields: async (id) => {
       const event = get().events.find((item) => item.id === id);
       if (!event) return;
-      const updatedAt = new Date().toISOString();
-      await db.events.update(id, { title: event.title, description: event.description, date: event.date, category: event.category, categoryId: event.categoryId, tags: event.tags, contentType: event.contentType, eventType: event.eventType, specialConfig: event.specialConfig, typography: event.typography, mood: event.mood, mediaMode: event.mediaMode, focusScore: event.focusScore, updatedAt });
-      set((state) => ({ events: state.events.map((item) => item.id === id ? { ...item, updatedAt } : item) }));
+      try {
+        const previous=await db.events.get(id);
+        checkEventVersion(previous,event);
+        const decision=reschedule(previous,event.date);
+        if (!decision) { await refreshFromDb(); return; }
+        validateDecision({...event,...decision},policyDate());
+        const updatedAt = new Date().toISOString();
+        await db.transaction("rw", db.events, async () => {
+          checkEventVersion(await db.events.get(id),previous);
+          await db.events.update(id, { title: event.title, description: event.description, date: event.date, category: event.category, categoryId: event.categoryId, tags: event.tags, contentType: event.contentType, eventType: event.eventType, specialConfig: event.specialConfig, typography: event.typography, mood: event.mood, mediaMode: event.mediaMode, focusScore: event.focusScore, ...decision, updatedAt });
+        });
+        notifyEventChange([id]);
+        set(state=>({events:state.events.map(item=>item.id===id?{...item,...decision,updatedAt}:item)}));
+      } catch (error) {
+        await refreshFromDb();
+        window.alert(error instanceof Error ? error.message : "未能保存改动，已还原。");
+      }
     },
 
     setCamera: (camera) => set({ camera }),
@@ -1036,7 +1122,7 @@ export const useAppStore = create<AppState>((set, get) => {
     deletePresentation: async (id) => {
       const target = get().presentations.find((item) => item.id === id);
       if (!target || target.builtIn) return;
-      await db.presentations.delete(id);
+      await deleteLineDefault("defaultPresentationId",id);
       const defaults = { ...get().presentationDefaults };
       let defaultsChanged = false;
       for (const key of Object.keys(defaults)) {
@@ -1093,20 +1179,30 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     deleteWorkspace: async (id) => {
-      if (get().workspaces.length <= 1) return false;
-      const eventIds = get().events.filter((event) => event.workspaceId === id).map((event) => event.id);
-      for (const eventId of eventIds) await get().deleteEvent(eventId);
-      const collectionIds = get().collections.filter((item) => item.workspaceId === id).map((item) => item.id);
-      const relationIds = get().contentRelations.filter((relation) => relation.targetType === "collection" && collectionIds.includes(relation.targetId)).map((relation) => relation.id);
-      await db.transaction("rw", db.workspaces, db.collections, db.contentRelations, db.settings, async () => {
-        await db.collections.bulkDelete(collectionIds);
-        await db.contentRelations.bulkDelete(relationIds);
-        await db.settings.bulkDelete(collectionIds.flatMap(collectionSettingKeys));
+      const selection = await db.transaction("rw", [...eventDeletionTables, db.workspaces, db.collections, db.settings, db.albums, db.timelines], async () => {
+        if (!await db.workspaces.get(id)) return null;
+        const next = await db.workspaces.filter(row => row.id !== id).first();
+        if (!next) return null;
+        const nextCollection = await db.collections.where("workspaceId").equals(next.id).first();
+        if (!nextCollection) return null;
+        if (await db.albums.filter(row => row.workspaceId === id).first()
+          || await db.timelines.filter(row => row.workspaceId === id).first()) return "ownsMemory" as const;
+        const collectionIds = await db.collections.where("workspaceId").equals(id).primaryKeys();
+        const owned = new Set(collectionIds);
+        const events = await db.events.filter(e => e.collectionId ? owned.has(e.collectionId) : e.workspaceId === id).toArray();
+        if (events.some(e => e.workspaceId && e.workspaceId !== id)) return null;
+        await removeEventRows(events.map(e => e.id));
+        await removeCollectionRows(collectionIds);
         await db.workspaces.delete(id);
+        await db.settings.bulkPut([{ key: "activeWorkspaceId", value: next.id }, { key: "activeCollectionId", value: nextCollection.id }]);
+        return { next, nextCollection };
       });
-      const next = get().workspaces.find((item) => item.id !== id)!;
-      const nextCollection = get().collections.find((item) => item.workspaceId === next.id)!;
-      await db.settings.bulkPut([{ key: "activeWorkspaceId", value: next.id }, { key: "activeCollectionId", value: nextCollection.id }]);
+      if (selection === "ownsMemory") {
+        window.alert("该工作空间仍有独立相册或时间线（包括已回收项目）。为保护原件与关联，暂不支持删除该空间。");
+        return false;
+      }
+      if (!selection) return false;
+      const { next, nextCollection } = selection;
       await refreshFromDb();
       set({ activeWorkspaceId: next.id, activeCollectionId: nextCollection.id, selectedEventId: get().events.find((event) => event.collectionId === nextCollection.id)?.id ?? null });
       return true;
@@ -1128,18 +1224,19 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     deleteCollection: async (id) => {
-      const target = get().collections.find((item) => item.id === id);
-      if (!target || get().collections.filter((item) => item.workspaceId === target.workspaceId).length <= 1) return false;
-      const eventIds = get().events.filter((event) => event.collectionId === id).map((event) => event.id);
-      for (const eventId of eventIds) await get().deleteEvent(eventId);
-      const relationIds = get().contentRelations.filter((relation) => relation.targetType === "collection" && relation.targetId === id).map((relation) => relation.id);
-      await db.transaction("rw", db.collections, db.contentRelations, db.settings, async () => {
-        await db.collections.delete(id);
-        await db.contentRelations.bulkDelete(relationIds);
-        await db.settings.bulkDelete(collectionSettingKeys(id));
+      const next = await db.transaction("rw", [...eventDeletionTables, db.collections, db.settings], async () => {
+        const target = await db.collections.get(id);
+        if (!target) return null;
+        const sibling = await db.collections.where("workspaceId").equals(target.workspaceId).filter(c => c.id !== id).first();
+        if (!sibling) return null;
+        const events = await db.events.where("collectionId").equals(id).toArray();
+        if (events.some(e => e.workspaceId && e.workspaceId !== target.workspaceId)) return null;
+        await removeEventRows(events.map(e => e.id));
+        await removeCollectionRows([id]);
+        await db.settings.put({ key: "activeCollectionId", value: sibling.id });
+        return sibling;
       });
-      const next = get().collections.find((item) => item.workspaceId === target.workspaceId && item.id !== id)!;
-      await db.settings.put({ key: "activeCollectionId", value: next.id });
+      if (!next) return false;
       await refreshFromDb();
       set({ activeCollectionId: next.id, selectedEventId: get().events.find((event) => event.collectionId === next.id)?.id ?? null });
       return true;
@@ -1532,24 +1629,26 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     deleteLibraryItem: async (id) => {
-      const item = get().contentLibraryItems.find((entry) => entry.id === id);
-      if (!item) return false;
-      const children = get().contentLibraryItems.filter((entry) => entry.parentId === id);
-      const referenced = get().eventContentNodes.some((node) => node.selections.some((selection) => selection.libraryItemId === id));
-      if (referenced || children.length) {
-        const ids = descendantIds(get().contentLibraryItems, id);
-        const affected = get().contentLibraryItems.filter((entry) => ids.has(entry.id));
-        await db.contentLibraryItems.bulkPut(affected.map((entry) => ({ ...entry, archived: true, updatedAt: new Date().toISOString() })));
-        await refreshFromDb();
-        return false;
-      }
-      const refs = get().assetRefs.filter((ref) => ref.targetType === "libraryItem" && ref.targetId === id);
-      await db.transaction("rw", db.contentLibraryItems, db.assetRefs, async () => {
-        await db.assetRefs.bulkDelete(refs.map((ref) => ref.id));
+      const removed=await db.transaction("rw",[db.contentLibraryItems,db.settings,db.eventContentNodes,db.templateNodes,db.assetRefs],async()=>{
+        const items=await db.contentLibraryItems.toArray();
+        if(!items.some(i=>i.id===id))return false;
+        // Check live rows, including empty groups bound by older template versions.
+        const linked=items.some(i=>i.parentId===id) || localWorkUses(id) ||
+          await db.eventContentNodes.filter(n=>n.config?.libraryGroupId===id || n.selections.some(s=>s.libraryItemId===id)).first() ||
+          await db.templateNodes.filter(n=>n.config?.libraryGroupId===id).first() ||
+          await db.settings.where("key").startsWith("studio.v1.").filter(row=>usedInWork(row.value,id)).first();
+        if(linked){
+          const ids=descendantIds(items,id);
+          const updatedAt=new Date().toISOString();
+          await db.contentLibraryItems.bulkPut(items.filter(i=>ids.has(i.id)).map(i=>({...i,archived:true,updatedAt})));
+          return false;
+        }
+        await db.assetRefs.filter(ref=>ref.targetType==="libraryItem"&&ref.targetId===id).delete();
         await db.contentLibraryItems.delete(id);
+        return true;
       });
       await refreshFromDb();
-      return true;
+      return removed;
     },
 
     moveLibraryItem: async (id, direction) => {
@@ -1723,48 +1822,34 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     attachAssetToContentNode: async (nodeId, assetId) => {
-      const node = get().eventContentNodes.find((item) => item.id === nodeId);
-      const asset = get().assets.find((item) => item.id === assetId);
-      if (!node || !asset || get().assetRefs.some((ref) => ref.assetId === assetId && ref.targetType === "contentNode" && ref.targetId === nodeId)) return;
-      await db.assetRefs.put({ id: createId("ref"), assetId, eventId: node.eventId, role: asset.kind, targetType: "contentNode", targetId: nodeId, createdAt: new Date().toISOString() });
+      await db.transaction("rw", db.assets, db.assetRefs, db.eventContentNodes, async () => {
+        const node = await db.eventContentNodes.get(nodeId);
+        const asset = await db.assets.get(assetId);
+        if (!node || !asset || await db.assetRefs.where("assetId").equals(assetId)
+          .filter(ref => ref.targetType === "contentNode" && ref.targetId === nodeId).first()) return;
+        await db.assetRefs.put({ id: createId("ref"), assetId, eventId: node.eventId, role: asset.kind, targetType: "contentNode", targetId: nodeId, createdAt: new Date().toISOString() });
+      });
       await refreshFromDb();
     },
 
-    uploadAssetToContentNode: async (nodeId, file) => {
-      const node = get().eventContentNodes.find((item) => item.id === nodeId);
-      if (!node) return;
-      const now = new Date().toISOString();
-      const kind = assetKind(file);
-      const asset: AssetRecord = { id: createId("asset"), kind, name: file.name, type: file.type || "application/octet-stream", size: file.size, category: kind === "document" ? "文档" : "未分类", tags: [], createdAt: now };
-      const ref: AssetReference = { id: createId("ref"), assetId: asset.id, eventId: node.eventId, role: kind, targetType: "contentNode", targetId: nodeId, createdAt: now };
-      await db.transaction("rw", db.assets, db.blobs, db.assetRefs, async () => {
-        await db.assets.put(asset);
-        await db.blobs.put({ id: asset.id, blob: file });
-        await db.assetRefs.put(ref);
-      });
+    uploadAssetToContentNode: async (targetId, file) => {
+      await addTargetFile("contentNode",targetId,file);
       await refreshFromDb();
     },
 
     attachAssetToLibraryItem: async (itemId, assetId) => {
-      const item = get().contentLibraryItems.find((entry) => entry.id === itemId);
-      const asset = get().assets.find((entry) => entry.id === assetId);
-      if (!item || !asset || get().assetRefs.some((ref) => ref.assetId === assetId && ref.targetType === "libraryItem" && ref.targetId === itemId)) return;
-      await db.assetRefs.put({ id: createId("ref"), assetId, eventId: "", role: asset.kind, targetType: "libraryItem", targetId: itemId, createdAt: new Date().toISOString() });
+      await db.transaction("rw", db.assets, db.assetRefs, db.contentLibraryItems, async () => {
+        const item = await db.contentLibraryItems.get(itemId);
+        const asset = await db.assets.get(assetId);
+        if (!item || !asset || await db.assetRefs.where("assetId").equals(assetId)
+          .filter(ref => ref.targetType === "libraryItem" && ref.targetId === itemId).first()) return;
+        await db.assetRefs.put({ id: createId("ref"), assetId, eventId: "", role: asset.kind, targetType: "libraryItem", targetId: itemId, createdAt: new Date().toISOString() });
+      });
       await refreshFromDb();
     },
 
-    uploadAssetToLibraryItem: async (itemId, file) => {
-      const item = get().contentLibraryItems.find((entry) => entry.id === itemId);
-      if (!item) return;
-      const now = new Date().toISOString();
-      const kind = assetKind(file);
-      const asset: AssetRecord = { id: createId("asset"), kind, name: file.name, type: file.type || "application/octet-stream", size: file.size, category: kind === "document" ? "文档" : "未分类", tags: [], createdAt: now };
-      const ref: AssetReference = { id: createId("ref"), assetId: asset.id, eventId: "", role: kind, targetType: "libraryItem", targetId: itemId, createdAt: now };
-      await db.transaction("rw", db.assets, db.blobs, db.assetRefs, async () => {
-        await db.assets.put(asset);
-        await db.blobs.put({ id: asset.id, blob: file });
-        await db.assetRefs.put(ref);
-      });
+    uploadAssetToLibraryItem: async (targetId, file) => {
+      await addTargetFile("libraryItem",targetId,file);
       await refreshFromDb();
     },
 
@@ -1876,7 +1961,7 @@ export const useAppStore = create<AppState>((set, get) => {
     deleteTimelineView: async (id) => {
       const target = get().timelineViews.find((view) => view.id === id);
       if (!target || target.builtIn) return false;
-      await db.timelineViews.delete(id);
+      await deleteLineDefault("defaultViewId",id);
       if (get().activeTimelineViewId === id) {
         set({ activeTimelineViewId: "view_all" });
         await db.settings.put({ key: "activeTimelineViewId", value: "view_all" });

@@ -1,0 +1,41 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),ts=require("typescript");
+function load(name,deps={}){
+  const source=fs.readFileSync("src/features/timeline/"+name+".ts","utf8");
+  const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+  const exports={};
+  new Function("exports","require",js)(exports,key=>{assert.ok(deps[key],key);return deps[key]});
+  return exports;
+}
+const {clearFilters,filterStory,storyMedia,storyItems}=load("storyScope",{"./eventMedia":load("eventMedia")});
+const first={id:"first",title:"夜行",description:"山谷",tags:["旅行"],collectionId:"c",date:"2025-08-02",eventType:"memory",categoryId:"cat",personId:"p",coverAssetId:"missing"};
+const second={...first,id:"second",title:"日记",contentType:"text",tags:[],collectionId:"d",eventType:"normal",personId:undefined,date:"2025-08-03"};
+const events=[first,second], rows=events.map((event,i)=>({event,link:{sortKey:String(i)}}));
+const assets=[{id:"a",kind:"image",captureDay:"2025-08-01"},{id:"b",kind:"video",eventId:"second"},{id:"c",kind:"image",eventId:"first"}];
+const refs=["first","first","other"].map(eventId=>({eventId,assetId:"a"}));
+refs.push({eventId:"first",assetId:"b",targetType:"libraryItem"});
+const snapshot=JSON.stringify({events,assets,refs,rows});
+const media=storyMedia(events,assets,refs);
+assert.deepEqual([...media.keys()],["first","second"]);
+assert.deepEqual(media.get("first").map(item=>item.id),["a","c"]);
+const render=(members,show=true)=>storyItems(rows,members,media,[{id:"c",name:"旅行"},{id:"d",name:"学校"}],{a:"photo",b:"video",c:"legacy"},show);
+const cards=render(events);
+assert.equal(cards[0].imageUrl,"photo");
+assert.equal(cards[0].count,2);
+assert.equal(cards[1].source,"学校");
+assert.equal(cards[1].videoUrl,"");
+assert.equal(cards[1].count,1);
+assert.equal(render(events,false)[0].imageUrl,"");
+assert.deepEqual(render([]),[]);
+assert.deepEqual(storyItems([],events,media,[],{}),[]);
+const select=(filter,view)=>filterStory(events,{...clearFilters,...filter},view);
+const view={id:"view_special",categoryIds:["cat"],tags:["旅行"],contentTypes:["holiday"]};
+assert.deepEqual(select({},view),[first]);
+assert.deepEqual(select({},{...view,id:"custom"}),[]);
+for(const filter of [{keyword:"旅行"},{keyword:"夜行"},{person:"p"},{start:"2025-08-02",end:"2025-08-02"}])
+  assert.deepEqual(select(filter),[first]);
+assert.deepEqual(select({category:"no"}),[]);
+assert.deepEqual(select({end:"2025-08-01"}),[]);
+assert.deepEqual(select({}),events);
+assert.equal(snapshot,JSON.stringify({events,assets,refs,rows}));
+console.log("T13 scope passed: member intersection, independent column, date/view/person/category filters, media fallback, legacy, privacy and no writes");

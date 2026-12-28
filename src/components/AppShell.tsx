@@ -1,3 +1,5 @@
+import { listenEventChanges } from "../lib/eventDecisions";
+import { hiddenEvent } from "../lib/eventPolicy";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Database, Download, Folder, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, Sun, X } from "lucide-react";
@@ -15,7 +17,16 @@ export function AppShell() {
   const [managerOpen, setManagerOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarPreference, setDesktopCollapsed] = useState(() => localStorage.getItem("lifeWorkshop.sidebarCollapsed"));
-  const { theme, setTheme, openCreateEvent, events, assets, workspaces, collections, activeWorkspaceId, activeCollectionId, setActiveWorkspace, setActiveCollection, timelineOrientation } = useAppStore();
+  const { theme, setTheme, openCreateEvent, events:allEvents, assets, workspaces, collections, activeWorkspaceId, activeCollectionId, setActiveWorkspace, setActiveCollection, timelineOrientation } = useAppStore();
+  useEffect(()=>listenEventChanges(rows=>{
+    const incoming=new Map(rows.map(r=>[r.id,r]));
+    useAppStore.setState(({events})=>({events:events.map(item=>{
+      const row=incoming.get(item.id);
+      return row && row.collectionId===item.collectionId && row.workspaceId===item.workspaceId &&
+        row.updatedAt>=item.updatedAt ? row : item;
+    })}));
+  }),[]);
+  const events = allEvents.filter(e=>!hiddenEvent(e));
   const desktopCanvas = !touchUi && location.pathname === "/timeline" && timelineOrientation === "horizontal";
   const desktopCollapsed = sidebarPreference === null ? desktopCanvas : sidebarPreference === "true";
   const immersiveCanvas = touchUi && location.pathname === "/timeline" && timelineOrientation === "horizontal";

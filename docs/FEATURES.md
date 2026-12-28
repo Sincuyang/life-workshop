@@ -1,5 +1,23 @@
 # 能力与证据索引
 
+## 岁数卡、重要事件与均匀排列 · 5173 本地整合
+
+- 岁数卡按周岁精确查找。输入四位年份会列出与该年相交的年龄段。只看有记录、封面、数量、详情共用当前栏目的日常时间轴规则，隐藏、取消、未发生、过期待确认和已过期普通记录不会计入。未标注旧记录保留，管理入口仍能找回隐藏项。
+- 首页和时间轴筛选入口使用相同的重要事件编辑弹窗，切换和关闭有未保存提醒。这里操作独立的重要事项。
+- 底部轴、单绳和多绳墙的均匀排列可选择三档照片大小与间距，也能继续手调。保存沿用原展示方案。严格时间比例没有预设选择器。
+
+## 近期安排与回忆归档的云同步 · 5173 本地集成
+
+在 /sync 点击「测试连接」确认 v2 事件保护。遇到旧服务、不能确认停用旧协议或上传回执异常时，本轮停止并保留同步进度。请核对服务版本后重试。旧设备须升级才能同步。独立相册、时间线、标签关系、新版素材字段仍受原同步限制。详见 [Worker 合约](../cloudflare-sync/README.md)。
+
+## 横向编辑时间线 · K56
+
+靠得太近或偏离日期过远的记录可以按日期收纳。点聚合卡查看列表和打开编辑，也可展开全部、恢复聚合。收纳和缩放不改写记录的原日期或手动摆放坐标。
+
+## 展示卡片 · K54、K55
+
+底部时间轴、单绳和多绳照片墙保留记录图形，多个图形限量预览。均匀排列根据视区控制卡片大小和间距，缩放保留关注位置。严格时间比例继续独立计算。
+
 “有实现”表示 App 路由及相应代码可定位，不代表整条交互、上线或多设备验证通过。自动测试实际执行范围见 [状态](CURRENT_STATE.md)。缺陷单列 [问题表](KNOWN_ISSUES.md)。
 
 | 路由 | 有实现的范围 | 检查起点 |
@@ -10,11 +28,12 @@
 | `/insights` | 传入 store 全部事件和区间，未按当前栏目预筛；热力、专注、心情，范围 30/90/365 天和全部 | InsightsPage、analytics/timeAnalysis |
 | `/library` | 文件导入、筛选、元信息与事件关联；详情列出画布/附件/时间轴设计引用，被引用的素材不可删除，“仅未使用”同时排除 settings 引用 | AssetLibraryPage、store、lib/assetUsage |
 | `/search` | 事件、素材、栏目、工作空间检索和收藏 | SearchPage，不承诺搜索每个画布字段 |
-| `/materials` | 分类、发布模板、本地市场、导入导出与安装 | MaterialsPage、Market、lib/market |
+| `/materials` | 人生素材箱统一管理内容库、事件分类、已发布模板、市场和创作工作流，支持素材结构包和作品蓝图导入导出 | MaterialsPage、CreativeRecipes、MaterialExchange、Market |
 | `/categories`、`/templates` | 旧路径重定向至素材管理对应 tab | App |
-| `/content-library` | 内容分组、选项与字段 | ContentLibraryPage、ContentFieldEditor |
+| `/content-library` | 兼容旧链接，转到 /materials?tab=library，可管理分组、选项、字段并查看使用位置 | MaterialsPage、ContentLibraryPage、ContentFieldEditor |
 | `/events/:eventId` | 事件内容树、选项与保存结构 | EventContentWorkspace |
-| `/studio` | 12 类主题、空白或预设、8 种布局、9 套样式、素材、蓝图与手动 AI 助手 | Studio、TopicCreator、StudioTools、StudioBox、Assistant、lib/studio |
+| `/studio` | 12 类主题、空白或预设、8 种布局、9 套样式、素材、蓝图、工作流套用与另存、手动 AI 助手 | Studio、TopicCreator、StudioTools、StudioBox、WorkflowBuilder、Assistant、lib/studio |
+| /studio?arrange=1 | 拖放卡片、图形、素材与事件，套用工作流生成独立项目或将编排另存为模板 | features/arrangement、WorkflowBuilder |
 | `/backup` | 完整备份校验、追加和覆盖恢复；追加会复制主题画布/艺术方案/人物/档案到新栏目，并重映射事件、素材、人物引用与市场安装副本（K02、D07） | BackupPage、backup、lib/mergeSettings |
 | `/sync` | 配置、测试连接、增量同步及冲突处理 | CloudSyncPage、sync、cloudflare-sync |
 | `/download` | PWA 安装指引与 APK 外链 | DownloadPage、pwa，外链内容未核 |

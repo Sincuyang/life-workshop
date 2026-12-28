@@ -5,9 +5,14 @@ import { MapPin, SmilePlus } from "lucide-react";
 import { lifeTypes, type LifeKind } from "../lib/life";
 import { Flag, Star } from "lucide-react";
 import { localDateValue } from "../lib/localDate";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useRef, type FormEvent } from "react";
 import { AlarmClock, Award, FileText, Heart, ImagePlus, Sun, Timer, Trash2 } from "lucide-react";
 import { useAppStore } from "../store";
+import { eventPolicy, newEventPolicy, policyKeys, type EventPolicyFields as Policy } from "../lib/eventPolicy";
+import { reschedule } from "../lib/eventDecisions";
+import { readShelf } from "../lib/memory/albumRepository";
+import { active } from "../lib/memory/schema";
+import { EventPolicyFields } from "./EventPolicyFields";
 import type { EventCategory, EventContentType, EventMediaMode, EventMood, SpecialEventConfig, TimelineEventType } from "../types";
 import { countdownThemeLabels, holidayTypeLabels, specialEventTypeMeta } from "../features/timeline/specialEvents";
 import { Button } from "./ui/button";
@@ -57,6 +62,8 @@ export function EventDialog() {
   const [contentType, setContentType] = useState<EventContentType>("mixed");
   const [eventType, setEventType] = useState<TimelineEventType>("normal");
   const [specialConfig, setSpecialConfig] = useState<SpecialEventConfig>({});
+  const [policyPatch, setPolicyPatch] = useState<Policy>({});
+  const basis = useRef(editing);
   const [mood, setMood] = useState<EventMood | undefined>();
   const [focusScore, setFocusScore] = useState<number | undefined>();
   const [mediaMode, setMediaMode] = useState<EventMediaMode>("video");
@@ -69,6 +76,8 @@ export function EventDialog() {
 
   useEffect(() => {
     if (!editorOpen) { setFiles([]); return; }
+    basis.current = editing;
+    setPolicyPatch(editingEventId ? {} : newEventPolicy());
     setTitle(editing?.title ?? "");
     setDescription(editing?.description ?? "");
     setDate(editing?.date ?? draftDate ?? localDateValue());
@@ -87,7 +96,14 @@ export function EventDialog() {
     setQuickAvailable(!editing && !draftType && (smallScreen() || draftPhotos.length > 0));
     setMobileQuick(!editing && !draftType && (smallScreen() || draftPhotos.length > 0));
     setError("");
-  }, [editorOpen, editing, draftPhotos, draftDate,draftType,draftPerson]);
+  }, [editorOpen, editingEventId, draftPhotos, draftDate,draftType,draftPerson]);
+
+  const draftPolicy = {
+    agendaPreference: editing?.agendaPreference,
+    archivePolicy: editing?.archivePolicy,
+    occurrenceStatus: editing?.occurrenceStatus,
+    ...policyPatch, date, eventType, specialConfig,
+  };
 
   const availableTemplates = eventTemplates.filter((template) => template.status === "active" && template.publishedVersionId);
   const templateRoots = templateVersionId ? templateNodes.filter((node) => node.templateVersionId === templateVersionId && node.parentId === null).sort((a, b) => a.order - b.order) : [];
@@ -133,10 +149,17 @@ export function EventDialog() {
     setFiles(current => [...current, ...valid]);
   }
 
+  const submitting = useRef(false);
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    if (saving) return;
+    if (saving || submitting.current) return;
+    if (editingEventId && (!editing || !basis.current || editing.id !== basis.current.id ||
+      editing.title !== basis.current.title || editing.date !== basis.current.date ||
+      editing.specialConfig?.endDate !== basis.current.specialConfig?.endDate ||
+      policyKeys.some(key => editing[key] !== basis.current?.[key]))) {
+      return setError("记录已变化，请重新打开并核对日期、标题和安排。");
+    }
     const photoOnly = !editing && !title.trim() && eventType === "normal" && files.some(file => file.type.startsWith("image/"));
     const fallback = eventType==="bond"?specialConfig.bond||"共同回忆":eventType === "life" && specialConfig.lifeKind !== "custom" ? lifeTypes[specialConfig.lifeKind ?? "love"] :
       eventType === "memory" ? description.trim().slice(0,24) || "重要瞬间" : "";
@@ -144,27 +167,54 @@ export function EventDialog() {
     if (!date) return setError("请选择真实日期。");
     if (files.some((file) => file.size > 25 * 1024 * 1024)) return setError("单个文件不能超过 25 MB。");
     if (eventType === "holiday" && specialConfig.endDate && specialConfig.endDate < date) return setError("假期结束日期不能早于开始日期。");
+    submitting.current = true;
     setSaving(true);
     try {
+      // Save only the fields intentionally changed. Editing an old title must not confirm a fact.
+      const decision = { ...policyPatch };
+      if (editing && date !== editing.date && !decision.occurrenceStatus) {
+        const changes = reschedule(editing, date);
+        if (!changes) {
+          setDate(editing.date);
+          if (eventType === "holiday") setSpecialConfig(config => ({ ...config, endDate: editing.specialConfig?.endDate }));
+          return;
+        }
+        Object.assign(decision, changes);
+      }
+      if (eventPolicy({ ...draftPolicy, ...decision }, localDateValue()).conflict) {
+        if (!window.confirm("未来日期不能标为已发生或未发生。改为待确认并重新计划吗？")) return;
+        decision.occurrenceStatus = "pending";
+      }
+      if (editing?.occurrenceStatus === "occurred" &&
+        (decision.occurrenceStatus === "notOccurred" || decision.occurrenceStatus === "cancelled")) {
+        const shelf = await readShelf(useAppStore.getState().activeWorkspaceId);
+        const timelines = new Set(shelf.timelines.filter(active).map(line => line.id));
+        const count = shelf.entries.filter(link => active(link) && link.eventId === editing.id && timelines.has(link.timelineId)).length;
+        if (!window.confirm(`确认更正「${editing.title}」的状态？它将退出所属栏目的普通时间轴和自动回忆，另有关联时间线 ${count} 条。记录和素材仍完整保留。`)) return;
+        if (useAppStore.getState().events.find(row => row.id === editing.id)?.updatedAt !== editing.updatedAt) {
+          return setError("确认期间记录已更新，请重新核对。");
+        }
+      }
       const normalizedSpecial: SpecialEventConfig | undefined = (eventType==="bond"||eventType==="identity")?specialConfig:eventType==="place" ? {landmark:specialConfig.landmark,placeStatus:specialConfig.placeStatus??"想去",glyph:specialConfig.glyph} : eventType==="activity" ? {clock:specialConfig.clock,glyph:specialConfig.glyph?.trim()||"⭐",display:specialConfig.display??"图文"} : eventType === "normal" ? undefined : eventType === "anniversary" ? { yearly: Boolean(specialConfig.yearly) } : eventType === "holiday" ? { endDate: specialConfig.endDate && specialConfig.endDate >= date ? specialConfig.endDate : date, holidayType: specialConfig.holidayType ?? "other" } : eventType === "deadline" ? { dueTime: specialConfig.dueTime || "18:00", reminderMinutes: specialConfig.reminderMinutes ?? 60, completed: Boolean(specialConfig.completed) } : eventType === "countdown" ? { targetTime: specialConfig.targetTime || "00:00", countdownTheme: specialConfig.countdownTheme ?? "blue", keepAfterArrival: specialConfig.keepAfterArrival !== false } : eventType === "life" ? {lifeKind:specialConfig.lifeKind ?? "love"} : eventType === "memory" ? {} : { stage: specialConfig.stage?.trim() || undefined };
       const input = {personId:personId||undefined, title: photoOnly ? date + " 的照片" : title.trim() || fallback, description: description.trim(), date, category, categoryId: eventCategories.find((item) => item.name === category)?.id, tags: parseTags(tags), files, templateVersionId: eventType === "normal" && templateVersionId ? templateVersionId : undefined, templateRootIds: eventType === "normal" && templateVersionId ? templateRootIds : undefined, contentType: photoOnly ? "image" as const : contentType, eventType, specialConfig: normalizedSpecial, mood, focusScore, mediaMode: videoAssets.length || files.some((file) => file.type.startsWith("video/")) ? mediaMode : undefined };
       if (editing) {
         const patch = {personId:input.personId, title: input.title, description: input.description, date: input.date, category: input.category, categoryId: input.categoryId, tags: input.tags, contentType, eventType, specialConfig: normalizedSpecial, mood, focusScore, mediaMode: input.mediaMode };
-        if (files.length) await addAssets(editing.id, files,patch);
-        else await editEvent(editing.id,patch);
+        if (files.length) await addAssets(editing.id, files, { ...patch, ...decision });
+        else await editEvent(editing.id, { ...patch, ...decision });
       } else {
-        await createEvent({...input,position:draftPosition});
+        await createEvent({...input, ...newEventPolicy(decision), position:draftPosition});
       }
       closeEditor();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "保存失败，请重试。");
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   }
 
   return (
-    <Dialog open={editorOpen} onOpenChange={(open) => !open && closeEditor()}>
+    <Dialog open={editorOpen} onOpenChange={(open) => !open && !saving && closeEditor()}>
       <DialogContent data-event-entry onOpenAutoFocus={e => { if (smallScreen()) e.preventDefault(); }} className="max-md:bottom-0 max-md:top-auto max-md:w-full max-md:max-w-none max-md:translate-y-0 max-md:rounded-b-none">
         <form onSubmit={submit} className="event-entry-form">
           <DialogHeader>
@@ -172,7 +222,6 @@ export function EventDialog() {
             <DialogDescription className={compact ? "sr-only" : ""}>选择日期，添加文字或照片，保存到当前时间线。</DialogDescription>
           </DialogHeader>
           <div className="scrollbar-thin min-h-0 grid grid-cols-1 max-h-[60vh] gap-4 overflow-auto px-6 py-5">
-            {error && <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
             {compact && <label className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-primary/40 bg-accent/50 text-sm font-medium text-primary">
               <ImagePlus size={20}/>{files.length ? "继续添加照片" : "从相册添加照片"}
               <input data-quick-photos type="file" accept="image/*" multiple className="sr-only" onChange={e => addFiles(e.currentTarget)}/>
@@ -187,7 +236,7 @@ export function EventDialog() {
                 {typeOptions.map((option) => { const Icon = option.icon; const meta = specialEventTypeMeta[option.value]; return <button key={option.value} type="button" data-event-type-option={option.value} onClick={() => chooseEventType(option.value)} className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors ${eventType === option.value ? "border-primary bg-accent text-accent-foreground" : "bg-background hover:bg-secondary"}`}><Icon className="mt-0.5 h-4 w-4 shrink-0" /><span className="min-w-0"><strong className="block text-xs font-medium">{meta.label}</strong><span className="mt-0.5 block truncate text-[9px] opacity-65">{meta.description}</span></span></button>; })}
               </div>
             </div>
-            {eventType === "anniversary" && <div className="rounded-lg border bg-background p-3"><label className="flex items-center gap-2 text-sm"><input data-anniversary-yearly type="checkbox" checked={Boolean(specialConfig.yearly)} onChange={(event) => setSpecialConfig((current) => ({ ...current, yearly: event.target.checked }))} /><span>每年重复这个纪念日</span></label><p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">开启后会自动计算下一次纪念日和周年数；2 月 29 日在非闰年按 2 月 28 日展示。</p></div>}
+            {eventType === "anniversary" && <div className="rounded-lg border bg-background p-3"><label className="flex items-center gap-2 text-sm"><input data-anniversary-yearly type="checkbox" checked={Boolean(specialConfig.yearly)} onChange={(event) => setSpecialConfig((current) => ({ ...current, yearly: event.target.checked }))} /><span>每年重复这个纪念日</span></label><p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">2 月 29 日在非闰年的倒计时按 2 月 28 日展示，近期安排会提醒下一个真实的 2 月 29 日。</p></div>}
             {eventType === "holiday" && <div className="grid grid-cols-2 gap-3 rounded-lg border bg-background p-3"><label className="grid gap-1.5 text-xs font-medium">结束日期<input data-holiday-end type="date" min={date} max="2100-12-31" value={specialConfig.endDate ?? date} onChange={(event) => setSpecialConfig((current) => ({ ...current, endDate: event.target.value }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none" /></label><label className="grid gap-1.5 text-xs font-medium">假期类型<select data-holiday-type value={specialConfig.holidayType ?? "other"} onChange={(event) => setSpecialConfig((current) => ({ ...current, holidayType: event.target.value as SpecialEventConfig["holidayType"] }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none">{Object.entries(holidayTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label></div>}
             {eventType === "deadline" && <div className="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-3"><label className="grid gap-1.5 text-xs font-medium">截止时间<input data-deadline-time type="time" value={specialConfig.dueTime ?? "18:00"} onChange={(event) => setSpecialConfig((current) => ({ ...current, dueTime: event.target.value }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none" /></label><label className="grid gap-1.5 text-xs font-medium">提醒<select value={specialConfig.reminderMinutes ?? 60} onChange={(event) => setSpecialConfig((current) => ({ ...current, reminderMinutes: Number(event.target.value) }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none"><option value={0}>不提醒</option><option value={30}>提前 30 分钟</option><option value={60}>提前 1 小时</option><option value={180}>提前 3 小时</option><option value={1440}>提前 1 天</option></select></label><label className="flex items-end gap-2 pb-2 text-xs font-medium"><input type="checkbox" checked={Boolean(specialConfig.completed)} onChange={(event) => setSpecialConfig((current) => ({ ...current, completed: event.target.checked }))} />已完成</label></div>}
             {eventType === "countdown" && <div className="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-2"><label className="grid gap-1.5 text-xs font-medium">目标时间<input data-countdown-time type="time" value={specialConfig.targetTime ?? "00:00"} onChange={(event) => setSpecialConfig((current) => ({ ...current, targetTime: event.target.value }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none" /></label><label className="grid gap-1.5 text-xs font-medium">主题颜色<select data-countdown-theme value={specialConfig.countdownTheme ?? "blue"} onChange={(event) => setSpecialConfig((current) => ({ ...current, countdownTheme: event.target.value as SpecialEventConfig["countdownTheme"] }))} className="h-9 rounded-lg border bg-card px-2.5 text-xs outline-none">{Object.entries(countdownThemeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="flex items-center gap-2 text-xs sm:col-span-2"><input type="checkbox" checked={specialConfig.keepAfterArrival !== false} onChange={(event) => setSpecialConfig((current) => ({ ...current, keepAfterArrival: event.target.checked }))} />目标日到达后继续保留到达状态卡片</label></div>}
@@ -229,6 +278,7 @@ export function EventDialog() {
                 </select>
               </label>}
             </div>
+            <EventPolicyFields value={draftPolicy} onChange={patch => setPolicyPatch(current => ({ ...current, ...patch }))}/>
             <label className={`grid gap-1.5 text-sm font-medium ${compact ? "hidden" : ""}`}>
               描述
               <textarea className="min-h-24 resize-y rounded-lg border bg-background px-3 py-2 text-sm leading-6 outline-none focus:ring-2 focus:ring-ring" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} placeholder="这件事发生了什么，为什么值得留下？" />
@@ -285,10 +335,11 @@ export function EventDialog() {
 
 
           </div>
-          <DialogFooter>
+          <DialogFooter className="flex-wrap">
+            {error && <div role="alert" className="w-full text-sm text-destructive">{error}</div>}
             {!editing && quickAvailable && <button type="button" data-toggle-event-advanced className="mr-auto min-h-10 px-1 text-sm font-medium text-primary" onClick={() => setMobileQuick(value => !value)}>{compact ? "更多设置" : "快速记录"}</button>}
-            <Button type="button" variant="secondary" onClick={closeEditor}>取消</Button>
-            <Button type="submit" disabled={saving}>{saving ? "正在保存…" : editing ? "保存修改" : compact ? "保存" : "创建事件"}</Button>
+            <Button type="button" variant="secondary" disabled={saving} onClick={closeEditor}>取消</Button>
+            <Button type="submit" disabled={saving}>{saving ? "正在保存…" : policyPatch.occurrenceStatus === "occurred" ? "保存为已发生" : editing ? "保存修改" : compact ? "保存" : "创建事件"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -1,54 +1,71 @@
-import { anchoredLens, clamp, inverse, limits, nearest, type Lens, type MemoryRow, type Metrics } from "./memoryProjection";
+import { evenCardBox, anchoredLens, clamp, inverse, limits, nearest, type Lens, type MemoryRow, type Metrics } from "./memoryProjection";
 
 /** Local to a single read-only view. Never publishes editor camera changes. */
 export class MemoryCamera {
   lenses: Lens[];
+  // A located photo may sit off-centre when the row is at its first or last page.
+  focus?: number;
   active = 0;
   scroll = 0;
   constructor(public rows: MemoryRow[], public m: Metrics, public linked: boolean, focus?: string) {
     this.lenses = rows.map((row,i) => {
       const match = focus ? row.items.findIndex(item => item.id === focus) : -1;
       if (match >= 0) this.active = i;
-      const index = match >= 0 ? match : Math.floor(row.items.length / 2);
+      const index = match >= 0 ? match : m.strict ? Math.floor(row.items.length / 2) : (row.items.length-1)/2;
       return {center: m.strict ? row.items[index].u! : index, zoom: m.initial};
     });
     if (rows.length) {
       this.reveal(this.active);
-      this.set(this.lens);
+      this.set(this.lens,focus && !m.strict && this.row.items[this.lens.center]?.id===focus ? this.lens.center : undefined);
     }
   }
   get lens() { return this.lenses[this.active]; }
   get row() { return this.rows[this.active]; }
   get maxScroll() { return Math.max(0,this.rows.length*this.m.rowHeight-this.m.height); }
-  get index() { return nearest(this.row.items, this.lens.center, this.m.strict); }
+  get index() { return this.focus ?? nearest(this.row.items, this.lens.center, this.m.strict); }
+  activate(i:number) {
+    if(this.active!==i)this.focus=undefined;
+    this.active=i;
+  }
   reveal(i: number) {
-    this.active = i;
+    this.activate(i);
     this.scroll = Math.min(this.maxScroll, i*this.m.rowHeight);
   }
   rowAt(y:number) {
     return clamp(Math.floor((this.scroll+y)/this.m.rowHeight),0,this.rows.length-1);
   }
-  set(next: Lens) {
-    const apply = (i: number) => {
-      const [low,high] = limits(this.rows[i],this.m.strict);
-      this.lenses[i] = {center:clamp(next.center,low,high),zoom:clamp(next.zoom,this.m.min,this.m.max)};
-    };
+  frame(i:number,next:Lens):Lens {
+    const zoom=clamp(next.zoom,this.m.min,this.m.max);
+    const [low,high]=limits(this.rows[i],this.m.strict);
+    const box=evenCardBox(this.m,zoom);
+    if(!box)return {center:clamp(next.center,low,high),zoom};
+    // Pack to the viewport edge with a little room for the tilted corners.
+    const inset=Math.min(high/2,Math.max(0,(this.m.width-box.width-36)/(2*zoom)));
+    return {center:clamp(next.center,inset,high-inset),zoom};
+  }
+  set(next: Lens,focus?:number) {
+    this.focus=focus;
+    const apply = (i: number) => { this.lenses[i]=this.frame(i,next); };
     if (this.linked) this.rows.forEach((_,i)=>apply(i));
     else apply(this.active);
   }
   zoom(value: number, x=this.m.width/2, anchor=inverse(x,this.lens,this.m.width)) {
     const z = clamp(value,this.m.min,this.m.max);
-    this.set(anchoredLens(anchor,x,this.m.width,z,limits(this.row,this.m.strict)));
+    if(this.focus!==undefined && z===this.lens.zoom && Math.abs(anchor-inverse(x,this.lens,this.m.width))<1e-8)return;
+    if(this.focus!==undefined && x===this.m.width/2) this.set({center:this.focus,zoom:z},this.focus);
+    else this.set(anchoredLens(anchor,x,this.m.width,z,limits(this.row,this.m.strict)));
   }
   pan(delta:number, vertical:boolean) {
     if (vertical) {
       const old = this.scroll;
       this.scroll = clamp(old-delta,0,this.maxScroll);
-      this.active = this.rowAt(Math.min(this.m.rowHeight*.65,this.m.height/2));
+      if(old!==this.scroll)this.activate(this.rowAt(Math.min(this.m.rowHeight*.65,this.m.height/2)));
       return old !== this.scroll;
     }
     const {center,zoom} = this.lens;
-    this.set({center:center-delta/zoom,zoom});
+    const next={center:center-delta/zoom,zoom};
+    if(!this.m.strict && this.frame(this.active,next).center===center)return false;
+    this.set(next);
     return this.lens.center !== center;
   }
 }
@@ -85,7 +102,7 @@ export function bindMemoryGestures(el: HTMLElement, camera: MemoryCamera, paint:
     if(e.button!==0||pointers.size>=2)return;
     stop();
     const p=point(e);
-    if(!pointers.size){dragged=false;camera.active=camera.rowAt(p.y);redraw();}
+    if(!pointers.size){dragged=false;camera.activate(camera.rowAt(p.y));redraw();}
     pointers.set(e.pointerId,p);begin();
   }
   function move(e:PointerEvent) {
@@ -131,9 +148,9 @@ export function bindMemoryGestures(el: HTMLElement, camera: MemoryCamera, paint:
     if(camera.m.wall&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&Math.abs(e.deltaY)>=Math.abs(e.deltaX)){
       camera.pan(-e.deltaY*factor,true);
     }else{
-      camera.active=camera.rowAt(e.clientY-rect.top);
+      camera.activate(camera.rowAt(e.clientY-rect.top));
       if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))camera.pan(-(e.deltaX||e.deltaY)*factor,false);
-      else camera.zoom(camera.lens.zoom*Math.exp(-clamp(e.deltaY*factor,-240,240)*.0027),e.clientX-rect.left);
+      else camera.zoom(camera.lens.zoom*Math.exp(-clamp(e.deltaY*factor,-240,240)*(camera.m.strict?.0027:.00135)),e.clientX-rect.left);
     }
     redraw();
   }

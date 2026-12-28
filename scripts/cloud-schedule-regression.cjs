@@ -14,13 +14,14 @@ function load(file, modules = {}) {
   return exports;
 }
 const schedule = load("schedule.ts");
-let tick, calls = 0, conflict = false;
+let tick, calls = 0, conflict = false, restorePaused = false;
 global.window = { setInterval: fn => { tick = fn; }, setTimeout() {}, addEventListener() {} };
 global.document = { visibilityState: "visible", addEventListener() {} };
 Object.defineProperty(global, "navigator", { value: { onLine: true }, configurable: true });
 const runtime = load("CloudSyncRuntime.tsx", {
   react: { useEffect: fn => fn() },
   "./schedule": schedule,
+  "../lib/portableWorkspace": { restorePaused: () => restorePaused },
   "./cloudflare": {
     loadCloudflareSyncConfig: () => ({}),
     loadLastCloudflareSyncResult: () => conflict ? { status:"conflict" } : null,
@@ -47,6 +48,20 @@ async function test() {
   schedule.pauseOnLimit(500,"KV put() limit exceeded for the day",null);
   now+=21*3600000; assert.equal(schedule.autoSyncDue(),false);
   now+=3600000; assert.equal(schedule.autoSyncDue(),true);
+  // The legacy checkout predates portable restores. For a candidate carrying
+  // that module, an otherwise due tick must block until explicit confirmation.
+  if (fs.existsSync("src/lib/portableWorkspace.ts")) {
+    restorePaused = true;
+    tick();
+    assert.equal(calls,48,"no automatic request while restoration is paused");
+    assert.equal(schedule.autoSyncDue(),true,"blocked ticks must not advance the clock");
+    restorePaused = false;
+    tick();
+    assert.equal(calls,49,"resume the due request after confirmation");
+    tick();
+    assert.equal(calls,49,"one restoration acknowledgment cannot double-dispatch");
+    console.log("Restore pause and explicit resume passed");
+  }
   console.log("48 automatic runs/day, visibility, manual mode, conflicts and cooldown passed");
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});

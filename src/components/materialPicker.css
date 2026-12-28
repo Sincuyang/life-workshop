@@ -1,0 +1,111 @@
+.mp-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  color: hsl(var(--foreground));
+  font-size: 13px;
+}
+.mp-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid hsl(var(--border));
+  padding-inline: 10px;
+  border-radius: 12px;
+  color: hsl(var(--muted-foreground));
+  background: hsl(var(--background));
+}
+.mp-search input {
+  flex: 1; width: 0; min-width: 0; min-height: 40px;
+  color: hsl(var(--foreground)); font-size: 13px; background: transparent; outline: none;
+}
+.mp-search:focus-within, .mp-picker button:focus-visible {
+  outline: 2px solid hsl(var(--ring)); outline-offset: -2px;
+}
+.mp-path, .mp-path > span, .mp-row, .mp-pick {
+  display: flex; align-items: center; min-width: 0; gap: 4px;
+}
+.mp-path {
+  flex-wrap: wrap; color: hsl(var(--muted-foreground)); font-size: 12px;
+  max-height: 78px; overflow-y: auto;
+}
+.mp-path button {
+  max-width: 100%; text-align: left; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; border-radius: 8px; padding: 6px; min-height: 34px;
+}
+.mp-path button:hover, .mp-grip:hover {background: hsl(var(--secondary))}
+.mp-path > :last-child {color: hsl(var(--primary)); font-weight: 600}
+.mp-list {min-height: 0; overflow-y: auto; overscroll-behavior: contain}
+.mp-row {border-radius: 12px; gap: 0; margin-bottom: 3px}
+.mp-row:hover {background: hsl(var(--secondary) / .72)}
+.mp-row[data-picked=true] {color: hsl(var(--primary)); background: hsl(var(--accent))}
+.mp-picker .mp-pick {
+  flex: 1; gap: 9px; padding: 8px; text-align: left; min-height: 54px;
+  border-radius: inherit; color: inherit;
+}
+.mp-picker svg {flex-shrink: 0}
+.mp-thumbnail {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px;
+  background: hsl(var(--accent)); color: hsl(var(--primary));
+  border-radius: 9px; overflow: hidden;
+}
+.mp-thumbnail :is(img,video) {width: 100%; height: 100%; object-fit: cover; pointer-events: none}
+.mp-copy {display: grid; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.45}
+.mp-copy strong {font-weight: 600; font-size: 13px}
+.mp-copy :is(span,small) {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; color: hsl(var(--muted-foreground)); font-size: 12px;
+}
+.mp-grip {
+  flex: none; min-height: 44px; width: 34px; display: grid; place-items: center;
+  touch-action: none; cursor: grab; color: hsl(var(--muted-foreground)); border-radius: 8px;
+}
+.mp-hint {padding: 24px 8px; color: hsl(var(--muted-foreground)); text-align: center; font-size: 13px}
+[data-content-library-page], [data-event-content-workspace] {
+  container-type: inline-size; min-width: 0; width: 100%; flex-wrap: wrap;
+  --library-panel-height: min(48%, clamp(215px, 42dvh, 320px));
+}
+[data-content-library-page] .mp-library-sidebar {min-height: 0; height: 100%; overflow-y: auto}
+[data-content-library-page] .mp-library-sidebar > div:nth-child(2) {min-height: 92px}
+[data-content-library-page] .mp-library-sidebar > label {flex-shrink: 0}
+[data-content-library-page] > main, [data-event-content-workspace] > main {height: 100%; min-height: 0}
+[data-content-library-page] .mp-thumbnail {width: 30px; height: 30px}
+[data-content-library-page] .mp-copy {min-width: 0; text-align: left}
+[data-content-library-page] main, [data-event-content-workspace] main {overflow-wrap: anywhere}
+[data-content-library-page] .mp-detail {
+  display: grid; grid-template-columns: minmax(0, 1fr); max-width: 1040px; margin-inline: auto;
+  gap: 16px; padding: 20px;
+}
+.mp-detail > *, .mp-detail [data-content-fields] input {min-width: 0}
+[data-event-content-workspace] .mp-picker {max-height: min(390px,62dvh)}
+@container (min-width: 1050px) {
+  [data-content-library-page] .mp-detail {grid-template-columns: minmax(0,1fr) 265px}
+}
+@container (max-width: 710px) {
+  [data-content-library-page] .mp-library-sidebar, [data-event-content-workspace] > aside {
+    flex: 0 0 100%; width: 100%; height: var(--library-panel-height); overflow-y: auto;
+    border-right: none; border-bottom: 1px solid hsl(var(--border));
+  }
+  [data-content-library-page] > main, [data-event-content-workspace] > main {
+    flex: 0 0 100%; width: 100%; height: calc(100% - var(--library-panel-height));
+  }
+  [data-event-content-workspace] [data-event-content-tree] {min-height: 84px}
+  [data-content-library-page] .mp-detail {padding: 12px; gap: 12px}
+  [data-content-library-page] .mp-library-head > div > button {min-height: 32px}
+  [data-content-library-page] [data-content-fields] > div:last-child,
+  [data-event-content-workspace] [data-content-fields] > div:last-child {
+    grid-template-columns: minmax(0,1fr) auto;
+  }
+  [data-content-library-page] [data-content-fields] input[placeholder="新字段名称"],
+  [data-event-content-workspace] [data-content-fields] input[placeholder="新字段名称"] {grid-column: 1/-1}
+  .mp-library-sidebar .mp-library-head {padding: 8px}
+  .mp-library-sidebar button, .mp-library-sidebar input:not([type=checkbox]),
+  .mp-detail button, .mp-detail select {min-height: 40px}
+  [data-event-content-workspace] > main > div {padding: 12px}
+  [data-event-content-workspace] [data-selection-id] > div {grid-template-columns: minmax(0,1fr); flex-wrap: wrap}
+}
+
