@@ -4,11 +4,13 @@
 
 ## Android 下载
 
-**[下载 Android 全屏版 APK（5.84 MiB）](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.0-fullscreen-debug.apk)** · [SHA-256 校验文件](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.0-fullscreen-debug.apk.sha256) · [更新说明与历史版本](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0)
+**[下载 Android 0.4.1 APK（5.84 MiB）](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.1-mobile-debug.apk)** · [SHA-256 校验文件](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.1-mobile-debug.apk.sha256) · [更新说明与历史版本](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0)
 
-v0.4.0（3） · 2026-12-30 · Android 6.0 及以上 · Debug 体验包
+v0.4.1（4） · 2026-12-30 · Android 6.0 及以上 · Debug 体验包
 
-从底栏「时间线」进入展示，从侧栏「时间线」进入编辑。手机竖屏展示时，常用工具和滑块集中在右侧。横屏编辑或展示时，点「全屏」收起工具，轻点空白处或按返回键恢复。
+手机和平板的时间线编辑、展示都使用右侧工具栏。点「导航」切换页面或定位日期，点「全屏」收起全部工具，轻点空白处或按返回键恢复。记录页将菜单与日历、卡片切换放在同一行。
+
+安装时请确认文件名为 `LifeWorkshop-0.4.1-mobile-debug.apk`。此包追加在原 v0.4.0 发布页，Android 系统显示的应用版本为 0.4.1。
 
 覆盖安装前请先备份数据和附件。若系统提示签名冲突，请保留原应用和本地数据。
 
