@@ -4,15 +4,17 @@
 
 ## Android 下载
 
-**[下载 Android 0.4.1 APK（5.84 MiB）](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.1-mobile-debug.apk)** · [SHA-256 校验文件](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.1-mobile-debug.apk.sha256) · [更新说明与历史版本](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0)
+**[下载 Android 0.4.2 APK（5.85 MiB）](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.2/LifeWorkshop-0.4.2-mobile-debug.apk)** · [SHA-256 校验文件](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.2/LifeWorkshop-0.4.2-mobile-debug.apk.sha256) · [本版说明](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.2)
 
-v0.4.1（4） · 2026-12-30 · Android 6.0 及以上 · Debug 体验包
+2026-12-31 · Android 6.0 及以上 · 版本号 0.4.2（5） · Debug 体验包
 
-手机和平板的时间线编辑、展示都使用右侧工具栏。点「导航」切换页面或定位日期，点「全屏」收起全部工具，轻点空白处或按返回键恢复。记录页将菜单与日历、卡片切换放在同一行。
+**新版可以一次整理一批照片。** 在「资料库 → 导入整理」按月份查看本次导入的素材，选中后可以同时加入多个相册、添加标签和设置分类。不同相册共用原件。
 
-安装时请确认文件名为 `LifeWorkshop-0.4.1-mobile-debug.apk`。此包追加在原 v0.4.0 发布页，Android 系统显示的应用版本为 0.4.1。
+在「资料库 → 相册与时间线」新建相册，可手动选片、按条件自动收录，或跟随一条时间线。单独从相册排除照片后，仍可恢复收录。手动相册支持跨页排序。
 
-覆盖安装前请先备份数据和附件。若系统提示签名冲突，请保留原应用和本地数据。
+**安装前请先备份数据和附件。** 下载 `LifeWorkshop-0.4.2-mobile-debug.apk` 后打开安装。此包与 0.4.1 使用相同的应用 ID 和签名证书。若系统提示签名冲突，请保留原应用，避免卸载导致本地记录丢失。
+
+[上一版 0.4.1 APK](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.1-mobile-debug.apk) · [全部历史版本](https://github.com/Sincuyang/life-workshop/releases)
 
 ## 让不同模型接手
 

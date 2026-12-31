@@ -10,8 +10,8 @@ const RELEASES_URL = "https://github.com/Sincuyang/life-workshop/releases/latest
 const SOURCE_ZIP_URL = "https://github.com/Sincuyang/life-workshop/archive/refs/heads/main.zip";
 const OFFLINE_ZIP_URL = "https://github.com/Sincuyang/life-workshop/releases/latest/download/life-workshop-web.zip";
 // All Android entry points must link to the same build, including the device shortcut.
-const androidVersion = "0.4.1";
-const ANDROID_APK_URL = `https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-${androidVersion}-mobile-debug.apk`;
+const androidVersion = "0.4.2";
+const ANDROID_APK_URL = `https://github.com/Sincuyang/life-workshop/releases/download/v${androidVersion}/LifeWorkshop-${androidVersion}-mobile-debug.apk`;
 
 const platforms = [
   { id: "windows", name: "Windows", detail: "Windows 10 / 11 · Edge 或 Chrome", icon: Monitor, status: "PWA 可安装", native: "原生安装包尚未发布", install: "通过浏览器安装 PWA" },
