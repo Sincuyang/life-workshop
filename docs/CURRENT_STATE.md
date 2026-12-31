@@ -1,5 +1,11 @@
 # 当前交接 · 本地多会话开发已启用
 
+## 2026-12-31 · Android 0.4.2（5）已发布，真机验收 IN_PROGRESS
+
+- 经授权将主区 `f375855` 与 GitHub 的 README 历史合并，发布源码与 [v0.4.2](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.2) 均指向 `4dd14b3`。发布改动限 Android 版本、应用内下载链接、README 和交接记录。未部署云服务。
+- 发布工作树已通过 test:report、android:sync（含类型检查及生产构建）、Gradle testDebugUnitTest 与 assembleDebug。首次 Gradle 默认签名锁访问被拒，显式指定原调试密钥重跑通过。包名和证书与 0.4.1 一致，apksigner v1/v2、zipalign 通过。
+- 包内 19 个 Web 文件与构建输出逐字节一致。独立无头 Chrome 通过提取页面的下载链接、多选导入、智能和跟随相册入口、展示工具栏及全屏入口检查。已从公开地址回下载 APK 和校验文件并核对摘要。3 个旧发布页的 25 个附件均保留。真机验证见 [问题队列](KNOWN_ISSUES.md)。
+
 ## 2026-12-31 · 资料库与相册增强 · 5282 已验收，已整合至 5173
 
 - [导入整理](http://127.0.0.1:5173/library?section=import) · [相册与时间线](http://127.0.0.1:5173/library?section=albums) 。主区 integration/lifeworkshop 的 1e14dc0 加原 215 路径，按验收清单整合 38 路径。主区应用源码指纹与验收版一致，另存整合前重叠文件，未改 K68/K79 等共享任务。
@@ -7,8 +13,8 @@
 - 脚本范围（scripts/*.cjs）：media-batch、batch-organize、grouping-transaction、memory-album、memory-picker、restore 的 regression，memory-readiness、memory-m3-browser-smoke、library-collections-checks 和 memory-density-browser-smoke。后者按新版平板触控入口展开导航，保留原缩放与密度断言。
 - 主区 5173 全新配置无头 Chrome，memory-m3-browser-smoke.cjs --collections --collections-scale。首次冷启页面等待超时，启动检查无页面异常，原断言复测通过。覆盖 320/390/820/844 宽度及桌面框选、多相册、智能和跟随、排除和恢复、双空间追加再导出。320×240 合成图 1,002 个输入，新增 1,000、复用 2，元数据表全读一次，42 页跨页排序通过。
 - npm run test:report（npm test 16 组）、test:types、npm run build（另设输出目录）均通过。构建仍有大分块提示。memory-readiness.cjs --browser 使用同主区源码、独立 Vite 缓存及测试端口 5292，24 项逻辑、14 项无头 Chrome 回归全部通过。三端口 20 个应用文件逐一核对一致。
-- 本地提交以 1e14dc0 为父版本，按用户授权收录主区全部 243 个路径（134 个修改、109 个新增）。其中资料库和相册增强涉及 20 个应用文件、10 个测试文件及 8 份文档或状态，其余包含此前的移动交互、时间线、日历、提醒和测试等成果。可用 `git log -1 --format=%H -- docs/CURRENT_STATE.md` 查询此次交接对应的提交。未推送，保留其他工作树，隔离样本未迁入 5173。
-- 证据见 artifacts/test-results/1798705131316-memory-readiness-ihBphz 和 collections-5173。下一步可在手机和平板用真实原图确认性能与权限，未执行 --soak、正式云同步、打包或部署。回退前先复核清单与新改动，仅反向处理本轮差异，不重置主区。
+- 提交 `f375855` 以 1e14dc0 为父版本，按用户授权收录主区全部 243 个路径（134 个修改、109 个新增）。其中资料库和相册增强涉及 20 个应用文件、10 个测试文件及 8 份文档或状态，其余包含此前的移动交互、时间线、日历、提醒和测试等成果。保留其他工作树，隔离样本未迁入 5173。
+- 证据见 artifacts/test-results/1798705131316-memory-readiness-ihBphz 和 collections-5173。下一步可在手机和平板用真实原图确认性能与权限，未执行 --soak、正式云同步或部署。回退前先复核清单与新改动，仅反向处理本轮差异，不重置主区。
 
 ## 2026-12-30 · Android 0.4.1（4）已发布，待真机验收
 

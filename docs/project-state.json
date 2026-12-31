@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-31T08:25:00.000Z",
+  "updatedAt": "2026-12-31T08:37:16.000Z",
   "updatedBy": "gpt",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -59,7 +59,7 @@
       "K98",
       "K99"
     ],
-    "summary": "统一素材库与相册增强已通过 5282 人工验收并整合至主工作区 5173，记忆系统回归 38/38 通过。主区全部 243 个路径纳入本地提交，未推送。其他任务状态保留。",
+    "summary": "统一素材库与相册增强已通过 5282 人工验收并整合至 5173，记忆系统回归 38/38 通过。源码已推送至 GitHub main，Android 0.4.2 已发布并回下载校验，真机覆盖安装待验。其他任务状态保留。",
     "blockers": [
       "K06：状态栏修复包与上一版 1e14dc0 调试签名一致，真机安装、覆盖升级、离线启动及手机和平板顶部操作待验收。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -76,13 +76,13 @@
     ]
   },
   "latestRelease": {
-    "version": "v0.4.0",
-    "tag": "v0.4.0",
-    "commit": "0879454",
-    "url": "https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0",
-    "asset": "life-workshop-android-v0.4.0-debug.apk",
-    "sha256": "56fb948f050da93fbbff0ac2565ade4b4931165c53c0526ec94b65d23c44ba66",
-    "size": 5580375,
+    "version": "v0.4.2",
+    "tag": "v0.4.2",
+    "commit": "4dd14b3",
+    "url": "https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.2",
+    "asset": "LifeWorkshop-0.4.2-mobile-debug.apk",
+    "sha256": "85d4aa2164858fac39066a7923776c6395f87c3c2be9ad5a7fdf2e48c626f234",
+    "size": 6130465,
     "signing": "Android Debug · apksigner v1/v2 verified"
   },
   "features": [
