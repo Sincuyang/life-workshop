@@ -1,12 +1,13 @@
 # 当前交接 · 本地多会话开发已启用
 
-## 2026-12-31 · K111 相册导入与时间线展示 · 本地整合 STABLE
+## 2026-12-31 · K111 相册导入与时间线展示 · Android 0.4.3 已发布
 
-- 5214 通过用户验收，已整合至 [5173 相册与时间线](http://127.0.0.1:5173/library?section=albums)。主区 `integration/lifeworkshop`、隔离树 `task/K111` 的 HEAD 均为 `6810006`。整合前主区干净，未提交、未推送，保留 5214 工作树及任务进度。GitHub 0.4.2 尚不含 K111。
-- 修改 `src/features/albums/AlbumDetail.tsx`，新增同目录 `AlbumImport.tsx`、`AlbumTimeline.tsx` 和 `scripts/album-import-browser-smoke.cjs`，后三项未跟踪。四文件 SHA-256 与验收版相同，318 个应用源文件比对一致。同步 docs 下 CURRENT_STATE、HANDOFF、FEATURES、CHANGELOG、KNOWN_ISSUES、MEMORY_IMPORT、MEMORY_TESTING 与 project-state.json。未改数据库、同步、原件删除规则或 Android 配置。
+- 5214 通过用户验收，已整合至 [5173 相册与时间线](http://127.0.0.1:5173/library?section=albums)。任务提交 `fd8c662`，集成提交 `08ddced` 与主区验收树一致。已推送 GitHub main，保留 5214 工作树。任务池 K111 已完成。
+- 修改 `src/features/albums/AlbumDetail.tsx`，新增同目录 `AlbumImport.tsx`、`AlbumTimeline.tsx` 和 `scripts/album-import-browser-smoke.cjs`。未改数据库、同步或原件删除规则。发布提交 `a45670d` 更新 Android 版本号和应用内下载链接。
 - 5173 使用隔离无头 Chrome 运行 `album-import-browser-smoke.cjs` 和 `memory-m3-browser-smoke.cjs --collections --collections-scale` 通过。覆盖六种视口、取消、部分失败、关联重试、旧记录与时间线定位。1,002 份合成输入新增 1,000 份原件，复用 2 份，未自动创建事件，42 页跨页排序通过。另测仅封面、旧 eventId 关联与隐藏目标通过。三张同尺寸截图与 5214 一致。
 - `npm run test:types`、`npm run test:report`、`npm run build`（独立输出目录）通过，仍有大分块提示。同一主区源码在临时 5296 上运行 `memory-readiness.cjs --browser`，24 项逻辑和 14 项浏览器全部通过。证据在 `artifacts/k111-integrate-5173` 和 `artifacts/test-results/1798709993145-memory-readiness-X4R2hI`。
-- 下次操作前核对 `git status -sb -uall`、四文件清单及 [真机待验事项](KNOWN_ISSUES.md)。未运行长时压测、生产云同步或远端 CI。若要撤回，仅处理本次清单内仍匹配的增量，保留后续修改。
+- [Android 0.4.3（6）](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.3) 对应 `a45670d`。[发布源码 CI](https://github.com/Sincuyang/life-workshop/actions/runs/52943098023) 通过。APK 6,134,640 字节，与 0.4.2 应用 ID 和 Debug 证书一致，v1/v2 签名和对齐通过。公开回下载与本地 APK 和校验文件逐一匹配。4 个历史 Release 的 27 个附件均保留。
+- 包内 19 个网页文件与生产构建逐一比对一致。Chrome 使用提取的网页资源验证两张合成图导入、新建时间线记录、下载页和展示入口。证据在 `artifacts/release-043`。未运行长时压测或生产云同步，详见[真机待验事项](KNOWN_ISSUES.md)。
 
 ## 2026-12-31 · Android 0.4.2（5）已发布，真机验收 IN_PROGRESS
 

@@ -4,17 +4,29 @@
 
 ## Android 下载
 
-**[下载 Android 0.4.2 APK（5.85 MiB）](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.2/LifeWorkshop-0.4.2-mobile-debug.apk)** · [SHA-256 校验文件](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.2/LifeWorkshop-0.4.2-mobile-debug.apk.sha256) · [本版说明](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.2)
+**[下载 Android 0.4.3 APK（5.85 MiB）](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.3/LifeWorkshop-0.4.3-mobile-debug.apk)** · [SHA-256 校验文件](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.3/LifeWorkshop-0.4.3-mobile-debug.apk.sha256) · [本版说明](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.3)
 
-2026-12-31 · Android 6.0 及以上 · 版本号 0.4.2（5） · Debug 体验包
+2026-12-31 · Android 6.0 及以上 · 版本号 0.4.3（6） · Debug 体验包
 
-**新版可以一次整理一批照片。** 在「资料库 → 导入整理」按月份查看本次导入的素材，选中后可以同时加入多个相册、添加标签和设置分类。不同相册共用原件。
+### 从手机相册直接导入
+
+在「资料库 → 相册与时间线」打开或新建相册，点「从手机相册导入」多选照片。电脑上点「从本机导入照片」。照片同时进入资料库，重复照片共用原件。若原件已入库但未加入相册，点「重试加入相册」即可。
+
+### 自己决定哪些照片出现在时间线上
+
+导入默认不创建事件。在导入结果或单张预览中点「显示在时间线」，可以新建记录、加入已有记录，或按拍摄日分组到独立时间线。
+
+### 批量整理照片
+
+在「资料库 → 导入整理」按月份查看本次导入的素材，选中后可以同时加入多个相册、添加标签和设置分类。
 
 在「资料库 → 相册与时间线」新建相册，可手动选片、按条件自动收录，或跟随一条时间线。单独从相册排除照片后，仍可恢复收录。手动相册支持跨页排序。
 
-**安装前请先备份数据和附件。** 下载 `LifeWorkshop-0.4.2-mobile-debug.apk` 后打开安装。此包与 0.4.1 使用相同的应用 ID 和签名证书。若系统提示签名冲突，请保留原应用，避免卸载导致本地记录丢失。
+### 安装与升级
 
-[上一版 0.4.1 APK](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.1-mobile-debug.apk) · [全部历史版本](https://github.com/Sincuyang/life-workshop/releases)
+**安装前请先备份数据和附件。** 下载 `LifeWorkshop-0.4.3-mobile-debug.apk` 后打开安装。此包与 0.4.2 使用相同的应用 ID 和签名证书。若系统提示签名冲突，请保留原应用，避免卸载导致本地记录丢失。独立 K111 预览包的数据不会自动合并。
+
+[上一版 0.4.2 APK](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.2/LifeWorkshop-0.4.2-mobile-debug.apk) · [0.4.1 APK](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.1-mobile-debug.apk) · [全部历史版本](https://github.com/Sincuyang/life-workshop/releases)
 
 ## 让不同模型接手
 

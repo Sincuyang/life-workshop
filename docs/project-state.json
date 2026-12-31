@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-31T09:44:56.000Z",
+  "updatedAt": "2026-12-31T09:57:30.925Z",
   "updatedBy": "gpt",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -59,7 +59,7 @@
       "K98",
       "K99"
     ],
-    "summary": "K111 相册内选图和可选时间线展示已通过 5214 人工验收并整合至 5173。相册专项和记忆系统联合回归 38/38 通过。此次增量未提交、未推送，已发布的 Android 0.4.2 不含 K111。其他任务状态保留。",
+    "summary": "K111 相册导入和可选时间线展示已验收，合入 5173 并推送 GitHub main。记忆联合回归 38/38 通过。Android 0.4.3（6）已发布，公开下载校验通过。真机图库和 HEIC 待验证。",
     "blockers": [
       "K06：状态栏修复包与上一版 1e14dc0 调试签名一致，真机安装、覆盖升级、离线启动及手机和平板顶部操作待验收。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
@@ -76,13 +76,13 @@
     ]
   },
   "latestRelease": {
-    "version": "v0.4.2",
-    "tag": "v0.4.2",
-    "commit": "4dd14b3",
-    "url": "https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.2",
-    "asset": "LifeWorkshop-0.4.2-mobile-debug.apk",
-    "sha256": "85d4aa2164858fac39066a7923776c6395f87c3c2be9ad5a7fdf2e48c626f234",
-    "size": 6130465,
+    "version": "v0.4.3",
+    "tag": "v0.4.3",
+    "commit": "a45670d",
+    "url": "https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.3",
+    "asset": "LifeWorkshop-0.4.3-mobile-debug.apk",
+    "sha256": "b238bef07a0d7806b6c626054c0fcf37f54cd8bd3be8960fed64feafacf36852",
+    "size": 6134640,
     "signing": "Android Debug · apksigner v1/v2 verified"
   },
   "features": [
@@ -5319,6 +5319,64 @@
         "acknowledged": []
       },
       "worktree": "external/K110"
+    },
+    {
+      "id": "K111",
+      "title": "从相册直接导入手机照片，统一入库并可选显示在时间线",
+      "description": "从相册直接导入手机照片，统一入库并可选显示在时间线",
+      "status": "completed",
+      "model": "gpt",
+      "risk": "medium",
+      "complexity": "medium",
+      "dependsOn": [],
+      "acceptance": "复现并确认“从相册直接导入手机照片，统一入库并可选显示在时间线”的需求/问题，实施最小完整改动，运行相关回归并记录真实结果与提交。",
+      "commits": [
+        "fd8c662488a11313fc2adba773dd114783cef075",
+        "08ddced16c75c4335a0f5b2715229b5728dc4bff"
+      ],
+      "files": [],
+      "progress": [
+        {
+          "at": "2026-12-31T09:17:30.484Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS 已复现空相册缺少选图入口。完成手机相册入库与可选时间线，首轮 Chrome 六视口、npm test 及相册、分组、批次回归通过，正在复验跨页状态和失败恢复。",
+          "gitHead": "68100067df0cb25c2d4003fc87272ad26870c5e6"
+        },
+        {
+          "at": "2026-12-31T09:22:08.712Z",
+          "by": "gpt",
+          "note": "IN_PROGRESS 隔离版 5214/library?section=albums 待人工验收。以 6810006 为基线，仅 AlbumDetail、AlbumImport、AlbumTimeline 和 album-import-browser-smoke 共四文件。入库与加入相册分步，失败重试不重写原件，选图后可明确新建、关联可见记录或转独立时间线。已核对过期目标、无 MIME 选图、刷新异常。npm test、tsc、build、相册/导入/分组/批量逻辑、Chrome 6 视口与 M3、collections、context/scope 通过。日志 artifacts/k111-*。独立包 LifeWorkshop-0.4.2-K111-album-preview.apk，包名后缀 .albumtest，Gradle、v1/v2、zipalign、19 个网页资源一致。真机系统选图、后台返回、权限与 HEIC 未验证。未提交、未集成、未上传。",
+          "gitHead": "68100067df0cb25c2d4003fc87272ad26870c5e6"
+        },
+        {
+          "at": "2026-12-31T09:45:33.106Z",
+          "by": "gpt",
+          "note": "STABLE 5214 已获用户验收，本地整合到 5173。基线 6810006 无提交改动，三组件和浏览器脚本 SHA-256 一致。主区 5173 Chrome 相册六视口、千张样本、旧引用、隐藏状态、关联失败恢复均通过，类型、npm test、build、context、diff 检查通过，临时 5296 同源 memory-readiness --browser 38/38 通过。证据 artifacts/k111-integrate-5173 与 1798709993145-memory-readiness-X4R2hI。真实手机图库、后台返回和 HEIC 待验。按指示未提交、未推送，不流转依赖 Git 提交的正式队列，保留隔离工作树。",
+          "gitHead": "68100067df0cb25c2d4003fc87272ad26870c5e6"
+        }
+      ],
+      "source": "intake",
+      "createdAt": "2026-12-31T09:06:47.621Z",
+      "writeScope": [
+        "src/features/albums/AlbumDetail.tsx",
+        "src/features/albums/AlbumImport.tsx",
+        "src/features/albums/AlbumTimeline.tsx",
+        "scripts/album-import-browser-smoke.cjs"
+      ],
+      "previousStatus": "pending_claim",
+      "claimedAt": "2026-12-31T09:07:23.674Z",
+      "branch": "task/K111",
+      "session": {
+        "id": "e42985b7e84317bd67f26dc6",
+        "base": "68100067df0cb25c2d4003fc87272ad26870c5e6",
+        "port": 5214,
+        "acknowledged": [],
+        "submitted": "fd8c662488a11313fc2adba773dd114783cef075",
+        "integrated": "08ddced16c75c4335a0f5b2715229b5728dc4bff"
+      },
+      "worktree": ".worktrees/K111",
+      "submittedBy": "gpt",
+      "reviewNotes": "focus_audit 独立复审通过。task/K111 的 fd8c662488a11313fc2adba773dd114783cef075 仅含约定四文件，父提交 6810006。四文件与 5173 实际副本和 k111-integrate-5173/manifest.json 一致。核对 Chrome 六视口、多选去重、隐藏目标、旧事件关联、仅重试相册关系、写后刷新和千张样本日志通过，npm test 和 build 通过。1798709993145-memory-readiness-X4R2hI 的 24 个逻辑及 14 个浏览器用例通过，未跑独立 scale/soak，真机图库、HEIC 与后台返回待实测。"
     }
   ],
   "decisions": [
@@ -5439,95 +5497,6 @@
     }
   ],
   "events": [
-    {
-      "id": "evt-2026-12-27T21:56:44.565Z-301",
-      "at": "2026-12-27T21:56:44.565Z",
-      "type": "task.released",
-      "taskId": "K74",
-      "from": "gpt",
-      "message": "gpt 释放 K74"
-    },
-    {
-      "id": "evt-2026-12-27T21:56:45.010Z-301",
-      "at": "2026-12-27T21:56:45.010Z",
-      "type": "task.progress",
-      "taskId": "K75",
-      "from": "gpt",
-      "message": "用户已验收 5205 M3。联合版本 K75/artifacts/m3 及各工作树完整保留，未提交和整合。仅释放本人写入占用，M4 新树继承。"
-    },
-    {
-      "id": "evt-2026-12-27T21:56:45.433Z-301",
-      "at": "2026-12-27T21:56:45.433Z",
-      "type": "task.released",
-      "taskId": "K75",
-      "from": "gpt",
-      "message": "gpt 释放 K75"
-    },
-    {
-      "id": "evt-2026-12-27T21:57:04.606Z-301",
-      "at": "2026-12-27T21:57:04.606Z",
-      "type": "task.intake",
-      "from": "deepseek",
-      "message": "录入需求：M4 时间线范围筛选与分组展示联验",
-      "taskId": "K79"
-    },
-    {
-      "id": "evt-2026-12-27T21:57:26.282Z-301",
-      "at": "2026-12-27T21:57:26.282Z",
-      "type": "task.reassigned",
-      "taskId": "K79",
-      "from": "integrator",
-      "message": "gpt · 主控安排 GPT 并行隔离开发，保护已验收版本"
-    },
-    {
-      "id": "evt-2026-12-27T21:57:26.614Z-301",
-      "at": "2026-12-27T21:57:26.614Z",
-      "type": "task.pending_claim",
-      "taskId": "K79",
-      "from": "gpt",
-      "to": "pending_claim",
-      "message": "核查 5205 联合基线及范围，无主工作区写入"
-    },
-    {
-      "id": "evt-2026-12-27T21:57:31.742Z-301",
-      "at": "2026-12-27T21:57:31.742Z",
-      "type": "task.claimed",
-      "taskId": "K79",
-      "from": "gpt",
-      "message": "gpt 认领 K79 @ task/K79 · 5aef9b9a3d · src/features/timeline/MemoryLineWorkspace.tsx, src/features/timeline/storyScope.ts, src/features/albums/TimelinePanel.tsx, src/features/media/ImportPanel.tsx, src/pages/MemoryLibraryPage.tsx, src/pages/TimelinePage.tsx, scripts/memory-m4-browser-smoke.cjs, docs/MEMORY_M4.md, scripts/story-scope-regression.cjs"
-    },
-    {
-      "id": "evt-2026-12-27T22:02:43.892Z-301",
-      "at": "2026-12-27T22:02:43.892Z",
-      "type": "task.progress",
-      "taskId": "K76",
-      "from": "gpt",
-      "message": "IN_PROGRESS 待主控联验。K76 限定 3 文件，建议预览使用本地拍摄日、有效时刻、稳定顺序，异常或超域待整理，移入移出/拆分合并/调整新事件日期标题/已有目标保留原始字段与单独确认入线。无库写，提交只通过 onConfirm。专项脚本带独立 M3 依赖路径在 UTC、Asia/Shanghai、America/New_York 环境运行通过，check-scope 与内存严格 TS 叠加 M3 源通过。T13 其余时间线及浏览器交互由主控统一验收，未声明手机真机或完整回归，未修改其他树或提交。"
-    },
-    {
-      "id": "evt-2026-12-27T22:04:04.744Z-301",
-      "at": "2026-12-27T22:04:04.744Z",
-      "type": "task.progress",
-      "taskId": "K77",
-      "from": "gpt",
-      "message": "IN_PROGRESS 新增 StoryAxis 与 storyProjection 独立镜头和只读投影。专项 132 组几何、3 时区及高密度夹具通过，timeline-contracts 288 通过，2 文件内存 M3 类型检查本地诊断为 0，check-scope 通过。待主控跨模块浏览器联验。"
-    },
-    {
-      "id": "evt-2026-12-27T22:05:27.459Z-301",
-      "at": "2026-12-27T22:05:27.459Z",
-      "type": "task.reassigned",
-      "taskId": "K01",
-      "from": "integrator",
-      "message": "gpt · 用户授权并行推进，独立工作树隔离验证，原始现场只读"
-    },
-    {
-      "id": "evt-2026-12-27T22:05:30.051Z-301",
-      "at": "2026-12-27T22:05:30.051Z",
-      "type": "task.claimed",
-      "taskId": "K01",
-      "from": "gpt",
-      "message": "gpt 认领 K01 @ task/K01 · 5aef9b9a3d · scripts/smoke.ps1, scripts/zoom-visibility-smoke.ps1"
-    },
     {
       "id": "evt-2026-12-27T22:05:51.085Z-301",
       "at": "2026-12-27T22:05:51.085Z",
@@ -7929,6 +7898,101 @@
       "to": "completed",
       "commit": "35bac9aaf56f4003caca007c11815ba8425b97a8",
       "message": "七档视口、切换和退出草稿保护、创建、重载、再次编辑与两个入口回归通过。"
+    },
+    {
+      "id": "evt-2026-12-31T09:06:47.621Z-301",
+      "at": "2026-12-31T09:06:47.621Z",
+      "type": "task.intake",
+      "from": "deepseek",
+      "message": "录入需求：从相册直接导入手机照片，统一入库并可选显示在时间线",
+      "taskId": "K111"
+    },
+    {
+      "id": "evt-2026-12-31T09:06:52.701Z-301",
+      "at": "2026-12-31T09:06:52.701Z",
+      "type": "task.reassigned",
+      "taskId": "K111",
+      "from": "integrator",
+      "message": "gpt · 由主控统一接线，沿用现有手机选图、相册关联和事件接口，不改存储模型"
+    },
+    {
+      "id": "evt-2026-12-31T09:07:22.947Z-301",
+      "at": "2026-12-31T09:07:22.947Z",
+      "type": "task.pending_claim",
+      "taskId": "K111",
+      "from": "gpt",
+      "to": "pending_claim",
+      "message": "范围已核实，仅相册局部入口与测试，避开 K79 ImportPanel 和时间线引擎"
+    },
+    {
+      "id": "evt-2026-12-31T09:07:23.674Z-301",
+      "at": "2026-12-31T09:07:23.674Z",
+      "type": "task.claimed",
+      "taskId": "K111",
+      "from": "gpt",
+      "message": "gpt 认领 K111 @ task/K111 · 68100067df · src/features/albums/AlbumDetail.tsx, src/features/albums/AlbumImport.tsx, src/features/albums/AlbumTimeline.tsx, scripts/album-import-browser-smoke.cjs"
+    },
+    {
+      "id": "evt-2026-12-31T09:17:30.484Z-301",
+      "at": "2026-12-31T09:17:30.484Z",
+      "type": "task.progress",
+      "taskId": "K111",
+      "from": "gpt",
+      "message": "IN_PROGRESS 已复现空相册缺少选图入口。完成手机相册入库与可选时间线，首轮 Chrome 六视口、npm test 及相册、分组、批次回归通过，正在复验跨页状态和失败恢复。"
+    },
+    {
+      "id": "evt-2026-12-31T09:22:08.712Z-301",
+      "at": "2026-12-31T09:22:08.712Z",
+      "type": "task.progress",
+      "taskId": "K111",
+      "from": "gpt",
+      "message": "IN_PROGRESS 隔离版 5214/library?section=albums 待人工验收。以 6810006 为基线，仅 AlbumDetail、AlbumImport、AlbumTimeline 和 album-import-browser-smoke 共四文件。入库与加入相册分步，失败重试不重写原件，选图后可明确新建、关联可见记录或转独立时间线。已核对过期目标、无 MIME 选图、刷新异常。npm test、tsc、build、相册/导入/分组/批量逻辑、Chrome 6 视口与 M3、collections、context/scope 通过。日志 artifacts/k111-*。独立包 LifeWorkshop-0.4.2-K111-album-preview.apk，包名后缀 .albumtest，Gradle、v1/v2、zipalign、19 个网页资源一致。真机系统选图、后台返回、权限与 HEIC 未验证。未提交、未集成、未上传。"
+    },
+    {
+      "id": "evt-2026-12-31T09:45:33.106Z-301",
+      "at": "2026-12-31T09:45:33.106Z",
+      "type": "task.progress",
+      "taskId": "K111",
+      "from": "gpt",
+      "message": "STABLE 5214 已获用户验收，本地整合到 5173。基线 6810006 无提交改动，三组件和浏览器脚本 SHA-256 一致。主区 5173 Chrome 相册六视口、千张样本、旧引用、隐藏状态、关联失败恢复均通过，类型、npm test、build、context、diff 检查通过，临时 5296 同源 memory-readiness --browser 38/38 通过。证据 artifacts/k111-integrate-5173 与 1798709993145-memory-readiness-X4R2hI。真实手机图库、后台返回和 HEIC 待验。按指示未提交、未推送，不流转依赖 Git 提交的正式队列，保留隔离工作树。"
+    },
+    {
+      "id": "evt-2026-12-31T09:47:59.531Z-301",
+      "at": "2026-12-31T09:47:59.531Z",
+      "type": "review.requested",
+      "taskId": "K111",
+      "from": "gpt",
+      "to": "waiting_review",
+      "commit": "fd8c662488a11313fc2adba773dd114783cef075",
+      "message": "用户明确授权提交并发布。已核对 5214 与 5173 三组件和专项测试 SHA 一致。六视口、异常恢复、旧引用、千张样本、npm test、类型及构建、38 项联合回归通过。"
+    },
+    {
+      "id": "evt-2026-12-31T09:48:59.548Z-301",
+      "at": "2026-12-31T09:48:59.548Z",
+      "type": "review.approved",
+      "taskId": "K111",
+      "from": "gpt",
+      "to": "waiting_merge",
+      "message": "focus_audit 独立复审通过。task/K111 的 fd8c662488a11313fc2adba773dd114783cef075 仅含约定四文件，父提交 6810006。四文件与 5173 实际副本和 k111-integrate-5173/manifest.json 一致。核对 Chrome 六视口、多选去重、隐藏目标、旧事件关联、仅重试相册关系、写后刷新和千张样本日志通过，npm test 和 build 通过。1798709993145-memory-readiness-X4R2hI 的 24 个逻辑及 14 个浏览器用例通过，未跑独立 scale/soak，真机图库、HEIC 与后台返回待实测。"
+    },
+    {
+      "id": "evt-2026-12-31T09:49:18.101Z-301",
+      "at": "2026-12-31T09:49:18.101Z",
+      "type": "integration.pending",
+      "taskId": "K111",
+      "from": "integrator",
+      "commit": "08ddced16c75c4335a0f5b2715229b5728dc4bff",
+      "message": "待验收 08ddced16c75c4335a0f5b2715229b5728dc4bff"
+    },
+    {
+      "id": "evt-2026-12-31T09:52:11.586Z-301",
+      "at": "2026-12-31T09:52:11.586Z",
+      "type": "task.completed",
+      "taskId": "K111",
+      "from": "gpt",
+      "to": "completed",
+      "commit": "08ddced16c75c4335a0f5b2715229b5728dc4bff",
+      "message": "用户已验收5214并授权提交推送。集成树与5173验收树一致，合入后Chrome专项及相册、分组和context再验证通过。真机权限及HEIC待测。"
     }
   ]
 }
