@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Plus, Star, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Route, Star, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { useAppStore } from "../../store";
 import { active, type Album } from "../../lib/memory/schema";
 import { addAssets, albumPhotos, excludedPhotos, moveAsset, removeAsset, restoreExcluded, setCover, type Shelf } from "../../lib/memory/albumRepository";
 import { AlbumPicker, Thumb } from "./AlbumPicker";
+import { AlbumImport } from "./AlbumImport";
+import { AlbumTimeline } from "./AlbumTimeline";
 import { useAlbumPages } from "./AlbumPages";
 import { describeRule } from "./AlbumRules";
 import type { Run } from "./AlbumEditor";
@@ -15,6 +17,7 @@ export function AlbumDetail({shelf,item,run,initial,consumed}: {
 }) {
   const [picking,setPicking]=useState(false);
   const [viewing,setViewing]=useState("");
+  const [timeline,setTimeline]=useState<string[]>([]);
   const [showExcluded,setShowExcluded]=useState(false);
   const {rows,excluded,ids,missing,automatic,available}=useMemo(()=>{
     const rows=albumPhotos(shelf,item);
@@ -25,6 +28,11 @@ export function AlbumDetail({shelf,item,run,initial,consumed}: {
       available:shelf.originals.filter(a=>!ids.has(a.id))};
   },[shelf,item]);
   const grid=useAlbumPages(rows,"相册素材");
+  const photos=useMemo(()=>{
+    if (!timeline.length) return [];
+    const members=new Map(rows.map(row=>[row.asset.id,row.asset]));
+    return timeline.flatMap(id=>members.get(id)??[]);
+  },[rows,timeline]);
   const omitted=useAlbumPages(excluded,"已排除",12);
   const selected = initial.filter(id=>!ids.has(id));
   const preview = viewing ? rows.find(row=>row.asset.id===viewing)?.asset : undefined;
@@ -57,8 +65,10 @@ export function AlbumDetail({shelf,item,run,initial,consumed}: {
     <div className="flex flex-wrap items-center gap-2">
       <h3 className="mr-auto font-semibold">素材 · {rows.length}</h3>
       <span className="text-xs text-muted-foreground">{item.sortMode==="capture"?"按拍摄日期":"手动排序"}</span>
-      <Button className="h-11 px-3" data-album-add onClick={()=>setPicking(true)}><Plus size={16}/>加入素材</Button>
     </div>
+    <AlbumImport space={shelf.space} albumId={item.id} initialCount={selected.length} members={ids}
+      chooseLibrary={()=>setPicking(true)} timeline={setTimeline}/>
+    {!!timeline.length && <AlbumTimeline album={item} photos={photos} events={shelf.events} close={()=>setTimeline([])}/>}
     {!!initial.length && !selected.length && <p className="mt-2 text-sm text-primary">资料库选中的内容已全部在本相册。</p>}
     {missing>0 && <p className="mt-2 text-sm text-muted-foreground">{missing} 份素材暂不可用，已隐藏预览。</p>}
     {!rows.length && <p className="my-5 rounded-2xl border border-dashed p-7 text-center text-sm leading-6 text-muted-foreground">
@@ -99,6 +109,8 @@ export function AlbumDetail({shelf,item,run,initial,consumed}: {
         {url && preview.kind==="image" ? <img src={url} alt={preview.name} className="mx-auto max-h-[68dvh] max-w-full object-contain"/> :
           url && preview.kind==="video" ? <video controls playsInline className="mx-auto max-h-[68dvh] max-w-full" src={url}/> :
           <p className="p-6 text-sm text-muted-foreground">请在资料库查看原件。</p>}
+        {preview.kind==="image" && <Button className="m-3 h-11" data-album-photo-timeline
+          onClick={()=>{setViewing("");setTimeline([preview.id]);}}><Route size={16}/>显示在时间线</Button>}
       </DialogContent>
     </Dialog>}
   </section>;
