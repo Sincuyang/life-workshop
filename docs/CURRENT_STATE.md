@@ -1,5 +1,13 @@
 # 当前交接 · 本地多会话开发已启用
 
+## 2026-12-31 · K111 相册导入与时间线展示 · 本地整合 STABLE
+
+- 5214 通过用户验收，已整合至 [5173 相册与时间线](http://127.0.0.1:5173/library?section=albums)。主区 `integration/lifeworkshop`、隔离树 `task/K111` 的 HEAD 均为 `6810006`。整合前主区干净，未提交、未推送，保留 5214 工作树及任务进度。GitHub 0.4.2 尚不含 K111。
+- 修改 `src/features/albums/AlbumDetail.tsx`，新增同目录 `AlbumImport.tsx`、`AlbumTimeline.tsx` 和 `scripts/album-import-browser-smoke.cjs`，后三项未跟踪。四文件 SHA-256 与验收版相同，318 个应用源文件比对一致。同步 docs 下 CURRENT_STATE、HANDOFF、FEATURES、CHANGELOG、KNOWN_ISSUES、MEMORY_IMPORT、MEMORY_TESTING 与 project-state.json。未改数据库、同步、原件删除规则或 Android 配置。
+- 5173 使用隔离无头 Chrome 运行 `album-import-browser-smoke.cjs` 和 `memory-m3-browser-smoke.cjs --collections --collections-scale` 通过。覆盖六种视口、取消、部分失败、关联重试、旧记录与时间线定位。1,002 份合成输入新增 1,000 份原件，复用 2 份，未自动创建事件，42 页跨页排序通过。另测仅封面、旧 eventId 关联与隐藏目标通过。三张同尺寸截图与 5214 一致。
+- `npm run test:types`、`npm run test:report`、`npm run build`（独立输出目录）通过，仍有大分块提示。同一主区源码在临时 5296 上运行 `memory-readiness.cjs --browser`，24 项逻辑和 14 项浏览器全部通过。证据在 `artifacts/k111-integrate-5173` 和 `artifacts/test-results/1798709993145-memory-readiness-X4R2hI`。
+- 下次操作前核对 `git status -sb -uall`、四文件清单及 [真机待验事项](KNOWN_ISSUES.md)。未运行长时压测、生产云同步或远端 CI。若要撤回，仅处理本次清单内仍匹配的增量，保留后续修改。
+
 ## 2026-12-31 · Android 0.4.2（5）已发布，真机验收 IN_PROGRESS
 
 - 经授权将主区 `f375855` 与 GitHub 的 README 历史合并，发布源码与 [v0.4.2](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.2) 均指向 `4dd14b3`。发布改动限 Android 版本、应用内下载链接、README 和交接记录。未部署云服务。

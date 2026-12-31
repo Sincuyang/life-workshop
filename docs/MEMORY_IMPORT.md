@@ -9,7 +9,8 @@
 | 资料库批量导入 | [ImportPanel](../src/features/media/ImportPanel.tsx) 选多文件，尝试读取可用空间估计 → [store.importAssets](../src/store.ts) → [importBatch](../src/lib/memory/import/queue.ts)。仅入库不创建事件。结束后可按成功 ID 继续整理 |
 | 首页和记录 | [DashboardPage](../src/pages/DashboardPage.tsx) 区分照片草稿与导入。`openPhotoEvent` 先打开编辑器。[JournalPage](../src/pages/JournalPage.tsx) 支持多图、后置拍照请求和选择已有资料。取消未提交草稿不应新增记录，之前独立完成的入库不随取消删除 |
 | 事件编辑、节点和人生素材箱 | `store.ts` 的事件保存、附件入口与 [lifecycle](../src/lib/memory/lifecycle.ts) 的 `addTargetFile` 复用准备和提交逻辑。已有素材只连 ID。节点和选项保留自己的目标类型，不伪造事件 |
-| 相册与时间线 | 入库后用 `albumRepository` 管理成员，用 [分组确认](MEMORY_TIMELINE.md) 新建或关联事件。时间建议不自动选择时间线。显式绑定相册不会创建事件 |
+| 相册内选图 | [AlbumImport](../src/features/albums/AlbumImport.tsx) 通过系统文件选择器多选照片，调用 `store.importAssets`。按新增和复用的唯一原件 ID 调用 `albumRepository.addAssets`。部分失败时保留已保存的照片，重试加入相册只补关联 |
+| 相册与时间线 | [AlbumTimeline](../src/features/albums/AlbumTimeline.tsx) 只传已选原件 ID。新建时仅用可靠的共同拍摄日预填日期，否则手填。过去和当天需明确确认已发生，未来保存为计划。关联已有记录时在写事务内复核栏目、日常可见性和相册成员。独立时间线沿用[分组确认](MEMORY_TIMELINE.md)，单纯绑定相册不会创建事件 |
 
 共用的是 [mediaRepository](../src/lib/memory/mediaRepository.ts) 的原件处理。各入口的事务范围不同，资料库逐文件成功可保留，事件保存应保证新附件和目标关系共同成功。不能把批次的逐项重试直接套在业务写事务上。
 

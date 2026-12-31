@@ -1,5 +1,12 @@
 # 数字记忆验证计划与发布条件
 
+**K111 相册内选图**　单独运行 [album-import-browser-smoke.cjs](../scripts/album-import-browser-smoke.cjs)。在测试端口使用全新临时配置和合成图片，检查取消、去重、部分失败、列表刷新异常、关联重试、隐藏目标、事件定位和独立时间线选片。此脚本不操作手机系统图库。
+
+```powershell
+$env:LW_TEST_PORT='5214'
+& "$env:USERPROFILE\AppData\Local\AgentBrowserTests\Run.ps1" { node --experimental-websocket scripts/album-import-browser-smoke.cjs }
+```
+
 **2026-12-31 素材库与相册专项回归**　T07、T09–T12 增加批次扫描与批量整理回归，已接入 memory-readiness。专项浏览器命令在独立端口、空白临时配置中运行，包含模拟原件和覆盖恢复，禁止使用日常浏览器。去掉 `--collections-scale` 可单测月组、框选、连选、多相册、标签、分类、排除与恢复、双空间备份。千张组另测原件数、复用、无隐式事件、扫描次数、分页和跨页排序。
 
 ```powershell
