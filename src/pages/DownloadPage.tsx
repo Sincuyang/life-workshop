@@ -10,7 +10,7 @@ const RELEASES_URL = "https://github.com/Sincuyang/life-workshop/releases/latest
 const SOURCE_ZIP_URL = "https://github.com/Sincuyang/life-workshop/archive/refs/heads/main.zip";
 const OFFLINE_ZIP_URL = "https://github.com/Sincuyang/life-workshop/releases/latest/download/life-workshop-web.zip";
 // All Android entry points must link to the same build, including the device shortcut.
-const androidVersion = "0.4.2";
+const androidVersion = "0.4.3";
 const ANDROID_APK_URL = `https://github.com/Sincuyang/life-workshop/releases/download/v${androidVersion}/LifeWorkshop-${androidVersion}-mobile-debug.apk`;
 
 const platforms = [
