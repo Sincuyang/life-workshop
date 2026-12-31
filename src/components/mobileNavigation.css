@@ -1,0 +1,10 @@
+.mobile-nav-shortcuts {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding: 0 12px 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-mobile-nav] > aside { animation: home-nav-enter 180ms cubic-bezier(.2,.8,.2,1) }
+  @keyframes home-nav-enter { from { transform: translateX(-100%) } to { transform: translateX(0) } }
+}

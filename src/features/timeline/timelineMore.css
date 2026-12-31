@@ -1,0 +1,59 @@
+[data-timeline-more] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 10px;
+  background: hsl(var(--secondary));
+  font-size: 12px;
+  min-width: 44px;
+}
+[data-timeline-options][role=dialog] {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  max-height: calc(100dvh - 24px);
+  width: min(404px, 94vw);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[data-timeline-options] > h2 {font-size: 16px; padding-right: 44px;}
+[data-timeline-options] :is(button, a, select) { min-height: 44px; }
+[data-timeline-options] > button:last-child { top: 8px; right: 8px; width: 44px; }
+[data-timeline-options] label {
+  display: grid; gap: 6px; min-width: 0; font-size: 13px;
+}
+.material-box[data-compact=true] .shelf-header > button[data-timeline-more] {
+  display: flex; gap: 4px; min-width: 44px; padding-inline: 6px;
+}
+.material-box[data-compact=true] .shelf-header > button[data-exit-shelf-mode] {font-size: 12px;}
+[data-timeline-options] [data-showcase-scheme] {
+  width: 100%; max-width: none; font-size: 14px;
+}
+[data-timeline-options] [data-display-zoom] {margin: 0;}
+[data-timeline-options] [data-display-zoom] > div {width: 100%; height: auto;}
+[data-timeline-options] [data-showcase-zoom] {width: auto; flex: 1;}
+[data-timeline-options] [data-showcase-zoom=reset] {font-size: 13px;}
+[data-timeline-options] .tool-grid {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px;}
+[data-timeline-options] .tool-grid :is(button, a) {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 14px; border-radius: 12px; background: hsl(var(--secondary));
+}
+[data-timeline-options] .tool-grid button[aria-pressed=true] {
+  background: hsl(var(--primary)); color: hsl(var(--primary-foreground));
+}
+[data-touch-timeline] [data-showcase-bar][data-touch-tools] > button { min-width: 44px; }
+[data-touch-timeline] [data-showcase-bar][data-touch-tools] [data-timeline-more] { flex-shrink: 0; }
+@media (orientation:portrait) and (max-width:639px) {
+  [data-timeline-options][role=dialog] {
+    top: auto; bottom: 0; transform: translateX(-50%); width: 100%;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: max(18px,env(safe-area-inset-bottom));
+  }
+}
+@media (max-width:767px) {
+  [data-touch-timeline] [data-showcase-bar][data-touch-tools] > [data-timeline-more] span {display: none;}
+}
+@media (max-width:364px) {
+  [data-touch-timeline] [data-showcase-bar][data-touch-tools] > [data-exit-showcase] [data-compact-label] {display: none;}
+}

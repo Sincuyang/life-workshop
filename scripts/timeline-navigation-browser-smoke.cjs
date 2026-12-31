@@ -3,7 +3,7 @@ const { origin: appOrigin } = require("./run-verified-check.cjs").browserTarget(
 const { spawn } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert/strict");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lw-timeline-nav-"));
-const edge = spawn(process.env.EDGE_PATH || "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", ["--headless=new", "--disable-gpu", "--no-first-run", "--lang=zh-CN", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank"], { windowsHide: true, stdio: "ignore" });
+const edge = spawn(process.env.EDGE_PATH || "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", ["--headless=new", "--disable-gpu", "--disable-features=CalculateNativeWinOcclusion", "--no-first-run", "--lang=zh-CN", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank"], { windowsHide: true, stdio: "ignore" });
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const close = (a, b, eps = 1) => Math.abs(a - b) <= eps;
 async function until(fn, label) { for (let i = 0; i < 200; i += 1) { const value = await fn(); if (value) return value; await sleep(80); } throw Error("Timeout " + label); }
@@ -55,6 +55,8 @@ async function run() {
   try {
     await send("Runtime.enable");
     await send("Page.bringToFront");
+    // Edge can hide its first tab mid-run, suspending both the camera and navigator frames.
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Shanghai" });
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: appOrigin + "/timeline" });
@@ -62,8 +64,9 @@ async function run() {
     await until(() => js(`(async()=>{const s=(await import('/src/store.ts')).useAppStore.getState();return s.ready&&s.events.length>0})()`), "store ready");
     const today = await js(`new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)`);
 
+    // Past pending events are deliberately excluded by the daily archive policy.
     // Deterministic isolated fixture around today: enough cards for both native vertical scroll and camera navigation.
-    await js(`(async()=>{const {useAppStore}=await import('/src/store.ts');const {localDateKey}=await import('/src/importantEvents.ts');const today=localDateKey();const base=Date.parse(today+'T00:00:00');for(let i=0;i<26;i++){const d=new Date(base+(i-13)*86400000);const date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');await useAppStore.getState().createEvent({title:'导航测试 '+String(i+1).padStart(2,'0'),description:'时间轴导航验证',date,category:'未分类',tags:[],files:[],contentType:'text',position:{x:550+(i%5)*360,y:170+Math.floor(i/5)*230,width:320,height:200}})}})()`);
+    await js(`(async()=>{const {useAppStore}=await import('/src/store.ts');const {localDateKey}=await import('/src/importantEvents.ts');const today=localDateKey();const base=Date.parse(today+'T00:00:00');for(let i=0;i<26;i++){const d=new Date(base+(i-13)*86400000);const date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');await useAppStore.getState().createEvent({title:'导航测试 '+String(i+1).padStart(2,'0'),description:'时间轴导航验证',date,occurrenceStatus:date<today?'occurred':'pending',category:'未分类',tags:[],files:[],contentType:'text',position:{x:550+(i%5)*360,y:170+Math.floor(i/5)*230,width:320,height:200}})}})()`);
     // Dense dates can render as a stack. Use its dialog to expose the real
     // cards required by the camera/drag assertions below.
     await until(() => js(`!!document.querySelector('[data-activity-bubble]') || document.querySelectorAll('[data-event-card]').length>=20`), "fixture cards or stack");
@@ -182,8 +185,11 @@ async function run() {
     assert.ok(close(boundary.m.offset, 0, 1), "Home reaches valid upper boundary");
     assert.equal(await js(`document.querySelector('[data-timeline-navigator="horizontal"] [data-timeline-nav="past"]').disabled`), true);
 
+    await send("Page.bringToFront");
+    assert.equal(await js("document.visibilityState"), "visible", "foreground camera validation");
     // Today's reactive date: timezone-shift day + focus refresh, then restore.
-    await click('.canvas-zoom [data-today-button]'); await sleep(650);
+    await click('.canvas-zoom [data-today-button]');
+    await until(() => js(`(async()=>{const s=(await import('/src/store.ts')).useAppStore.getState();const c=await import('/src/features/timeline/coords.ts');const vp=document.querySelector('[data-timeline-viewport]');return Math.abs(s.camera.panX+c.dateToAxisX(${JSON.stringify(today)})*s.camera.zoom-vp.clientWidth/2)<4})()`), "today after Home centers real date");
     const shifted = await js(`new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)`);
     const timezone = await js(`Intl.DateTimeFormat().resolvedOptions().timeZone`);
     if (timezone !== "America/Los_Angeles") {
@@ -265,7 +271,18 @@ async function run() {
     const verticalVisible = v.visibleDate;
     await js(`document.querySelector('[data-vertical-toolbar] [data-timeline-orientation-control] button:nth-child(2)').click()`);
     await until(() => js(`!!document.querySelector('[data-timeline-viewport]')`), "back to horizontal");
-    await sleep(500);
+    // Desktop sidebar animates from 224 to 68 px. Wait for its actual completion
+    // and the ResizeObserver delivery, not a wall-clock guess on a throttled tab.
+    await send("Page.bringToFront");
+    await js(`(async()=>{
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(true)));
+      await frame();
+      const sidebar=document.querySelector('[data-desktop-sidebar]');
+      await Promise.all((sidebar?.getAnimations()??[]).map(animation=>animation.finished));
+      await frame();
+      await frame();
+      return true;
+    })()`);
     const backCenter = await js(`(async()=>{const c=await import('/src/features/timeline/coords.ts');const s=(await import('/src/store.ts')).useAppStore.getState();const vp=document.querySelector('[data-timeline-viewport]');return c.axisXToDate((vp.clientWidth/2-s.camera.panX)/s.camera.zoom)})()`);
     assert.ok(Math.abs(Date.parse(backCenter) - Date.parse(verticalVisible)) / 86400000 <= 2, `horizontal switch keeps nearby visible date (${verticalVisible} → ${backCenter})`);
 
@@ -281,6 +298,39 @@ async function run() {
     assert.equal(mobile.touchAction, "none");
     assert.ok(mobile.nav.top >= mobile.viewport.bottom - 1.5, "navigator sits below viewport and does not cover content");
     assert.ok(mobile.nav.bottom <= 844 + 1);
+    assert.ok(await js(`["[data-timeline-position]","[data-mobile-timeline-toolbar]"].every(selector=>{
+      const bar=document.querySelector(selector);
+      return bar && bar.scrollWidth<=bar.clientWidth+1 && bar.getBoundingClientRect().bottom<=innerHeight+1;
+    })`), "mobile actions fit the viewport");
+    await click('[data-jump-date]');
+    await until(()=>js("!!document.querySelector('.timeline-sheet input[name=date]')"),"date navigation sheet");
+    await js("document.querySelector('.timeline-sheet input[name=date]').value='2025-05-15'");
+    await click('.timeline-sheet [type=submit]');
+    await until(()=>js(`(async()=>{
+      const c=await import('/src/features/timeline/coords.ts');
+      const s=(await import('/src/store.ts')).useAppStore.getState();
+      return Math.abs(s.camera.panX+c.dateToAxisX("2025-05-15")*s.camera.zoom-document.querySelector('[data-timeline-viewport]').clientWidth/2)<3;
+    })()`),"arbitrary date centered");
+    await js("(async()=>{(await import('/src/store.ts')).useAppStore.getState().selectEvent(null)})()");
+    await until(()=>js("document.querySelector('[data-locate-record]')?.textContent.includes('找记录')"),"search without selection");
+    await click('[data-locate-record]');
+    const target=await until(()=>js("document.querySelector('[data-position-record]')?.dataset.positionRecord"),"visible record picker");
+    await click('[data-position-record]');
+    const targetCentered=()=>js(`(async()=>{
+      const s=(await import('/src/store.ts')).useAppStore.getState();
+      const card=document.querySelector('[data-event-card="'+s.selectedEventId+'"]')?.getBoundingClientRect();
+      const vp=document.querySelector('[data-timeline-viewport]').getBoundingClientRect();
+      return s.selectedEventId===${JSON.stringify(target)} && card && Math.abs(card.left+card.width/2-vp.left-vp.width/2)<3;
+    })()`);
+    await until(targetCentered,"selected record centered");
+    await click('[data-today-button]');
+    await until(()=>js("document.querySelector('[data-today-marker=horizontal]')?.dataset.inView==='true'"),"mobile back to today");
+    await click('[data-locate-record]');
+    await until(targetCentered,"recenter selected record");
+    if (await js("!!document.querySelector('[data-return-to-axis]')")) {
+      await click("[data-return-to-axis]");
+      await until(()=>js("!document.querySelector('[data-return-to-axis]') && document.querySelector('[data-today-marker=horizontal]')?.dataset.inView==='true'"),"restore axis after preview");
+    }
     assert.deepEqual(errors, []);
     console.log("TIMELINE_NAVIGATION_BROWSER_CHECK_PASSED: hidden overview when fit, today center/marker reactivity, zoom-linked thumb, live horizontal drag/arrows hold/release/boundaries, native vertical scroll drag/hold/boundaries, orientation date handoff, vertical TodayControl marker, window resize and mobile touch-sized layout");
   } catch (error) {

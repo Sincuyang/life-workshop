@@ -1,0 +1,226 @@
+/* Short phone screens. Keep the same controls mounted when rotating, including
+   during playback and while editing a draft. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .app-shell[data-touch-ui] > [data-mobile-bottom-nav] { display: none; }
+  .app-shell[data-touch-ui] > div:has(> .app-page) {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .app-shell[data-touch-ui] > div > header {
+    height: 45px;
+    padding-left: max(6px, env(safe-area-inset-left));
+    padding-right: max(6px, env(safe-area-inset-right));
+  }
+  .app-shell[data-touch-ui] > div > header button,
+  .app-shell[data-touch-ui] [data-mobile-close] { min-width: 44px; min-height: 44px; }
+  .app-shell[data-touch-ui] [data-mobile-nav] > aside {
+    width: min(94vw, 640px);
+    max-width: none;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  [data-mobile-nav] > aside > div:first-child { height: 48px; }
+  [data-mobile-nav] aside > div:has(> nav) {
+    display: grid;
+    grid-template-columns: minmax(180px, 2fr) 3fr;
+    align-items: start;
+  }
+  [data-mobile-nav] aside nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+  }
+  [data-mobile-nav] aside nav a {
+    gap: 6px;
+    padding: 0 5px;
+    margin: 0;
+    font-size: 13px;
+  }
+  [data-mobile-nav] aside nav > a + a { margin-top: 0; }
+  [data-mobile-nav] > aside > div:last-child { display: flex; align-items: center; }
+  [data-mobile-nav] > aside > div:last-child a { flex: 1; }
+  @media (max-width: 539px) {
+    [data-mobile-nav] aside > div:has(> nav) { display: block; }
+  }
+
+  /* The middle track is the only timed surface. Its width is independent of
+     the counter, selected mode, and duration text. */
+  .rp-player[data-replay] {
+    display: grid;
+    grid-template-columns: 106px minmax(0, 1fr) 84px;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    column-gap: 6px;
+  }
+  .rp-player[data-replay] > header,
+  .rp-player[data-replay] .rp-controls {
+    grid-row: 1 / -1;
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    background: #081e204d;
+  }
+  .rp-player[data-replay] > header {
+    grid-column: 1;
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    grid-auto-rows: minmax(44px,auto);
+    align-content: safe center;
+    gap: 1px;
+    padding: 0 3px;
+  }
+  .rp-player[data-replay] header h2 {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+  }
+  .rp-player[data-replay] header:has(.mp-open) nav,
+  .rp-player[data-replay] header > div,
+  .rp-player[data-replay] > footer { display: contents; }
+  .rp-player[data-replay] header :is(button,select) {
+    min-height: 44px;
+    width: 100%;
+    padding-inline: 2px;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .rp-player[data-replay] header [data-replay-mode] span:first-child { display: none; }
+  .rp-player[data-replay] header [data-replay-mode] span:last-child { display: inline; }
+  .rp-player[data-replay] header :is([data-replay-mode=wall],select,.mp-open) { grid-column: 1 / -1; }
+  .rp-player[data-replay] header select {
+    border: 1px solid var(--rp-edge);
+    border-radius: 10px;
+    background: var(--rp-glass);
+  }
+  .rp-player[data-replay] header :is([data-replay-close],[aria-label="全屏"]) { grid-row: 1; }
+  .rp-player[data-replay] header [data-replay-close] { grid-column: 1; }
+  .rp-player[data-replay] header [data-replay-pick] svg { display: none; }
+  .rp-player[data-replay] > [data-range-status] { grid-area: 1 / 2; }
+  .rp-player[data-replay] > :is(.rp-stage,.rp-empty) { grid-area: 2 / 2; min-width: 0; }
+  .rp-player[data-replay] > .mp-omitted { grid-area: 3 / 2; }
+  .rp-player[data-replay] .rp-scrub {
+    grid-area: 4 / 2;
+    min-width: 0;
+    gap: 6px;
+    font-size: 11px;
+    margin: 0;
+  }
+  .rp-player[data-replay] .rp-scrub input { height: 44px; }
+  .rp-player[data-replay] .rp-controls {
+    grid-column: 3;
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+    gap: 6px;
+  }
+  .rp-player[data-replay] .rp-controls > div {
+    flex: none;
+    flex-direction: column;
+    width: 100%;
+  }
+  .rp-player[data-replay] .rp-transport { order: -1; }
+  .rp-player[data-replay] .rp-controls button { width: 100%; }
+  .rp-player[data-replay] .rp-controls [data-replay-play] {
+    width: calc(100% - 8px);
+    padding-inline: 2px;
+    white-space: normal;
+  }
+  .rp-player[data-replay] .rp-controls [data-replay-settings] { flex-direction: row; gap: 4px; }
+  .rp-player[data-replay] .rp-empty button { margin: 3px; min-height: 44px; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 540px) and (max-width: 1000px) {
+  [data-settings-page] > div {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 16px;
+    padding: 12px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left));
+  }
+  [data-settings-page] > div > section[aria-labelledby] + section[aria-labelledby] { margin-block: 0; }
+  [data-settings-page] section > div > :is(div,a) { padding: 8px; gap: 6px; }
+  [data-settings-page] [data-setting] { min-height: 66px; }
+  [data-settings-page] [data-setting] svg { flex-shrink: 0; }
+  [data-settings-page] section h2 { margin-bottom: 6px; }
+
+  .mp-pick[data-memory-picker] header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 48px 4px 12px;
+    min-height: 48px;
+    flex-shrink: 0;
+  }
+  .mp-pick[data-memory-picker] header > :is(button,h2) { flex-shrink: 0; }
+  .mp-pick[data-memory-picker] header button { color: var(--mint); }
+  .mp-pick[data-memory-picker] header p { min-width: 0; white-space: normal; line-height: 16px; }
+  .mp-shell[data-state] > button:last-child { top: 2px; right: 2px; width: 44px; height: 44px; }
+  .mp-pick[data-memory-picker] .mp-body {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(208px,36%);
+    overflow: hidden;
+  }
+  .mp-pick[data-memory-picker] .mp-catalog,
+  .mp-pick[data-memory-picker] aside { padding: 4px 8px; overflow-y: auto; }
+  .mp-pick[data-memory-picker] .mp-rows { min-height: 80px; }
+  .mp-pick[data-memory-picker] aside { border: 0; border-left: 1px solid var(--edge); }
+  .mp-pick[data-memory-picker] footer { padding-block: 4px; }
+  .mp-pick[data-memory-picker] footer button { min-height: 44px; }
+  .mp-pick[data-memory-picker] footer .mp-go:disabled {
+    color: var(--muted);
+    background: var(--edge);
+    opacity: 1;
+  }
+
+  [role=dialog]:has([data-important-picker]) > div:first-child { padding-block: 2px; }
+  [role=dialog]:has([data-important-picker]) > button:last-child { top: 2px; right: 2px; width: 44px; height: 44px; }
+  [role=dialog] [data-important-ai] { min-height: 44px; }
+  [role=dialog] div:has(> [data-important-picker]) { padding-block: 3px; }
+  [role=dialog] form:has([data-save-important]) > div:last-child { padding-block: 4px; }
+  [role=dialog] form:has([data-save-important]) > div:last-child button { min-height: 44px; }
+
+  [data-event-entry][role=dialog] {
+    width: min(800px, calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-height: calc(100dvh - 8px);
+    border-radius: 14px;
+    top: 50%;
+    bottom: auto;
+    transform: translate(-50%, -50%);
+  }
+  [data-event-entry] .event-entry-form {
+    display: grid;
+    height: calc(100dvh - 12px);
+    max-height: none;
+    grid-template-columns: minmax(0,1fr) 126px;
+    grid-template-rows: auto minmax(0,1fr);
+  }
+  [data-event-entry] .event-entry-form > div:first-child {
+    grid-column: 1 / -1;
+    padding: 8px 52px 8px 14px;
+    min-height: 45px;
+  }
+  [data-event-entry] .event-entry-form > div:nth-child(2) {
+    max-height: none;
+    padding: 10px 14px;
+    overscroll-behavior: contain;
+  }
+  [data-event-entry] .event-entry-form > div:last-child {
+    flex-flow: column nowrap;
+    justify-content: safe flex-end;
+    align-items: stretch;
+    border-top: 0;
+    border-left: 1px solid hsl(var(--border));
+    padding: 8px;
+    overflow-y: auto;
+  }
+  [data-event-entry] .event-entry-form > div:last-child button {
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 4px;
+  }
+  [data-event-entry] > button:last-child {
+    top: 0;
+    right: 4px;
+    width: 44px;
+    height: 44px;
+  }
+}

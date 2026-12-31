@@ -1,12 +1,18 @@
 import { useEffect } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { installAndroidBack } from "./lib/androidBack";
 import { AppShell } from "./components/AppShell";
 import { useAppStore } from "./store";
 import { CloudSyncRuntime } from "./sync/CloudSyncRuntime";
 import { APP_MODULES } from "./modules/registry";
 
 export default function App() {
-  const { initialize, ready, error, theme } = useAppStore();
+  const navigate = useNavigate();
+  useEffect(() => installAndroidBack(() => navigate("/", { replace: true })), [navigate]);
+  const initialize = useAppStore(state => state.initialize);
+  const ready = useAppStore(state => state.ready);
+  const error = useAppStore(state => state.error);
+  const theme = useAppStore(state => state.theme);
   useEffect(() => { void initialize(); }, [initialize]);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");

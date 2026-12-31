@@ -19,7 +19,7 @@ const contentTypeOptions: Array<{ value: TimelineViewContentType; label: string;
   { value:"activity",label:"日常活动",hint:"图形与活动记录" },
   { value: "memory", label: "重要瞬间", hint: specialEventTypeMeta.memory.description },
   { value: "milestone", label: "人生里程碑", hint: specialEventTypeMeta.milestone.description },
-  { value: "important", label: "关键倒计时 / 重要日期", hint: "顶部关键倒计时与时间轴内同步卡片" },
+  { value: "important", label: "重要事项 / 重要日期", hint: "按日期显示标记或沿轴卡片" },
 ];
 
 const inputClass = "h-9 w-full rounded-lg border bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring";
@@ -66,7 +66,7 @@ export function TimelineViewsDialog({ open, onOpenChange }: { open: boolean; onO
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="w-[min(920px,calc(100vw-28px))]">
-      <DialogHeader><DialogTitle className="flex items-center gap-2"><Layers3 className="h-5 w-5 text-primary"/>多时间线视图</DialogTitle><DialogDescription>时间线只保存筛选规则；事件、特殊卡片和关键倒计时仍共享同一份本地数据，修改会同步到所有匹配的视图。</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle className="flex items-center gap-2"><Layers3 className="h-5 w-5 text-primary"/>多时间线视图</DialogTitle><DialogDescription>时间线只保存筛选规则；事件、特殊卡片和重要事项仍共享同一份本地数据，修改会同步到所有匹配的视图。</DialogDescription></DialogHeader>
       <div className="grid max-h-[68vh] min-h-[430px] grid-cols-[250px_minmax(0,1fr)] overflow-hidden">
         <aside className="scrollbar-thin overflow-auto border-r bg-muted/25 p-2.5"><Button data-add-timeline-view size="sm" variant="secondary" className="mb-2 w-full justify-start" onClick={() => setSelectedId("new")}><Plus className="h-3.5 w-3.5"/>新建时间线</Button><div className="space-y-1.5">{timelineViews.map((view) => <button key={view.id} data-timeline-view-item={view.id} type="button" onClick={() => setSelectedId(view.id)} className={`w-full rounded-lg border px-3 py-2 text-left ${selectedId === view.id ? "border-primary bg-accent" : "border-transparent bg-card hover:bg-secondary/70"}`}><strong className="flex items-center gap-2 text-[11px] font-medium">{view.name}{view.builtIn && <span className="rounded bg-secondary px-1 py-0.5 text-[8px] font-normal text-muted-foreground">系统</span>}</strong><span className="mt-0.5 block truncate text-[9px] text-muted-foreground">{view.description || "自定义专题时间线"}</span></button>)}</div></aside>
         <form onSubmit={submit} className="flex min-h-0 flex-col">

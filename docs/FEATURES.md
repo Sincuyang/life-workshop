@@ -1,5 +1,77 @@
 # 能力与证据索引
 
+## 资料库和相册增强（2026-12-31，已整合 5173）
+
+「导入整理」按本批去重后的原件列拍摄月、待补日期与其他文件。点组选择、两端连选、Shift 和鼠标框选，进入「批量整理」组合多个相册、标签增删与分类变更。「全部资料」多选共用此入口，混选只整理素材。修改素材日期不改事件日期。
+
+「相册与时间线」新建或编辑普通、智能、跟随时间线相册。智能条件取交集，跟随只看所选独立时间线中非隐藏事件的有效素材。手动补入与设为封面可固定；移出可在「已排除」中恢复跟随。原有浏览关联和一次性快照各自保留。证据见 [当前交接](CURRENT_STATE.md)。
+
+## 时间线全屏（2026-12-30）
+
+TimelineFocus 只维护本次浏览状态，TimelineDock 复用定位和跳转控件。scripts/timeline-content-browser-smoke.cjs 验证纵向滑块、日期、页面切换、全屏平移和退出、八种编辑及浏览场景。Chrome 844 × 390 仿真中八种场景的内容区域均为 844 × 390。
+
+## 手机记录与短横屏时间线（2026-12-30）
+
+JournalCalendar 按实际周数铺满月份。TimelineDock 将现有控制放入「导航」面板。scripts/timeline-edge-browser-smoke.cjs 核对触达、系统返回事件、横轴编辑和五种展示布局的可视尺寸。TimelineBarsPlugin 的系统栏表现需安装新版 APK 验证。
+
+## 常用操作优先（2026-12-30）
+
+TimelineMore 复用公共对话框，JournalExtras 管理记录选项。scripts/compact-actions-browser-smoke.cjs 检查触控尺寸、嵌套返回、模式退出、方案切换和旋转后草稿保留。
+
+## 界面切换（2026-12-30）
+
+interface-motion-browser-smoke.cjs 检查真实动画、编辑草稿、资料与素材分区、连续切换、缩放隔离及减少动态效果。覆盖页内和跨页操作，不依赖真实资料。
+
+## 时间线 · 横屏编辑与展示（2026-12-30）
+
+timeline-surface 覆盖编辑画布与素材箱不重叠、切换展示后恢复、横屏拖动定位和日期选择。material-drag 增测 844×390 和 1024×768 横纵轴取消、放置和日期一致性。
+
+## 时间线 · 导航与素材箱（2026-12-30）
+
+`scripts/timeline-surface-browser-smoke.cjs` 核对时间线浮窗移除、日期标记、首页保留安排、素材箱调节与点选。配合 mobile-navigation、timeline-touch-matrix、material-drag、material-workflow 浏览器脚本检查旋转、遮挡、横纵轴放置与撤销。
+
+## 自动回忆 · 收放与画面适配（2026-12-30）
+
+五种布局可自动或手动收放操作栏。单卡可临时切换画面适配。由 MemoryPlayer 管理本次观看状态。scripts/recall-style-browser-smoke.cjs 检查触控、旋转、键盘、空状态、素材不变和实际画面尺寸。独立时间线退出时的精确相机、卡片坐标及数据检查见 scripts/memory-m5-browser-smoke.cjs。
+
+## 首页 · 到时提醒（2026-12-30）
+
+重要事项和参加近期安排的事件可在编辑页开启本机提醒，设置时间或提前量。网页前台弹窗合并同一时刻的事项，Android 提供本地系统通知。实现见 src/features/reminders 与 Android ReminderPlugin、ReminderReceiver。回归入口为 scripts/agenda-reminders-regression.cjs 和 scripts/agenda-reminders-browser-smoke.cjs。
+
+## 移动导航（2026-12-30）
+
+底部保留首页、记录、时间线。资料库由侧栏进入。首页取消重复顶栏。见 scripts/mobile-navigation-browser-smoke.cjs，覆盖侧栏手势、搜索与主题、资料库、两种时间线入口及三种展示布局。
+
+## 记录 · 日历多选（2026-12-29）
+
+日历按当前栏目选择记录。删除会影响所有时间线上的对应记录，保留照片及附件原件。隐藏记录、仅来自创作画布的照片和勾选后新增的记录不会自动选中。见 scripts/calendar-selection-browser-smoke.cjs。
+
+## 时间编排与长按操作（2026-12-29）
+
+创作空间的时间编排仅提供居中长轴，支持触控惯性、点停、改期、编辑和按住选项。普通事件可确认改期，特殊事件使用原件编辑器。时间线展示中的自由画布和独立创作画布保留。经典时间线与记忆时间线支持长按，近期安排支持侧滑，素材拖放在时间线、编排和创作画布中共用指针处理。证据见 arrangement、timeline-hold、memory-m4、agenda-swipe、material-drag 的 browser-smoke 脚本。
+
+## 记录 · 日历预览与照片草稿（2026-12-29）
+
+长按一天可全屏看单条、同日多图和无图记录，松手收起。日历及卡片照片页支持本机相册多选、拍照、在资料库按文件名 / 分类 / 标签 / 日期搜索多选。加入草稿不修改记录，保存后复用原素材。
+
+## 移动平移与横屏面板 · 2026-12-29
+
+经典轴与展示平移、只读自由编排支持单指甩动及触摸打断。记忆轴保留已有惯性，纵轴与日记沿用原生滚动。短横屏下可分别滚动方案列表和参数。见[证据与设备边界](PERFORMANCE.md)。
+
+## 交互审查与横屏适配 · 2026-12-29
+
+首页区分照片记录、仅入库与文字。资料库批量操作预告影响范围。搜索和探索支持返回继续浏览，工作流与整包导入按用途分流。手机横屏为记录、资料库、回忆、创作和探索等保留独立内容区。详见[交互审查](INTERACTION_REVIEW.md)。回归入口包括 ux-controls、ux-find、timeline-touch-matrix、journal-calendar、memory-picker、showcase-playback 和 arrangement-toolbox 浏览器脚本。
+
+## 设置入口与手机时间线 · 2026-12-29
+
+- 侧栏底部进入设置，工作空间和栏目在当前工作空间旁管理。手机横轴默认可平移和点开卡片，「编辑」解锁编辑手势，「完成」退出。横轴和竖轴都从「展示」进入展示页。
+- 手机短横屏将时间线工具、定位或布局操作放在两侧，保留与时间同方向的进度滑块。触控矩阵覆盖短屏侧栏、单一展示入口与设置返回。
+
+## 触控定位与资料库多选 · 2026-12-29
+
+- 经典横轴和竖轴共用 TimelinePosition。定位以当前视图可见事件为限，无选中记录时可按日期或标题找记录。横轴编辑全览可返回原位，横轴展示全览适配完整时间范围，竖轴全览按日期列出记录。沉浸轴和照片绳的底部跳日期复用原有定位规则。
+- 资料库「全部资料 → 多选 → 删除」先核对影响范围。明确选中的记录整条删除，所选照片带出的其他卡片默认仅解除引用。受保护的原件列出并保留。写入事务复核记录、引用与子项，冲突时撤销整批操作。参见 scripts/memory-lifecycle-browser-smoke.cjs。
+
 ## 岁数卡、重要事件与均匀排列 · 5173 本地整合
 
 - 岁数卡按周岁精确查找。输入四位年份会列出与该年相交的年龄段。只看有记录、封面、数量、详情共用当前栏目的日常时间轴规则，隐藏、取消、未发生、过期待确认和已过期普通记录不会计入。未标注旧记录保留，管理入口仍能找回隐藏项。
@@ -34,6 +106,7 @@
 | `/events/:eventId` | 事件内容树、选项与保存结构 | EventContentWorkspace |
 | `/studio` | 12 类主题、空白或预设、8 种布局、9 套样式、素材、蓝图、工作流套用与另存、手动 AI 助手 | Studio、TopicCreator、StudioTools、StudioBox、WorkflowBuilder、Assistant、lib/studio |
 | /studio?arrange=1 | 拖放卡片、图形、素材与事件，套用工作流生成独立项目或将编排另存为模板 | features/arrangement、WorkflowBuilder |
+| `/settings` | 侧栏固定设置入口，管理备份、云同步、外观、应用安装。保留三个原页面地址 | SettingsPage、AppShell、modules/registry |
 | `/backup` | 完整备份校验、追加和覆盖恢复；追加会复制主题画布/艺术方案/人物/档案到新栏目，并重映射事件、素材、人物引用与市场安装副本（K02、D07） | BackupPage、backup、lib/mergeSettings |
 | `/sync` | 配置、测试连接、增量同步及冲突处理 | CloudSyncPage、sync、cloudflare-sync |
 | `/download` | PWA 安装指引与 APK 外链 | DownloadPage、pwa，外链内容未核 |

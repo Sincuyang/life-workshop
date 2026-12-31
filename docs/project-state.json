@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-28T08:29:55.403Z",
+  "updatedAt": "2026-12-31T08:25:00.000Z",
   "updatedBy": "gpt",
   "documents": {
     "current": "docs/CURRENT_STATE.md",
@@ -59,9 +59,9 @@
       "K98",
       "K99"
     ],
-    "summary": "K105: waiting_merge → completed",
+    "summary": "统一素材库与相册增强已通过 5282 人工验收并整合至主工作区 5173，记忆系统回归 38/38 通过。主区全部 243 个路径纳入本地提交，未推送。其他任务状态保留。",
     "blockers": [
-      "K06：未连接真实 Android 设备，未做 APK 安装/旧版升级/离线启动；旧版签名对比下载失败。",
+      "K06：状态栏修复包与上一版 1e14dc0 调试签名一致，真机安装、覆盖升级、离线启动及手机和平板顶部操作待验收。",
       "K11：客户端上限防护已交付，但未连接真实生产 Worker 做端到端复验。",
       "K04/K08：需要真实多设备交互验证或高级模型评审。"
     ],
@@ -112,7 +112,16 @@
         "scripts/timeline-navigation-browser-smoke.cjs",
         "scripts/presentation-schemes-regression.cjs",
         "scripts/presentation-mode-browser-smoke.cjs",
+        "scripts/memory-glide-regression.cjs",
+        "scripts/memory-glide-browser-smoke.cjs",
+        "scripts/large-classic-regression.cjs",
+        "scripts/activity-photo-scale-regression.cjs",
+        "scripts/large-gallery-browser-smoke.cjs",
+        "scripts/timeline-hold-browser-smoke.cjs",
+        "scripts/agenda-swipe-regression.cjs",
+        "scripts/agenda-swipe-browser-smoke.cjs",
         "scripts/calendar-regression.cjs",
+        "scripts/calendar-selection-browser-smoke.cjs",
         "scripts/journal-calendar-browser-smoke.cjs"
       ]
     },
@@ -136,7 +145,10 @@
       "tests": [
         "scripts/studio-smoke.cjs",
         "scripts/studio-sync-smoke.cjs",
-        "scripts/studio-links-smoke.cjs"
+        "scripts/studio-links-smoke.cjs",
+        "scripts/arrangement-gesture-regression.cjs",
+        "scripts/material-drag-regression.cjs",
+        "scripts/material-drag-browser-smoke.cjs"
       ]
     },
     {

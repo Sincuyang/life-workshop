@@ -36,15 +36,29 @@
 [data-showcase=true] [data-timeline-viewport] { cursor: default; }
 [data-showcase=true] [data-event-card] { cursor: default; }
 
-@media (max-width: 767px) {
-  [data-showcase=true] [data-showcase-bar] { padding: 8px; gap: 6px; overflow-x: auto; flex-wrap: nowrap; }
-  [data-showcase=true] [data-showcase-bar] button, [data-showcase=true] [data-showcase-bar] select { min-height: 44px; flex-shrink: 0; }
-  [data-showcase=true] [data-showcase-bar] .ml-auto { margin-left: 0; }
-}
 
+/* Keep all actions reachable without a horizontal toolbar scroll. */
+/* Apply hit sizes on the first layout after rotation, before React updates gesture state. */
+@media (pointer: coarse), (max-width: 767px) {
+  [data-showcase-bar][data-canvas-mode-bar] { gap: 4px; padding: 4px 6px; }
+  [data-showcase-bar][data-canvas-mode-bar] :is(select,button) { min-height: 44px; }
+  [data-showcase-bar][data-canvas-mode-bar] > :is(button,select) {
+    min-width: 0;
+    justify-content: center;
+    padding-inline: 6px;
+  }
+  [data-showcase-bar][data-canvas-mode-bar] > span { display: none; }
+  [data-showcase-bar][data-canvas-mode-bar] [data-showcase-zoom] { min-width: 44px; }
+  [data-showcase-bar][data-canvas-mode-bar] [data-showcase-zoom=reset] { min-width: 56px; }
+  [data-showcase-bar][data-canvas-mode-bar] .ml-auto > div { height: auto; }
+  [data-showcase-bar][data-canvas-mode-bar] [data-showcase-scheme] { flex: 1 1 100px; }
+}
 @media (max-width: 767px) {
-  [data-showcase=true] [data-showcase-bar] > *, [data-showcase=true] [data-showcase-bar] .ml-auto, [data-showcase=true] [data-showcase-bar] .ml-auto > * { flex: 0 0 auto !important; }
-  [data-showcase=true] [data-showcase-bar] button, [data-showcase=true] [data-showcase-bar] select { flex: 0 0 auto !important; width: auto !important; max-width: none !important; min-width: 44px; white-space: nowrap; }
-  [data-showcase=true] [data-showcase-bar] select[data-showcase-scheme] { min-width: 150px; max-width: 220px !important; }
-  [data-showcase=true] [data-showcase-bar] span, [data-showcase=true] [data-showcase-bar] button { white-space: nowrap; }
+  [data-showcase-bar][data-canvas-mode-bar] > button { gap: 3px; }
+  [data-showcase-bar][data-canvas-mode-bar] > button span { display: none; }
+  [data-showcase-bar][data-canvas-mode-bar] > button [data-compact-label] { display: inline; }
+  [data-showcase-bar][data-canvas-mode-bar] [data-memory-layout-select] { flex: 1 1 88px; }
+  [data-showcase-bar][data-canvas-mode-bar] [data-showcase-scheme] { flex: 1 1 30%; max-width: none; }
+  [data-showcase-bar][data-canvas-mode-bar] .ml-auto { margin-left: 0; }
+  [data-showcase-bar][data-canvas-mode-bar] [data-art-play] { font-size: 11px; padding-inline: 2px; }
 }

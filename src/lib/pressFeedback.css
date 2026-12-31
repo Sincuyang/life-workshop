@@ -1,0 +1,15 @@
+/* Individual scale leaves the card's existing world transform and tilt intact. */
+[data-lw-press="active"] {
+  outline: 2px solid hsl(var(--primary) / .7);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-lw-press="active"] { animation: lw-press-in 130ms cubic-bezier(.2,.8,.2,1) both; }
+  [data-lw-press="release"] { animation: lw-press-out 210ms ease-out both; }
+  @keyframes lw-press-in { from { scale: 1 } to { scale: .968 } }
+  @keyframes lw-press-out {
+    0% { scale: .968 }
+    56% { scale: 1.012 }
+    100% { scale: 1 }
+  }
+}

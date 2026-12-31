@@ -11,6 +11,7 @@ import { useAppStore } from "../store";
 import type { PresentationRecord, PresentationTheme } from "../types";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
+import "./panelLandscape.css";
 import {
   memoryLayout, PRESENTATION_PRESETS, applyAxisArt, applyPresentationPreset, blankPresentation, isHexColor, normalizePresentation,
   presentationSwatch, presentationsForTimeline, resolvePresentationForTimeline,
@@ -175,13 +176,33 @@ export function PresentationDialog({ open, onOpenChange, onPreview, artShortcut,
   return (
     <Dialog open={open} onOpenChange={value => { if (!busy) onOpenChange(value); }}>
       <DialogContent className="flex max-h-[calc(100dvh-32px)] w-[min(1080px,calc(100vw-20px))] flex-col" data-presentation-studio>
-        <DialogHeader className="shrink-0 max-sm:px-4 max-sm:py-3 max-sm:pr-14">
+        <DialogHeader className="presentation-heading shrink-0 max-sm:px-4 max-sm:py-3 max-sm:pr-14">
           <DialogTitle className="flex items-center gap-2"><Palette className="h-5 w-5 text-primary" />组件与展示方案</DialogTitle>
           <DialogDescription className="max-sm:hidden">一套时间轴、多个独立展示方案。这里只编辑视觉与展示筛选，不改事件、真实日期、图片文件或方案之外的数据；保存前只在当前画布预览。</DialogDescription>
         </DialogHeader>
-        {draft && <div className="grid max-h-[72dvh] min-h-0 grid-cols-1 overflow-auto sm:grid-cols-[230px_minmax(0,1fr)] sm:overflow-hidden">
-          <aside className="scrollbar-thin overflow-auto border-b bg-muted/35 p-3 sm:border-b-0 sm:border-r">
-            <div className="mb-2 flex items-center justify-between px-1"><p className="text-[10px] font-semibold text-muted-foreground">当前时间轴的展示方案</p><button type="button" data-new-scheme onClick={newScheme} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-primary hover:bg-accent"><Plus className="h-3 w-3" />新建</button></div>
+        {draft && <select aria-label="快速跳转展示设置" data-design-jump defaultValue=""
+          className="mx-4 my-2 min-h-11 shrink-0 rounded-xl border bg-background px-3 text-sm"
+          onChange={e => {
+            const select = e.currentTarget;
+            select.closest("[data-presentation-studio]")?.querySelector('[data-design-anchor="' + select.value + '"], [data-presentation-group="' + select.value + '"]')
+              ?.scrollIntoView({ block: "start" });
+            select.value = "";
+          }}>
+          <option value="" disabled>快速跳转到设置…</option>
+          <option value="library">我的方案</option>
+          <option value="save">另存为新方案</option>
+          <option value="manage">命名、保存与默认方案</option>
+          <option value="theme">风格与艺术轴</option>
+          <option value="layout">展示布局与排列</option>
+          <option value="background">背景</option>
+          <option value="axis">轴线与刻度</option>
+          <option value="card">卡片与文字</option>
+          <option value="image">图片</option>
+          <option value="content">内容筛选</option>
+        </select>}
+        {draft && <div className="presentation-panes grid max-h-[72dvh] min-h-0 grid-cols-1 overflow-auto sm:grid-cols-[230px_minmax(0,1fr)] sm:overflow-hidden">
+          <aside className="scrollbar-thin sm:overflow-auto border-b bg-muted/35 p-3 sm:border-b-0 sm:border-r">
+            <div className="mb-2 flex items-center justify-between px-1"><p data-design-anchor="library" className="text-[10px] font-semibold text-muted-foreground">当前时间轴的展示方案</p><button type="button" data-new-scheme onClick={newScheme} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-primary hover:bg-accent"><Plus className="h-3 w-3" />新建</button></div>
             <div className="space-y-1.5">{available.map(item => <div key={item.id} data-scheme-card={item.id} className={`rounded-xl border p-2 transition-colors ${draft.id === item.id && !isNew ? "border-primary bg-accent" : "bg-card hover:bg-secondary/60"}`}>
               <button type="button" data-preset-id={item.id} className="flex w-full items-center gap-2 text-left" onClick={() => switchScheme(item.id)}>
                 <span className="h-9 w-12 shrink-0 rounded-md border shadow-inner" style={presentationSwatch(normalizePresentation(item, timelineOrientation))} />
@@ -191,14 +212,14 @@ export function PresentationDialog({ open, onOpenChange, onPreview, artShortcut,
               {!item.builtIn && <div className="mt-1 flex items-center justify-between"> <button type="button" data-delete-preset={item.id} disabled={busy} onClick={() => void deletePresentation(item.id)} className="flex items-center gap-1 text-[10px] text-destructive"><Trash2 className="h-3 w-3" />删除</button><span className="text-[9px] text-muted-foreground">仅此时间轴</span></div>}
             </div>)}</div>
             {isNew && <div className="mt-2 rounded-lg border border-dashed border-primary/50 bg-accent/60 p-2 text-[10px] text-primary">新方案草稿 · 尚未保存</div>}
-            <div className="mt-4 border-t pt-3">
+            <div data-design-anchor="save" className="mt-4 border-t pt-3">
               <label className="grid gap-1.5 text-[10px] font-semibold text-muted-foreground">另存为新方案的名称<input data-preset-name data-save-as-name value={saveAsName} onChange={event => setSaveAsName(event.target.value)} placeholder="留空则自动加“副本”" className={`${field} mt-1`} /></label>
               <Button data-save-as-presentation data-save-preset size="sm" variant="secondary" className="mt-2 w-full" disabled={busy} onClick={() => void saveAs()}><Copy className="h-3.5 w-3.5" />另存为新方案</Button>
               <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">另存会新建独立方案并切换过去，不会覆盖正在调整的原方案。</p>
             </div>
           </aside>
-          <div className="scrollbar-thin space-y-4 overflow-auto p-4 sm:p-5">
-            <div className="flex flex-wrap items-start gap-2">
+          <div className="scrollbar-thin space-y-4 sm:overflow-auto p-4 sm:p-5">
+            <div data-design-anchor="manage" className="flex flex-wrap items-start gap-2">
               <div className="min-w-[170px] flex-1"><label className="grid gap-1.5 text-xs font-medium">方案名称<input data-presentation-name value={draft.name} maxLength={60} onChange={event => updateDraft(next => { next.name = event.target.value; })} className={field} /></label>
                 <p className="mt-1.5 text-[10px] text-muted-foreground">{isNew ? "新方案" : draft.builtIn ? "内置方案 · 不可覆盖，可另存副本" : `自定义方案 · ${dirty ? "有未保存修改" : "已保存"}`} {!isNew && defaultId === draft.id && <span data-default-badge className="ml-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-primary">默认</span>}</p></div>
               <div className="flex flex-wrap gap-1.5 pt-5">
@@ -237,7 +258,7 @@ export function PresentationDialog({ open, onOpenChange, onPreview, artShortcut,
                 }
                 if (next.display) next.display.preset = "custom"; })} className={`rounded-lg border p-2 text-[10px] ${!art && draft.theme === value ? "border-primary bg-accent text-accent-foreground" : "bg-background hover:bg-secondary"}`}><span className={`mx-auto mb-1.5 block h-2 rounded-full theme-swatch-${value}`} />{label}</button>)}</div>
               <div className="mt-3 grid grid-cols-2 gap-3"><label className="grid gap-1.5 text-xs font-medium">卡片样式<select data-pres-card value={draft.cardStyle} onChange={event => updateDraft(next => { next.cardStyle = event.target.value as PresentationRecord["cardStyle"]; next.display && (next.display.preset = "custom"); })} className={field}><option value="elevated">悬浮卡片</option><option value="outline">轻盈描边</option><option value="editorial">画报竖排</option></select></label><label className="grid gap-1.5 text-xs font-medium">字体<select data-pres-font value={draft.fontFamily} onChange={event => updateDraft(next => { next.fontFamily = event.target.value as PresentationRecord["fontFamily"]; next.display && (next.display.preset = "custom"); })} className={field}><option value="sans">现代无衬线</option><option value="editorial">书刊衬线</option><option value="rounded">圆润人文</option></select></label></div>
-              <div className="mt-3 grid grid-cols-2 gap-3"><label className="grid gap-1.5 text-xs font-medium">强调色<div className="flex gap-2"><input data-pres-color type="color" value={draft.accentColor} onChange={event => updateDraft(next => { next.accentColor = event.target.value; next.display && (next.display.preset = "custom"); })} className="h-9 w-12 cursor-pointer rounded-md border bg-background p-1" /><input value={draft.accentColor} onChange={event => { if (isHexColor(event.target.value)) updateDraft(next => { next.accentColor = event.target.value; next.display && (next.display.preset = "custom"); }); }} className={`${field} min-w-0 flex-1`} /></div></label><label className="grid gap-1.5 text-xs font-medium">展示布局<select data-display-layout value={memory?.mode ?? draft.display?.layout ?? timelineOrientation} onChange={event => {
+              <div data-design-anchor="layout" className="mt-3 grid grid-cols-2 gap-3"><label className="grid gap-1.5 text-xs font-medium">强调色<div className="flex gap-2"><input data-pres-color type="color" value={draft.accentColor} onChange={event => updateDraft(next => { next.accentColor = event.target.value; next.display && (next.display.preset = "custom"); })} className="h-9 w-12 cursor-pointer rounded-md border bg-background p-1" /><input value={draft.accentColor} onChange={event => { if (isHexColor(event.target.value)) updateDraft(next => { next.accentColor = event.target.value; next.display && (next.display.preset = "custom"); }); }} className={`${field} min-w-0 flex-1`} /></div></label><label className="grid gap-1.5 text-xs font-medium">展示布局<select data-display-layout value={memory?.mode ?? draft.display?.layout ?? timelineOrientation} onChange={event => {
                 const mode = event.target.value;
                 setDisplay(next => {
                   if (mode === "horizontal" || mode === "vertical") {
@@ -309,7 +330,7 @@ export function PresentationDialog({ open, onOpenChange, onPreview, artShortcut,
             </section>
           </div>
         </div>}
-        <DialogFooter className="shrink-0 max-sm:px-3 max-sm:py-3">
+        <DialogFooter className="presentation-actions shrink-0 max-sm:px-3 max-sm:py-3">
           {pendingApply ? <>
             <span className="mr-auto text-xs text-muted-foreground max-sm:hidden">
               {copyOnApply ? "将创建独立展示方案，原方案保持不变。" : isNew ? "将创建并应用新方案。" : "将更新当前展示方案。"}

@@ -1,5 +1,147 @@
 # 模型交接摘要 · 2026-12-26
 
+## 2026-12-31 · 统一素材库与相册增强
+
+5282 已通过人工验收，38 个路径按清单整合到主区 5173，与其余主区改动一并纳入本地提交，未推送或发布。先读 [当前状态](CURRENT_STATE.md)。整合前重叠文件备份与清单位于 ../lw-collections-1231/5173-snapshot。5282 隔离工作树保留。复测时请用全新测试配置，记忆联合回归需要独立端口与同一份源码，勿使用个人数据库。专项命令见 [记忆测试](MEMORY_TESTING.md)。
+
+## 2026-12-30 · 0.4.1 右侧工具栏与下载纠正
+
+隔离验证及 12 个文件的整合清单在 ../lw-package-verify-1230-0453/changes041.json。保留主区原有 208 个路径的改动。npm test、构建、288 项连线、40 项触控用例、全屏、导航和记录页回归通过。初次隔离构建的 Capacitor 路径及默认签名不适用，均未发布。使用配置的 Android 用户目录中与旧版证书指纹匹配的签名重新构建。Android 示例单测通过，不能替代真机测试。
+
+正式附件 LifeWorkshop-0.4.1-mobile-debug.apk 共 6,119,357 字节，SHA-256 为 5bbc95f4b52e281a2cc219473aa5a9732a2f81836a241d59784845d9d79da2c0。21 个包内资源与打包输入一致。见 release.log 和 release-*.png。公开回下载和校验文件均返回 200，原 20 个附件保留。线上 [bead83a](https://github.com/Sincuyang/life-workshop/commit/bead83a9e1efc198254c4d944830cb0cfb4896ce) 仅更新 README。
+
+## 2026-12-30 · 全屏版下载入口
+
+复核确认最新 APK 与已发布的全屏版相同，沿用原附件。更新 v0.4.0 的标题、说明和 GitHub 首页下载入口。远端 main 的 [e1d25de](https://github.com/Sincuyang/life-workshop/commit/e1d25de91e02d02ed96bb24e658cb93be2071be0) 仅修改 README.md。本地已同步文档内容，未合并分支。匿名回读两处首个下载链接与校验链接一致，均返回 200，哈希与本地文件一致。20 个附件的编号、文件名、大小及摘要均未变。核验记录见 ../lw-release-readme-1230-0435。
+
+## 2026-12-30 · 全屏版补充发布
+
+按用户确认将 LifeWorkshop-0.4.0-fullscreen-debug.apk 和同名校验文件追加到原 GitHub Release。安装包 6,118,761 字节，SHA-256 为 287fc82f640ce6392cf54d9bdd230739fc6aa139d19be5bb73b4047cb1e12923。公开下载返回 200，校验一致。前后清单见 ../lw-focusui-1230 的 before-public-release.json 和 after-public-release.json。未改标签、历史附件及发布正文，未提交或推送。
+
+## 2026-12-30 · 右侧工具与全屏
+
+基线 1e14dc0 叠加 204 个未提交路径。隔离验证见 ../lw-focusui-1230 的 focus6、nav6、trace2、actions6、matrix1、surface1、density2、edge1、logic 与 android-final 日志。类型、构建、纯逻辑、288 项连接线、38 项触控矩阵及 Android 单测通过。../LifeWorkshop-APK/LifeWorkshop-0.4.0-fullscreen-debug.apk 仅供本地验收，未上传、提交或推送。
+
+## 2026-12-30 · 手机单侧工具栏
+
+基线 1e14dc0 叠加 199 个未提交路径，隔离联验目录为 ../lw-edgeui-1230。类型、构建、npm 全套纯逻辑、288 项连接线检查及 Android 单测通过。Chrome 触控矩阵 38/38，结果见 edge2、surface2、cal2、matrix5、nav1、actions1、panels、drag、motion 日志。安装包为 ../LifeWorkshop-APK/LifeWorkshop-0.4.0-edge-timeline-debug.apk，签名与 compact-actions 一致，19 个网页资源校验通过。未提交、推送或上传。
+
+## 2026-12-30 · GitHub Android 体验包
+
+新版 LifeWorkshop-0.4.0-compact-actions-debug.apk 共 6,111,621 字节，SHA-256 为 bd6fb26caa83d3441bc8ea3f95861daec4484a764c29f0dc17da0ab5af8e9b54。见 ../LifeWorkshop-APK/。构建、测试和匿名下载证据见 ../lw-apk-compact-1230-0204/。Git 任务历史回归需从原仓库运行。Gradle 在独立英文路径下使用隔离的 Android 用户目录，只读指定与上版相同的调试签名。保留首次失败证据。后续优先核验真机覆盖安装、提醒权限与触控。
+
+## 2026-12-30 · 常用操作优先
+
+预览 5330。对照及复测见 ../lw-lessui-1230/ 下 before、test2、motion、matrix、panels、presentation3、surface2、drag2、calendar、photos、nav、readable、arrangement、contracts、logic、types、build-final 日志。触控端测试先打开对应「更多」，方案重载需等待新文档就绪。保留前轮失败日志。变更文件及哈希见该目录 verified-merge.json。
+
+## 2026-12-30 · 界面过渡
+
+界面与动效脚本已本地集成。后续扩展用稳定的视图标识触发，不绑定相机或输入值，不用 React key 重建页面。验收建议连续切换记录与时间线，再横屏拉出素材箱，开启系统减少动态效果后复查。
+
+## 2026-12-30 · 横屏分栏与展示位置条
+
+横屏素材箱宽度和画布留位共用 CSS 变量，拖动期间保持列宽。触屏编辑切换经典展示再返回时恢复面板，避免遗留点选监听。验收先试平板打开素材箱拖图到日期，再切换展示滑动和点日期。主区及隔离版已核对，未提交或发包。
+
+## 2026-12-30 · 时间线与素材箱
+
+本地集成前逐项核对原有 186 个未提交路径，按清单合入 8 个界面文件、3 个测试脚本。旧设置 rail 或两项同时开启时显示日期标记，单独沿轴卡片及隐藏继续生效，无数据迁移。K04、K92 已暂停，保留工作树并核对原修改。后续真机检查横屏导航、素材箱尺寸和拖放落点。
+
+## 2026-12-30 · 自动回忆播放界面
+
+本地集成版已联验，预览 5325。手机重点验收自动收放、单卡看全、转屏和退出。旧的 K84、K89 已随 M5 集成，本次复核过期任务后登记暂停，原工作树、测试证据不动。保留所有未提交改动。未打包、未发布。
+
+## 2026-12-29 · 年份和月份字号
+
+5317 的 /journal 为隔离预览。../lw-year-1229/ 保留基线、联验树和 journal2、multi2、photos、build-final 日志。仅带回 JournalCalendar.tsx、calendarDates.css 和 journal-calendar-browser-smoke.cjs。完整年月保留在标题无障碍名称中，回归分别校验可见年份、月分隔和跨年同步。
+
+## 2026-12-29 · 日历多选
+
+5316 的 /journal 为隔离验收入口。../lw-calbatch-1229/ 内的 base、main、check 分别用于带增量的基线、实现与联验、独立测试脚本。回退只对比 verified-merge.json 中 6 个文件的本轮差异。逻辑报告见 main/artifacts/test-results/2026-12-29T15-25-09-653Z-test/report.json，Chrome 日志为 calendar-final、journal-final、photos-final 和 lifecycle 各 .log。保留 batch2.log 的初次系统返回失败证据。复测按本机 Run.ps1 串行运行，使用独立测试库。
+
+## 2026-12-29 · 长轴与触控交接
+
+隔离预览 5312，入口 /studio?arrange=1、/timeline 和首页。../lw-gesture-1229/ 下 base 是带原增量的基线，main 为联验树，axis、agenda、tray 分工独立。verified-merge.json 记录本轮带回文件的原始、测试和落地哈希。回退时只反向应用本轮差异，先核实后续改动。未提交、推送或发布。
+
+最终逻辑报告在 main/artifacts/test-results/2026-12-29T15-16-36-033Z-test/report.json。浏览器日志见同级工作目录的 axisFinal、arrboxFinal、agenda1、tray1、hold3、memhold、journal、workflows、density、studio 各 .log。复测按本机 Run.ps1 单个运行，编排测试可设 LW_COMBINED_GLYPHS=1。旧脚本固定的 Edge 字样不代表实际浏览器。
+
+## 2026-12-29 · 大图库交接
+
+保留 ../lw-scale-1229/ 的 base、main、classic、media 独立树及日志。5302 为本次 main 的本地验收服务，非正式个人数据。复验用隔离 Vite 端口和本机 AgentBrowserTests/Run.ps1，逐个运行 large-gallery、presentation-mode、memory-lifecycle、memory-m3、memory-glide、timeline-density 的 browser-smoke 脚本。大图库脚本只用于独立测试库。large-classic-regression.cjs 可传旧版工作树目录比对投影。
+
+下一步真机重点看冷启动、快速跨年跳转、照片替换后打开的详情、密集日期缩放和多次切换布局后的内存。不要清理用户素材来复测。
+
+## 2026-12-29 · 展示滑行候选
+
+本地 showcase-glide-debug APK 供手机、平板验收。优先试快速甩动后按卡片刹停、再点打开、改为捏合、横竖换向、靠边停住。若整行已放得下，横向无剩余空间时自然停止。证据在 ../lw-glide-1229/ 的 before-observe.log、after4.log、verified-merge.json 和 apk-verified.log。退回时只比对本次增量，不能覆盖已有相机改动。
+
+## 2026-12-29 · 日历与卡片验收候选
+
+journal-photos-debug APK 和 .sha256 已追加至 [GitHub v0.4.0](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0)，公开下载校验通过。先在真机测试点日期拍照、取消返回、相册与资料库混选、普通保存与勾选已发生，再确认平板横屏长按多图显示。保留 ../lw-journal-1229/ 隔离现场。若需回退，只对照 base 和 verified-merge.json 中的 9 个路径逐段核实。
+
+## 2026-12-29 · 移动性能候选
+
+按 [复测说明](PERFORMANCE.md) 使用独立 Chrome 串行复测。优先在手机和平板验证双指转单指、快速连续定位、惯性打断、日历长按与甩动、横屏方案的首尾参数。保留原有工作区和隔离证据，未更新正式 APK。
+
+## 2026-12-29 · 交互审查后续本地 APK
+
+- 入口 main.tsx 在 index.css 后加载 compactLandscape.css 和 pages 下的 libraryLandscape、findLandscape、studioLandscape。时间线内部继续用 phoneLandscape.css。独立工作树仍保留，主工作区已纳入本轮结果，不要从早期副本整目录回拷。比对清单在项目外 ../lw-ux-1229-2/guard-final.json。
+- 见[交互审查](INTERACTION_REVIEW.md)与[验证记录](CURRENT_STATE.md)。短横屏先试日历、资料库多选、探索和搜索返回、创作拖放、事件取消、回忆选内容与退出，再转竖屏。真机重点检查刘海、手势条、软键盘与返回键。
+- 验收包 LifeWorkshop-0.4.0-interaction-review-debug.apk，版本号 0.4.0（3），沿用原调试签名。构建时单次注入 VITE_LW_ACCEPTANCE=true，安装页显示「本地验收版」。同一文件及校验文件已按授权追加至 GitHub v0.4.0，附件 ID 964502601、964502803。原公开包与应用内的旧下载地址不变，请使用[新版直链](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.0-interaction-review-debug.apk)。现有构建体积及 Android 工具链警告保留，不在本轮调整。
+
+## 2026-12-29 · 统一设置与横屏工具
+
+沿用本地改动。入口由 modules/registry、SettingsPage 和 AppShell 管理，子页继续使用 /backup、/sync、/download。TimelineCanvas、MobileTimelineControls 负责交互与展示历史，phoneLandscape.css 只处理时间线内的手机横屏，timelinePosition.css 管理竖屏七项工具，timelineNavigator.css 按触控条件设置尺寸。工作台和艺术轴草稿预览仍各自独立。
+
+复核脚本为 module-registry-regression、timeline-touch-matrix-browser-smoke、presentation-mode-browser-smoke、timeline-navigation-browser-smoke。下载、备份的旧 PowerShell 入口断言同步更新，未在个人数据上执行恢复。安装包位于项目外 LifeWorkshop-APK 目录，未提交或发布。下一步用手机检查 320 高度横屏、全屏返回、开孔与系统导航区，尤其注意工具栏和底部进度条的触控边界。
+
+## 2026-12-29 · 触控定位和资料库多选
+
+主控接续未提交改动。TimelinePosition、TimelineCanvas、VerticalTimeline、MobileTimelineControls 负责经典轴导航及工具面板。偏离轴线过远的卡片只临时居中，可回到轴线。PresentationDialog、MemoryTimeline、ShowcasePosition 和回忆设置复用已有命令。资料库从 AssetLibraryPage、LibraryBatchDelete 到 store.deleteLibrarySelection，复核逻辑在 photoRemoval 和 usage。正式数据库结构和云端未动。
+
+已验证 npm run test:report、TypeScript 构建、288 项连线、隔离浏览器的导航与展示方案，以及 memory-lifecycle-browser-smoke 的批量删除、撤销确认、并发正文保护和失败回滚。APK 在项目同级 LifeWorkshop-APK/LifeWorkshop-0.4.0-quick-tools-debug.apk，签名和上一版一致，15 个内置网页文件通过哈希核对。Android 原生单测只有一项示例。
+
+下一步用手机和平板检查旋转、输入日期、系统返回与多选删除。复验前运行 node scripts/context.cjs check。没有提交、推送或上传 APK。
+
+## 2026-12-29 · 日历与卡片编辑
+
+JournalPage 复用 RecordRemoval 的 DeleteRecordButton，删除处理中禁用保存和离开。journal-calendar-browser-smoke 通过放弃新建与修改、取消删除、同日多条仅删当前记录、两张照片原件及文件仍在、四种触控尺寸按钮可达、长按预览和原有编辑回归。
+
+## 2026-12-29 · 重要事项导入
+
+ImportantAssistant、ImportantEventsDialog、lib/importantImport、importantEvents 和 store.importImportantEvents 复用现有记录字段。npm test:report 通过。important-dialog-browser-smoke 初次未处理替换确认而超时，补齐取消与确认分支后，七种屏幕尺寸、JSON 代码块、YAML 文件、无效输入拒绝、重复跳过、模拟写入失败回滚重试、草稿保留及刷新后编辑通过。提示词仅含手输需求、当天日期、字段及示例。
+
+## 2026-12-29 · 全部栏目
+
+AppShell、WorkspaceManagerDialog、TimelinePage、TimelineCanvas、EventVisibility、MemoryPlayer 接入汇总。npm test:report、Android 构建与单测通过。memory-picker-browser-smoke 初次跨布局比对遇到编辑聚合，改为同展示布局核验后通过，覆盖跨空间排除、隐藏项、默认回忆选中、切回单栏、浏览不改写记录及默认栏目。仅本地 LifeWorkshop-0.4.0-all-columns-debug.apk。
+
+## 2026-12-29 · 展示位置滑块
+
+ShowcasePosition 由 MemoryTimeline 和只读自由画布使用。npm test:report、memory-density-browser-smoke、Android 构建及单测通过。本地 LifeWorkshop-0.4.0-showcase-slider-debug.apk 已核对签名与内置资源。
+
+## 2026-12-29 · 自选事件播放
+
+EventRange、MemoryPlayer、MemoryPicker、PlaybackSettings、sessionSource 和局部样式已联调。npm test:report、memory-picker-browser-smoke（含播放途中隐藏和恢复默认）、showcase-playback-browser-smoke、Android assembleDebug 和 testDebugUnitTest 通过。仅本地包 ../LifeWorkshop-APK/LifeWorkshop-0.4.0-event-range-debug.apk，已核验签名和内置资源，未上传。
+
+## 2026-12-29 · 日期长按
+
+沿用 JournalPage 的 days、images 和 studioPhotos。DayPeek 只读取已过滤的日期数据，不改变当前日期或草稿。Edge 首次派发触摸超时，重新聚焦测试页后完整日历脚本通过。真机重点复查系统长按菜单和松手后的点击抑制。
+
+## 2026-12-29 · 仅本地的照片清理版
+
+删除记录沿用 deleteEvent 并保留原件。照片由 reviewPhotoRemoval 生成待确认清单，deleteReviewedPhoto 在同一写事务重查，移除选定事件、解除其余引用、补封面，再经过 removeUnusedOriginal。清单变化或原件删除被拒时回滚。未修改数据库与云协议。保留新增的两个未跟踪源文件及原有 Android 返回实现。Edge 测试在独立副本启动；跨页重开与打包界面不刷新路径均已检查。
+
+## 2026-12-29 · Android 系统返回
+
+附件 963505154 包含前两版修复。MainActivity 经 OnBackPressedDispatcher 发送可取消的 lifeworkshop:back，页面优先处理弹层和局部控件，再按 BrowserRouter 历史回退，非首页无历史时替换到首页。未消费则移到后台。浏览器测试模拟事件，无真实按键验证。整合时注意纳入新增 src/lib/androidBack.ts。
+
+## 2026-12-29 · 触控底栏
+
+最新测试附件 963474528 包含状态栏避让与四项导航，旧附件保留。手机脚本先模拟视口再导航，避免启动刷新销毁测试上下文。两项 Explore 脚本在 Node 20 下用 --experimental-websocket 接入独立 Edge 测试页。延续状态栏真机待验收事项。
+
+## 2026-12-29 · Android 状态栏修复测试包
+
+GitHub v0.4.0 资产 963437121 对应 1e14dc0 加本地 capacitor.config.ts 修正，非原标签源码重建。签名与上一测试包相同，17 项 Web 资源一致。隔离构建先遇签名锁拒绝访问，改用临时 Android 用户目录只读复用原调试证书。测试类路径编码不匹配和离线依赖缺失在使用本机 GBK 编码、补齐依赖后解决。未更改正式签名或测试。下一步见 KNOWN_ISSUES 的真机检查。
+
 ## 2026-12-28 · 正式合并与本地提交
 
 - d2fc54d 保存 245 个非队列路径。分类、岁数卡、重要事件编辑分别以 73276e2、438a4fc、35bac9a 双亲合并。9ab928c 再纳入岁数卡日常可见性与测试模块定位适配。代码树 7080b8a334dd4c0760f2af9542642b0714512856 与本次提交前全量验收内容一致。

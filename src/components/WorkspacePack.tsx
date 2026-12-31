@@ -1,3 +1,4 @@
+import { MaterialImportHint, useImportHandoff } from "./MaterialImportHint";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Archive,Check,Copy,Download,FileUp} from "lucide-react";
 import {useAppStore} from "../store";
@@ -39,6 +40,7 @@ export function WorkspacePack(){
   // Keep the user's reviewed targets stable across store refreshes and storage events.
   const [preview,setPreview]=useState<ReturnType<typeof previewText>>();
   function review(next:string){edit(next);report("");setPreview(previewText(next))}
+  const importInput=useImportHandoff("packages",review);
   const changedCollection=preview&&preview.collection!==collection;
   const data=changedCollection?undefined:preview?.value;
   const recipeKey=(id:string)=>JSON.stringify(["recipe",collection,id]);
@@ -82,7 +84,7 @@ export function WorkspacePack(){
           {workflows.map(t=>item("event:"+t.id,t.name))}
           <h4>作品模板 · {shelf.rows.length}</h4>
           {shelf.rows.map(t=>item(recipeKey(t.id),t.board.name))}
-          {!shelf.rows.length&&<p>在创作空间将作品保存为工作流后，即可在这里选择。</p>}
+          {!shelf.rows.length&&<p>在创作空间将作品另存为工作流后，即可在这里选择。</p>}
         </div>
         {shelf.error&&<p role="alert">{shelf.error}</p>}
         <div className="wp-buttons"><Button data-pack-download onClick={()=>send(false)}><Download size={15}/>下载素材包</Button>
@@ -97,9 +99,9 @@ export function WorkspacePack(){
           try{setBusy(true);review(await f.text())}catch{report("无法读取文件")}finally{setBusy(false)}
         }}/>
         <Button variant="secondary" disabled={busy} onClick={()=>file.current?.click()}><FileUp size={15}/>选择文件</Button>
-        <textarea aria-label="联合素材包 JSON" value={text} disabled={busy} placeholder="也可以粘贴联合素材包 JSON" onChange={e=>review(e.target.value)}/>
+        <textarea ref={importInput} aria-label="联合素材包 JSON" value={text} disabled={busy} placeholder="也可以粘贴联合素材包 JSON" onChange={e=>review(e.target.value)}/>
         {changedCollection&&<p role="alert">栏目已变更，请重新预览后再导入。</p>}
-        {preview?.error&&<p role="alert">{preview.error}</p>}
+        {preview?.error&&<><p role="alert">{preview.error}</p><MaterialImportHint from="packages" text={text}/></>}
         {data&&<div data-pack-summary>
           <strong>{data.count?"将新增 "+data.count+" 项":"无新增内容"}</strong>
           <p>分组 {data.groups} · 选项 {data.options} · 分类 {data.categories} · 事件模板 {data.workflows.length} · 作品模板 {data.recipes.length}</p>

@@ -1,9 +1,12 @@
+import { useShallow } from "zustand/react/shallow";
 import { useEffect, useState, type FormEvent } from "react";
 import { CalendarClock, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "../store";
 import type { ImportantEventInput, ImportantEventKind, ImportantEventPriority } from "../types";
 import { countdownFor, importantKindLabels, importantPriorityLabels, localDateKey } from "../importantEvents";
 import { Button } from "./ui/button";
+import { ImportantAssistant } from "./ImportantAssistant";
+import { ReminderField, useReminderDraft } from "../features/reminders/ReminderField";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 
 const inputClass = "h-10 min-w-0 w-full rounded-lg border bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring";
@@ -26,10 +29,15 @@ export function ImportantEventsDialog({
   onOpenChange: (open: boolean) => void;
   initialEventId?: string | null;
 }) {
-  const { importantEvents, createImportantEvent, updateImportantEvent, deleteImportantEvent } = useAppStore();
+  const [
+    importantEvents, createImportantEvent, updateImportantEvent, deleteImportantEvent,
+  ] = useAppStore(useShallow(s => [
+    s.importantEvents, s.createImportantEvent, s.updateImportantEvent, s.deleteImportantEvent,
+  ] as const));
   const [selectedId, setSelectedId] = useState<string>("new");
   const [form, setForm] = useState<ImportantEventInput>(emptyInput);
   const [baseline, setBaseline] = useState(emptyInput);
+  const reminder = useReminderDraft("important");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const sorted = [...importantEvents].sort((a, b) => a.startDate.localeCompare(b.startDate) || a.priority.localeCompare(b.priority));
@@ -50,11 +58,12 @@ export function ImportantEventsDialog({
       : { ...emptyInput, startDate: localDateKey() };
     setForm(input);
     setBaseline(input);
+    reminder.reset(selected);
     setError("");
   }, [open, selectedId, selected?.updatedAt]);
 
   function canLeave() {
-    const dirty = (Object.keys(form) as (keyof ImportantEventInput)[]).some(key => form[key] !== baseline[key]);
+    const dirty = reminder.dirty || (Object.keys(form) as (keyof ImportantEventInput)[]).some(key => form[key] !== baseline[key]);
     return !saving && (!dirty || window.confirm("有尚未保存的修改，确定放弃吗？"));
   }
 
@@ -80,8 +89,10 @@ export function ImportantEventsDialog({
     try {
       if (selected) {
         await updateImportantEvent(selected.id, { ...form, title: form.title.trim(), description: form.description.trim(), endDate: form.endDate || undefined });
+        reminder.commit(selected);
       } else {
         const created = await createImportantEvent({ ...form, title: form.title.trim(), description: form.description.trim(), endDate: form.endDate || undefined });
+        reminder.commit(created);
         setSelectedId(created.id);
       }
     } catch (cause) {
@@ -94,7 +105,10 @@ export function ImportantEventsDialog({
   return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogContent className="flex h-[min(700px,calc(100dvh-16px))] max-h-[calc(100dvh-16px)] w-[min(900px,calc(100vw-16px))] flex-col">
       <DialogHeader className="shrink-0 py-4 pl-4">
-        <DialogTitle className="flex items-center gap-2"><CalendarClock className="h-5 w-5 text-primary" />重要事件</DialogTitle>
+        <div className="flex items-center gap-3">
+          <DialogTitle className="flex items-center gap-2"><CalendarClock className="h-5 w-5 text-primary" />重要事件</DialogTitle>
+          <ImportantAssistant/>
+        </div>
         <DialogDescription className="hidden md:block [@media(max-height:520px)]:!hidden">单独保存假期、考试、截止日期和纪念日。倒计时根据本机日期实时计算，重要卡片会悬浮在时间线上方。</DialogDescription>
       </DialogHeader>
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden md:grid-cols-[250px_minmax(0,1fr)] md:grid-rows-1">
@@ -132,6 +146,7 @@ export function ImportantEventsDialog({
                 <label className="grid min-w-0 gap-1.5 text-xs font-medium">开始日期<input data-important-start type="date" min="2000-01-01" max="2100-12-31" value={form.startDate} onChange={(event) => patch({ startDate: event.target.value })} className={inputClass} /></label>
                 <label className="grid min-w-0 gap-1.5 text-xs font-medium">结束日期（可选）<input data-important-end type="date" min={form.startDate || "2000-01-01"} max="2100-12-31" value={form.endDate ?? ""} onChange={(event) => patch({ endDate: event.target.value || undefined })} className={inputClass} /></label>
               </div>
+              <ReminderField reminder={reminder} day={form.startDate}/>
               <label className="grid min-w-0 gap-1.5 text-xs font-medium">说明<textarea value={form.description} onChange={(event) => patch({ description: event.target.value })} placeholder="记录提醒、准备事项或补充说明" className="min-h-24 resize-y rounded-lg border bg-background px-2.5 py-2 text-xs leading-5 outline-none focus:ring-2 focus:ring-ring" /></label>
               {form.startDate && <div className="rounded-lg border bg-muted/35 px-3 py-2.5 text-xs"><span className="text-muted-foreground">实时显示效果：</span>{(() => { const value = countdownFor({ startDate: form.startDate, endDate: form.endDate }, today); return <strong className="ml-1 font-medium">{value.state} {value.number} {value.unit}</strong>; })()}</div>}
             </div>

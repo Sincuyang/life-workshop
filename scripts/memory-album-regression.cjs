@@ -54,7 +54,7 @@ db.transaction=async(mode,tables,run)=>{
   }
 };
 const common={"../../db":{db,createId:name=>name+"_"+ ++seq},"./schema":schema};
-const albums = load("albumRepository",common);
+const albums = load("albumRepository",{...common,"../eventPolicy":load("../eventPolicy"),"./usage":load("usage",{...common,"../assetUsage":{}},m2)});
 const imports={...common,"./albumRepository":albums};
 const lines = load("timelineRepository",{...imports,"../eventPolicy":load("../eventPolicy"),"./usage":load("usage",{...common,"../assetUsage":{}},m2)});
 const tags = load("tagRepository",imports);
@@ -233,4 +233,62 @@ async function verifyRepair(){
   await checkArchive();
   console.log("T12 backup passed: interrupted edges retired, recycled peers and explicit removals preserved.");
 }
-verify().then(verifyRepair).catch(error=>{console.error(error);process.exitCode=1;});
+async function verifyRules() {
+  for (const table of names) db[table].rows.clear();
+  await db.workspaces.bulkPut([{id:space},{id:"other"}]);
+  const file={id:"p",kind:"image",tags:["SEA"],category:"旅行",captureDay:"2025-04-02"};
+  const files=[file,{...file,id:"v",kind:"video"},{...file,id:"u",captureDay:undefined},
+    {...file,id:"x",category:"其他"},{...file,id:"gone"}];
+  await db.assets.bulkPut(files);
+  await db.blobs.bulkPut(files.slice(0,-1).map(({id})=>({id,bytes:[7]})));
+  const rule={kind:"smart",media:"image",from:"2025-04-02",to:"2025-04-02",tag:"sea",category:"旅行"};
+  const smart=await albums.createAlbum(space,{name:"sea",rule});
+  assert.deepEqual(await photoIds(smart.id),["p"]);
+  assert.equal((await db.albumAssets.toArray()).length,0,"computed members are not writes");
+  await db.assets.put({...file,tags:[null]});
+  assert.deepEqual(await photoIds(smart.id),[],"a malformed legacy tag must not break the shelf");
+  await db.assets.put({...file,tags:[null,"Sea"]});
+  assert.deepEqual(await photoIds(smart.id),["p"]);
+  await db.assets.put({...file,tags:["city"]});
+  assert.deepEqual(await photoIds(smart.id),[]);
+  await db.assets.put(file);
+  await albums.removeAsset(space,smart.id,"p");
+  assert.deepEqual(await photoIds(smart.id),[]);
+  assert.deepEqual(albums.excludedPhotos(await read(),smart).map(a=>a.id),["p"]);
+  await albums.restoreExcluded(space,smart.id,"p");
+  assert.deepEqual(await photoIds(smart.id),["p"]);
+  await albums.setCover(space,await first("albums",smart.id),"p");
+  await db.assets.put({...file,tags:[]});
+  assert.deepEqual(await photoIds(smart.id),["p"],"pin persists");
+  await albums.addAssets(space,smart.id,["x","x"]);
+  assert.equal((await photoIds(smart.id)).length,2);
+  const before=snapshot();
+  await assert.rejects(albums.createAlbum(space,{name:"bad",rule:{...rule,to:"2025-02-30"}}));
+  const follow={kind:"timeline",timelineId:"foreign"};
+  await assert.rejects(albums.createAlbum(space,{name:"bad",rule:follow}));
+  assert.deepEqual(snapshot(),before);
+  const line=await lines.createTimeline(space,{name:"sea line"});
+  const album=await albums.createAlbum(space,{name:"follow",rule:{...follow,timelineId:line.id}});
+  assert.deepEqual(await photoIds(album.id),[]);
+  const event={id:"e",workspaceId:space,date:"2025-04-02",coverAssetId:"v"};
+  await db.events.put(event);
+  await db.assetRefs.bulkPut([{id:"ref",assetId:"p",eventId:"e"},{id:"opt",assetId:"u",eventId:"e",targetType:"libraryItem"}]);
+  await lines.addEvents(space,line.id,["e"]);
+  assert.deepEqual(await photoIds(album.id),["p","v"]);
+  await db.events.put({...event,archivePolicy:"hidden"});
+  assert.deepEqual(await photoIds(album.id),[]);
+  await db.events.put(event);
+  await albums.removeAsset(space,album.id,"v");
+  await lines.trashTimeline(space,await first("timelines",line.id));
+  assert.deepEqual(await photoIds(album.id),[]);
+  await lines.restoreTimeline(space,await first("timelines",line.id));
+  assert.deepEqual(await photoIds(album.id),["p"]);
+  await lines.removeEvent(space,line.id,"e");
+  assert.deepEqual(await photoIds(album.id),[]);
+  assert.deepEqual(await db.events.get("e"),event);
+  assert.deepEqual(snapshot().blobs,before.blobs);
+  assert.deepEqual(snapshot().assets,before.assets);
+  assert.ok((await db.albumAssets.toArray()).every(m=>!m.automatic && !m.id.startsWith("[")));
+  console.log("Rules passed: date, tags, categories, missing bytes, auto follow, exclusions, visibility, pinning and original IDs.");
+}
+verify().then(verifyRepair).then(verifyRules).catch(error=>{console.error(error);process.exitCode=1;});

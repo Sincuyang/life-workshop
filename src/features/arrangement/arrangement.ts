@@ -118,7 +118,7 @@ export function ticks(view:ReturnType<typeof projection>, length:number, vertica
 
 // Plan against the entire calendar window, not the currently visible slice.
 // Panning and zooming never displace the rail across the screen.
-export function frame(p:Project, rows:Row[], width:number, height:number) {
+export function frame(p:Project, rows:Row[], width:number, height:number, legacyFree=false) {
   const v=p.vertical, long=p.mode==="long", single=p.side!==0;
   const cross=v?width:height, short=cross<380;
   const gap = long && single && v ? clamp(cross*.3,86,222) : short ? 31 : 44;
@@ -131,9 +131,13 @@ export function frame(p:Project, rows:Row[], width:number, height:number) {
   const sorted = v && long ? [...rows].reverse() : rows;
   const same = new Map<number,number>();
   let lo=-rim, hi=rim;
+  const key=positionKey(p);
+  const previous=legacyFree ? positionKey({...p,mode:"free"}) : undefined;
   const boxes = sorted.map((row,i)=>{
     const {member:m,event}=row;
-    const pos=m.positions[positionKey(p)] || {};
+    // An old project can use its existing offsets and dimensions without
+    // migrating the stored layout or writing over its free-canvas placements.
+    const pos=previous ? {...m.positions[previous],...m.positions[key]} : m.positions[key] || {};
     const dir = p.side || Math.sign(pos.offset || 0) || (i%2?1:-1);
     const photo = !!(event?.coverAssetId || event?.mockImage);
     const desiredWidth=photo?size*1.22:clamp(64+Array.from(row.title).length*10,88,size*1.2);
@@ -201,6 +205,13 @@ export function snapTime(delta:number,p:Project) {
 // records. Their distances are measured in card space, never in calendar milliseconds.
 export function contentTrack(boxes:ReturnType<typeof frame>["boxes"], vertical:boolean,
   length:number, gap:number, camera:Camera) {
+  return prepareContentTrack(boxes,vertical,length,gap)(camera);
+}
+
+// Compute widths once. Panning, coasting and pinching only transform a
+// visible slice; tool drops and explicit location can still use all items.
+export function prepareContentTrack(boxes:ReturnType<typeof frame>["boxes"], vertical:boolean,
+  length:number, gap:number) {
   const edge=16, usable=Math.max(1,length-(vertical?70:16)-edge);
   const sizes=boxes.map(b=>Math.max(vertical?60:84,vertical?b.h:b.w));
   let total=0;
@@ -216,6 +227,7 @@ export function contentTrack(boxes:ReturnType<typeof frame>["boxes"], vertical:b
   const span=(z:number)=>first+last+Math.max(0,extent-first-last)*z;
   const origin=(z:number)=>edge+first+Math.max(0,usable-span(z))/2;
   const minPan=(z:number)=>Math.min(0,usable-span(z));
+  return function project(camera:Camera) {
   function move(pan:number,zoom=camera.zoom) {
     return {zoom,pan:clamp(pan,minPan(zoom),0)};
   }
@@ -226,11 +238,24 @@ export function contentTrack(boxes:ReturnType<typeof frame>["boxes"], vertical:b
     const u=(anchor-origin(zoom)-pan)/zoom;
     return move(destination-origin(next)-u*next,next);
   }
-  const items=boxes.map((box,i)=>{
-    const anchor=at(centres[i]);
-    return {...box,anchor,center:anchor,group:[box.row]};
-  });
-  return {move,scale,items,minPan:minPan(zoom),pan};
+  function slice(left:number,right:number) {
+    let i=0, end=centres.length;
+    while(i<end){
+      const mid=(i+end)>>>1;
+      if(at(centres[mid])<left)i=mid+1;else end=mid;
+    }
+    const items=[];
+    for(;i<centres.length;i++){
+      const anchor=at(centres[i]);
+      if(anchor>right)break;
+      const box=boxes[i];
+      items.push({...box,anchor,center:anchor,group:[box.row]});
+    }
+    return items;
+  }
+  let all:ReturnType<typeof slice>|undefined;
+  return {move,scale,slice,get items(){return all??=slice(-Infinity,Infinity)},minPan:minPan(zoom),pan};
+  };
 }
 
 // Symbols are content, not part of the event name. Give each record in a

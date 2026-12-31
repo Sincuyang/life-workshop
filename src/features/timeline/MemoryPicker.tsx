@@ -14,10 +14,11 @@ const empty = {notSelected:"请先选择想播放的内容",readFailed:"读取�
 type Props = {
   library: Library; urls: Record<string,string>; initial:SessionRequest; picked?: Picked;
   requestPreview?:(ids:string[])=>void;
+  chooseEvents?:()=>void;
   apply:(value:Picked|null,preview?:boolean)=>void; cancel:()=>void;
 };
 
-export function MemoryPicker({library,urls,initial,picked,apply,cancel,requestPreview}:Props) {
+export function MemoryPicker({library,urls,initial,picked,apply,cancel,requestPreview,chooseEvents}:Props) {
   const {shelf,important,input} = library;
   const [draft,set] = useState(picked?.request ?? initial);
   const [tab,choose] = useState<Source["kind"]>(shelf.albums.some(a=>!a.deletedAt) ? "album" : "event");
@@ -78,6 +79,7 @@ export function MemoryPicker({library,urls,initial,picked,apply,cancel,requestPr
   return <section className="mp-pick" data-memory-picker>
     <header>
       <DialogTitle>选择回忆</DialogTitle>
+      {chooseEvents && <button className="text-sm font-medium text-primary" onClick={chooseEvents}>全部事件与分组筛选 →</button>}
       <DialogDescription>{shelf.workspaceName} · 当前空间各栏目与全局事项，仅用于本次播放</DialogDescription>
     </header>
     <div className="mp-body">

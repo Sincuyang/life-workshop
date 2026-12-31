@@ -38,7 +38,8 @@ export function readPlaybackShelf(space: string, rules?: Rules) {
     const members = shelf.members.filter(row => active(row) && albumIds.has(row.albumId));
     const unrestricted = (!rules?.eventMode || rules.eventMode === "all") &&
       (!rules?.categoryMode || rules.categoryMode === "all");
-    if (unrestricted) for (const member of members) allowed.add(member.assetId);
+    // Automatic matches are projections, not a new grant to private originals.
+    if (unrestricted) for (const member of members) if (!member.automatic) allowed.add(member.assetId);
     const visual = rules?.showImages === false ? [] : shelf.originals.filter(row =>
       (row.kind === "image" || row.kind === "video") && playbackOriginal(row,today));
     // M3 supports independent library imports, including undated photos.
@@ -50,10 +51,20 @@ export function readPlaybackShelf(space: string, rules?: Rules) {
       const keys = loose.map(row => row.id);
       const [attached, grouped, events] = await Promise.all([
         db.assetRefs.where("assetId").anyOf(keys).uniqueKeys(),
-        db.albumAssets.where("assetId").anyOf(keys).uniqueKeys(),
+        db.albumAssets.where("assetId").anyOf(keys).toArray(),
         db.events.toArray(),
       ]);
-      const blocked = new Set([...attached, ...grouped]);
+      // A restored match can reuse the ID of its former pinned link. Ignore only
+      // that exact tombstone, never other albums, workspaces or event references.
+      const projected = new Map(members.filter(m=>m.automatic && m.revision>0).map(m=>[m.id,m]));
+      const blocked = new Set(attached);
+      for (const link of grouped) {
+        if (link.ruleOnly && link.removedAt) continue;
+        const hit = projected.get(link.id);
+        if (link.removedAt && !link.excluded && !link.deletedAt && !link.purgedAt &&
+            hit && hit.albumId===link.albumId && hit.assetId===link.assetId) continue;
+        blocked.add(link.assetId);
+      }
       for (const event of events) if (event.coverAssetId) blocked.add(event.coverAssetId);
       for (const row of loose) if (!blocked.has(row.id)) allowed.add(row.id);
     }

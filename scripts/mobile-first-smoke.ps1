@@ -3,10 +3,15 @@ $ErrorActionPreference="Stop";$port=9372;$profile=Join-Path ([IO.Path]::GetTempP
 function Assert-True {param([bool]$OK,[string]$Message) if(-not $OK){throw "Assertion failed: $Message"};$script:passed++;Write-Host "[PASS] $Message"}
 function Cdp {param([string]$Method,[hashtable]$Params=@{})$script:id++;$rid=$script:id;$json=@{id=$rid;method=$Method;params=$Params}|ConvertTo-Json -Depth 30 -Compress;$bytes=[Text.Encoding]::UTF8.GetBytes($json);$seg=[ArraySegment[byte]]::new($bytes);$script:ws.SendAsync($seg,[Net.WebSockets.WebSocketMessageType]::Text,$true,[Threading.CancellationToken]::None).GetAwaiter().GetResult()|Out-Null;while($true){$ms=[IO.MemoryStream]::new();do{$buf=[byte[]]::new(65536);$r=$script:ws.ReceiveAsync([ArraySegment[byte]]::new($buf),[Threading.CancellationToken]::None).GetAwaiter().GetResult();$ms.Write($buf,0,$r.Count)}while(-not $r.EndOfMessage);$m=([Text.Encoding]::UTF8.GetString($ms.ToArray()))|ConvertFrom-Json -Depth 60;if($m.id -eq $rid){if($m.error){throw "CDP: $($m.error.message)"};return $m.result};if($m.method -in @("Runtime.exceptionThrown","Runtime.consoleAPICalled","Log.entryAdded")){$script:events.Add($m)}}}
 function Eval {param([string]$Code)$r=Cdp "Runtime.evaluate" @{expression=$Code;returnByValue=$true;awaitPromise=$true;userGesture=$true};if($r.exceptionDetails){$d=$r.exceptionDetails.exception.description;if(-not $d){$d=$r.exceptionDetails.text};throw "Browser: $d"};$r.result.value}
-try {$args=@("--headless=new","--disable-gpu","--no-first-run","--remote-allow-origins=*","--remote-debugging-port=$port","--user-data-dir=$profile","--window-size=390,844",$Url);$process=Start-Process -FilePath $EdgePath -ArgumentList $args -PassThru -WindowStyle Hidden;$target=$null;for($i=0;$i -lt 50 -and -not $target;$i++){Start-Sleep -Milliseconds 150;try{$targets=Invoke-RestMethod "http://127.0.0.1:$port/json" -TimeoutSec 2;$target=$targets|Where-Object{$_.type -eq "page" -and $_.url -like "$Url*"}|Select-Object -First 1}catch{$target=$null}};if(-not $target){throw "Browser target unavailable"};$script:ws=[Net.WebSockets.ClientWebSocket]::new();$script:ws.ConnectAsync([Uri]$target.webSocketDebuggerUrl,[Threading.CancellationToken]::None).GetAwaiter().GetResult()|Out-Null;Cdp "Runtime.enable"|Out-Null;Cdp "Log.enable"|Out-Null;Cdp "Page.bringToFront"|Out-Null
+try {$args=@("--headless=new","--disable-gpu","--no-first-run","--remote-allow-origins=*","--remote-debugging-port=$port","--user-data-dir=$profile","--window-size=390,844","about:blank");$process=Start-Process -FilePath $EdgePath -ArgumentList $args -PassThru -WindowStyle Hidden;$target=$null;for($i=0;$i -lt 50 -and -not $target;$i++){Start-Sleep -Milliseconds 150;try{$targets=Invoke-RestMethod "http://127.0.0.1:$port/json" -TimeoutSec 2;$target=$targets|Where-Object{$_.type -eq "page" -and $_.url -eq "about:blank"}|Select-Object -First 1}catch{$target=$null}};if(-not $target){throw "Browser target unavailable"};$script:ws=[Net.WebSockets.ClientWebSocket]::new();$script:ws.ConnectAsync([Uri]$target.webSocketDebuggerUrl,[Threading.CancellationToken]::None).GetAwaiter().GetResult()|Out-Null;Cdp "Runtime.enable"|Out-Null;Cdp "Log.enable"|Out-Null;Cdp "Page.bringToFront"|Out-Null
   Cdp "Emulation.setTimezoneOverride" @{timezoneId="Asia/Shanghai"} | Out-Null
   Cdp "Emulation.setTouchEmulationEnabled" @{enabled=$true;maxTouchPoints=2} | Out-Null
   Cdp "Emulation.setDeviceMetricsOverride" @{width=390;height=844;deviceScaleFactor=1;mobile=$true} | Out-Null
+  Cdp "Page.navigate" @{url=$Url} | Out-Null
+  for($i=0;$i -lt 200;$i++){
+    if(Eval 'document.readyState === "complete" && !!document.querySelector("[data-mobile-menu]")'){break}
+    Start-Sleep -Milliseconds 100
+  }
   $base=Eval @'
 (async()=>{
   const wait=async(fn,label)=>{
@@ -37,7 +42,10 @@ try {$args=@("--headless=new","--disable-gpu","--no-first-run","--remote-allow-o
     await wait(()=>location.pathname===route&&nav(route)?.getAttribute("aria-current")==="page"&&el(selector),route);
     report.visited.push(location.pathname);
   }
-  nav("workspace").click();
+  const menu=el("[data-mobile-menu]");
+  if(!reachable(menu)||nav("workspace"))throw Error("Expected one accessible workspace menu in the header");
+  if(items.some(n=>Math.abs(n.getBoundingClientRect().width-innerWidth/4)>1))throw Error("Bottom navigation must use four equal columns");
+  menu.click();
   await wait(()=>el("[data-mobile-nav] select")&&el("[data-mobile-close]"),"workspace drawer");
   el("[data-mobile-close]").click();
   await wait(()=>!el("[data-mobile-nav]"),"close drawer");
@@ -46,8 +54,51 @@ try {$args=@("--headless=new","--disable-gpu","--no-first-run","--remote-allow-o
 })()
 '@
   Assert-True ($base.width -eq 390 -and [bool]$base.vertical -and $base.events -eq 6 -and [bool]$base.fab) "全新手机视口默认进入竖向时间线，显示真实事件流和悬浮添加按钮"
-  Assert-True (($base.bottom -join ",") -eq "首页,记录,时间线,资料库,工作空间" -and ($base.targets -join ",") -eq "/,/journal,/timeline,/library,workspace" -and $base.reachable) "手机底部五项名称、顺序和目标正确且未被遮挡"
-  Assert-True (($base.visited -join ",") -eq "/,/journal,/library,/timeline" -and $base.workspace) "底栏可切换四个页面并打开和关闭工作空间抽屉"
+  Assert-True (($base.bottom -join ",") -eq "首页,记录,时间线,资料库" -and ($base.targets -join ",") -eq "/,/journal,/timeline,/library" -and $base.reachable) "手机底部四项名称、顺序和目标正确且未被遮挡"
+  Assert-True (($base.visited -join ",") -eq "/,/journal,/library,/timeline" -and $base.workspace) "底栏可切换四个页面，左上角菜单可打开和关闭工作空间抽屉"
+
+  $back=Eval @'
+(async()=>{
+  const el=s=>document.querySelector(s);
+  const wait=async(fn,label)=>{
+    for(let i=0;i<200;i++){if(fn())return;await new Promise(r=>setTimeout(r,50))}
+    throw Error("Android back: "+label);
+  };
+  const back=()=>window.dispatchEvent(new Event("lifeworkshop:back",{cancelable:true}));
+  const consume=()=>{if(back())throw Error("Unexpected native exit at "+location.pathname)};
+  const cancel=window.confirm;
+  const index=history.state.idx;
+  el("[data-mobile-menu]").click();
+  await wait(()=>el("[data-mobile-nav]"),"drawer");
+  consume();
+  await wait(()=>!el("[data-mobile-nav]"),"close drawer");
+  el("[data-vertical-add-event]").click();
+  const form=()=>el('[role="dialog"] form.event-entry-form');
+  await wait(form,"editor");
+  let asked=0;
+  try {
+    window.confirm=()=>{asked++;return false};
+    consume();
+    await new Promise(r=>setTimeout(r,120));
+    if(!form()||asked!==1)throw Error("Editor cancellation lost");
+    window.confirm=()=>{asked++;return true};
+    consume();
+    await wait(()=>!form(),"close editor");
+  } finally {window.confirm=cancel}
+  if(history.state.idx!==index||asked!==2)throw Error("Overlay changed browser history");
+  for(const page of ["/library","/journal","/","/timeline"]){
+    consume();
+    await wait(()=>location.pathname===page&&el('[aria-current="page"][data-mobile-bottom-item="'+page+'"]'),page);
+  }
+  consume();
+  await wait(()=>location.pathname==="/"&&el("[data-home]"),"direct entry fallback");
+  if(history.state.idx!==0||!back())throw Error("Only root may return to Android");
+  el('[data-mobile-bottom-item="/timeline"]').click();
+  await wait(()=>el("[data-vertical-add-event]"),"resume timeline");
+  return true;
+})()
+'@
+  Assert-True ([bool]$back) "Android 返回先关抽屉和事件编辑，取消保留，逐页回退，仅首页无历史时交回系统"
 
   $quick=Eval @'
 (async()=>{
@@ -93,8 +144,38 @@ try {$args=@("--headless=new","--disable-gpu","--no-first-run","--remote-allow-o
     return panel&&getComputedStyle(panel).position==="fixed"?panel:null;
   },"mobile inspector");
   const inspectorInfo={z:getComputedStyle(inspector).zIndex,bottom:Math.round(inspector.getBoundingClientRect().bottom)};
+  function checkDelete(scope) {
+    const button=scope.querySelector('[data-delete-record="'+eventId+'"]');
+    if(!button)throw Error("Missing delete button");
+    const rect=button.getBoundingClientRect();
+    if(!button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)))throw Error("Delete button obstructed: "+scope.outerHTML.slice(0,125));
+    const confirm=window.confirm;
+    let asked=false;
+    try {window.confirm=()=>{asked=true;return false};button.click()}finally{window.confirm=confirm}
+    if(!asked)throw Error("Missing delete confirmation");
+  }
+  await new Promise(r=>setTimeout(r,250));
+  checkDelete(inspector);
+  [...inspector.querySelectorAll("button")].find(b=>b.textContent.trim()==="编辑").click();
+  const editor=await wait(()=>el("[data-event-entry]"),"editor");
+  await new Promise(r=>setTimeout(r,250));
+  checkDelete(editor);
+  [...editor.querySelectorAll("button")].find(b=>b.textContent.trim()==="取消").click();
+  await wait(()=>!el("[data-event-entry]"),"dismiss event editor");
   inspector.querySelector("[data-close-event-inspector]").click();
   await wait(()=>!el('[data-event-inspector]')||getComputedStyle(el('[data-event-inspector]')).position!=="fixed","close inspector");
+  el('[data-mobile-bottom-item="/library"]').click();
+  await wait(()=>el('[data-library-event="'+eventId+'"]'),"record appears without reload");
+  const photo=await wait(()=>el('[data-asset-id]'),"new photo appears without reload");
+  photo.click();
+  const review=await wait(()=>el('[data-review-photo]'),"photo review");
+  review.click();
+  await wait(()=>el("[data-photo-review] input"),"linked event");
+  [...el("[data-photo-review]").querySelectorAll("button")].find(b=>b.textContent.trim()==="取消").click();
+  await wait(()=>!el("[data-photo-review]"),"close review");
+  window.dispatchEvent(new Event("lifeworkshop:back",{cancelable:true}));
+  await wait(()=>!el("[data-asset-detail]"),"close asset");
+  el('[data-mobile-bottom-item="/timeline"]').click();
   const orientation=await wait(()=>[...document.querySelectorAll("[data-timeline-orientation-control] button")].find(b=>b.textContent.trim()==="横向排列"),"orientation");
   orientation.click();
   const cards=()=>[...document.querySelectorAll("[data-timeline-viewport] [data-event-card]")];

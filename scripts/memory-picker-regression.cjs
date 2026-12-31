@@ -105,26 +105,29 @@ assert.doesNotMatch(legacy,/2024-03-02/);
 async function shelfBoundary() {
   const index = values => ({where:key=>{
     assert.equal(key,"assetId");
-    return {anyOf:ids=>({uniqueKeys:async()=>values.filter(id=>ids.includes(id))})};
+    return {anyOf:ids=>({uniqueKeys:async()=>values.filter(id=>ids.includes(id)),
+      toArray:async()=>values.filter(id=>ids.includes(id)).map(assetId=>({id:"edge-"+assetId,assetId,
+        albumId:assetId==="foreignAlbum"?"other":"a",removedAt:"2026-01-01",ruleOnly:assetId==="loose"}))})};
   }});
   const db = {
     transaction:async (mode,_,read)=>{assert.equal(mode,"r");return read();},
-    assetRefs:index(["elsewhere"]),albumAssets:index(["foreignAlbum"]),
+    assetRefs:index(["elsewhere"]),albumAssets:index(["foreignAlbum","loose","restored","elsewhere"]),
     events:{toArray:async()=>[{coverAssetId:"foreignCover"}]},
   };
-  const records = ["loose","elsewhere","foreignAlbum","foreignCover"].map(id=>({...originals[0],id}));
+  const records = ["loose","elsewhere","foreignAlbum","foreignCover","restored"].map(id=>({...originals[0],id}));
   const {readPlaybackShelf} = load("lib/memory/playbackShelf.ts", {
     "../eventPolicy":policy,"./session":session,"../../db":{db},"../../importantEvents":{localDateKey:()=>today},
     "../presentationSchemes":{filterPresentationEvents:rows=>rows},
     "./schema":{active:row=>!row.removedAt && !row.deletedAt},
     "./groupingRepository":{readStoryShelf:async()=>({refs:[],shelf:{
       ...shelf,originals:[...originals,...records],
+      members:[...shelf.members,...records.map(a=>({id:"edge-"+a.id,revision:3,albumId:shelf.albums[0].id,assetId:a.id,automatic:true}))],
       events:[...shelf.events,{id:"later",date:"2099-03-04"}],
     }})},
   });
   const visible = await readPlaybackShelf(space);
   assert.deepEqual(visible.events.map(e=>e.id),["e"]);
-  assert.deepEqual(visible.originals.map(a=>a.id),["p0","p1","p2","loose"]);
+  assert.deepEqual(visible.originals.map(a=>a.id),["p0","p1","p2","loose","restored"]);
   assert.deepEqual((await readPlaybackShelf(space,{showImages:false})).originals,[]);
   assert.deepEqual((await readPlaybackShelf(space,{eventMode:"include"})).originals.map(a=>a.id),["p0"]);
   console.log("Legacy picker, album membership and loose import privacy passed");

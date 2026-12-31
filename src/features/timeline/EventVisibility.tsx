@@ -15,6 +15,7 @@ const pageSize = 30;
 const field = "h-10 min-w-0 rounded-xl border bg-background px-2 text-sm";
 
 interface Props {
+  aggregate?: boolean;
   events: TimelineEvent[];
   initial?: ManagerTab;
   close: () => void;
@@ -24,10 +25,10 @@ interface Props {
 
 // A temporary list keeps unplaceable and offscreen records reachable without ever
 // passing management results to the canvas, its camera, or a playback session.
-export function EventVisibility({ events, initial = "all", close, edit, line }: Props) {
+export function EventVisibility({ events, initial = "all", close, edit, line, aggregate }: Props) {
   const today = useTodayKey();
   const { collections, activeCollectionId, activeWorkspaceId, setEventPolicy } = useAppStore();
-  const [column, setColumn] = useState(activeCollectionId);
+  const [column, setColumn] = useState(aggregate ? "" : activeCollectionId);
   const [tab, setTab] = useState<ManagerTab>(initial);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -36,12 +37,15 @@ export function EventVisibility({ events, initial = "all", close, edit, line }: 
   const [busy, setBusy] = useState(false);
   const [notice, notify] = useState("");
   const [undo, setUndo] = useState<() => Promise<void>>();
-  const columns = collections.filter(c => c.workspaceId === activeWorkspaceId);
+  const columns = useMemo(()=>collections.filter(c => c.workspaceId === activeWorkspaceId),[collections,activeWorkspaceId]);
   const canSelect = !line && columns.some(c => c.id === column);
   const rows = useMemo(() => {
     const keyword = query.trim().toLowerCase();
+    const allowed = new Set(columns.map(c=>c.id));
     return events.flatMap(event => {
-      if (!line && (!canSelect || event.collectionId !== column)) return [];
+      if (!line && (!allowed.has(event.collectionId ?? "") ||
+          (event.workspaceId && event.workspaceId !== activeWorkspaceId) ||
+          (column && event.collectionId !== column))) return [];
       const policy = eventPolicy(event, today);
       if (tab === "pending" && !policy.review || tab === "hidden" && !policy.hidden ||
           tab === "legacy" && !policy.legacy) return [];
@@ -49,7 +53,7 @@ export function EventVisibility({ events, initial = "all", close, edit, line }: 
         .join(" ").toLowerCase().includes(keyword)) return [];
       return [{ event, policy }];
     }).sort((a,b) => (b.event.date || "").localeCompare(a.event.date || "") || a.event.id.localeCompare(b.event.id));
-  }, [events, line, column, canSelect, today, tab, query]);
+  }, [events, line, column, columns, activeWorkspaceId, today, tab, query]);
   const lastPage = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
   const index = Math.min(lastPage, page);
   const visible = rows.slice(index * pageSize, (index + 1) * pageSize);
@@ -94,6 +98,7 @@ export function EventVisibility({ events, initial = "all", close, edit, line }: 
           <div className="flex gap-2">
             {!line && <select className={field + " max-w-[42%]"} aria-label="管理栏目" value={column}
               onChange={e => { setColumn(e.target.value); reset(); }}>
+              <option value="">全部栏目</option>
               {columns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>}
             <input type="search" aria-label="搜索管理列表" className={field + " flex-1"} placeholder="标题、日期或标签"
@@ -122,6 +127,7 @@ export function EventVisibility({ events, initial = "all", close, edit, line }: 
               <span className="min-w-0 break-words text-sm">
                 {event.title || "未命名事件"}
                 <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                  {!line && !column && <strong>{columns.find(c=>c.id===event.collectionId)?.name} · </strong>}
                   {event.date || "日期缺失"} · {event.occurrenceStatus ? states[event.occurrenceStatus] : "旧记录 · 未标注"} · {archive[event.archivePolicy ?? "memory"]}
                   {policy.phase === "invalid" || policy.conflict ? " · 需修正" : policy.review ? " · 已过期" : null}
                 </span>

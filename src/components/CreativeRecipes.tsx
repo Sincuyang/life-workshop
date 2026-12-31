@@ -1,3 +1,4 @@
+import { MaterialImportHint, useImportHandoff } from "./MaterialImportHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, ChevronDown, Copy, Download, FileUp, FolderHeart, LayoutTemplate } from "lucide-react";
@@ -134,6 +135,7 @@ function Shelf({ collection, builtins }: Props & { collection: string }) {
     try { setPreview(importRecipeBoard(text)); }
     catch (reason) { setError(message(reason)); }
   }
+  const importInput = useImportHandoff("workflows", read);
   async function fileInput(file: File) {
     clear();
     setInput("");
@@ -168,8 +170,8 @@ function Shelf({ collection, builtins }: Props & { collection: string }) {
         <Structure board={board}/>
       </div>
       <div className="recipe-links">
-        <Button asChild><Link data-recipe-studio to={"/studio?" + query}>生成创作空间<ArrowUpRight size={15}/></Link></Button>
-        <Button asChild variant="secondary"><Link data-recipe-arrange to={"/studio?arrange=1&" + query}>生成编排</Link></Button>
+        <Button asChild><Link data-recipe-studio to={"/studio?" + query}>生成画布作品<ArrowUpRight size={15}/></Link></Button>
+        <Button asChild variant="secondary"><Link data-recipe-arrange to={"/studio?arrange=1&" + query}>生成时间编排</Link></Button>
       </div>
       <div className="recipe-links">
         <Button variant="ghost" disabled={busy} data-recipe-export onClick={() => edit(row, "export")}>导出</Button>
@@ -206,6 +208,11 @@ function Shelf({ collection, builtins }: Props & { collection: string }) {
     <div className="recipe-shell">
       <header>
         <h2>创作工作流</h2>
+        <div className="recipe-links">
+          <span>从事件模板生成</span>
+          <Link className="text-primary underline" data-use-studio to="/studio?workflow=pick">画布作品</Link>
+          <Link className="text-primary underline" data-use-arrangement to="/studio?arrange=1&workflow=pick">时间编排</Link>
+        </div>
         <p>模板仅存于本机当前栏目，清理浏览器前请导出。</p>
       </header>
       {shelf.error && <div role="alert" className="text-destructive">{shelf.error}</div>}
@@ -217,8 +224,9 @@ function Shelf({ collection, builtins }: Props & { collection: string }) {
         <summary data-recipe-toggle><FileUp size={17}/>导入作品模板 · JSON / YAML<ChevronDown size={17}/></summary>
         <section>
         <p>使用 Studio 画布蓝图 v1，每次导入会新增一份独立模板，同名也不覆盖。</p>
-        <textarea data-recipe-input aria-label="作品蓝图输入" placeholder="粘贴 JSON 或 YAML 蓝图，最大 24 MB"
+        <textarea ref={importInput} data-recipe-input aria-label="作品蓝图输入" placeholder="粘贴 JSON 或 YAML 蓝图，最大 24 MB"
           spellCheck={false} disabled={busy} value={input} onChange={e => read(e.target.value)}/>
+        {!preview && <MaterialImportHint from="workflows" text={input}/>}
         {preview && <p data-recipe-preview>即将新增「{preview.name}」 · {preview.treeTemplate || preview.mode} · {preview.cards.length} 张卡片</p>}
         <div className="recipe-links">
           <label className="recipe-file">选择文件<input type="file" accept=".json,.yaml,.yml,application/json" disabled={busy}

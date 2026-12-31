@@ -55,6 +55,12 @@ async function run() {
       const {data}=await send("Page.captureScreenshot",{format:"png"});
       fs.writeFileSync(path.join(out,name+".png"),Buffer.from(data,"base64"));
     };
+    if (process.argv.includes("--collections")) {
+      await require("./library-collections-checks.cjs")({visit,invoke,js,send,size,shot,setup});
+      assert.deepEqual(errors,[]);
+      console.log("COLLECTIONS_BROWSER_PASSED");
+      return;
+    }
     await size(1260,840);
     await visit("/library","[data-asset-upload]");
     await invoke(setup);

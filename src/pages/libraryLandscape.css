@@ -1,0 +1,107 @@
+/* Only compact landscape phones. Keep touch targets, give content its own scroll area. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  /* Library filters stay by the results. The selection bar never covers the last card. */
+  .library-page .library-content {
+    display: grid;
+    height: 100%;
+    grid-template-columns: clamp(200px, 29vw, 248px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    padding: 0 8px;
+  }
+  .library-page :is(.library-controls, .library-results) {
+    display: block;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 6px 4px;
+  }
+  .library-page .library-controls { grid-row: 1 / -1; border-right: 1px solid hsl(var(--border)); padding-right: 8px; }
+  .library-controls .library-heading { margin: 0 0 6px; gap: 4px; }
+  .library-controls .library-heading > div { width: 100%; flex: auto; }
+  .library-controls .library-heading h2 { display: none; }
+  .library-controls .library-heading p { font-size: 12px; }
+  .library-controls .library-heading button { flex: 1; font-size: 13px; padding-inline: 4px; gap: 4px; }
+  .library-controls .library-search { gap: 6px; }
+  .library-controls .library-filter { padding: 4px; gap: 4px; font-size: 12px; }
+  .library-controls .library-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin-top: 2px; }
+  .library-controls .library-tabs button { padding-inline: 0; font-size: 13px; }
+  .library-controls .library-filters { margin: 0; gap: 4px; font-size: 12px; }
+  .library-controls .library-filters select { flex: 1; max-width: calc(50% - 2px); padding: 0 4px; }
+  .library-results .library-grid { grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr)); gap: 8px; }
+  .library-results .library-preview { aspect-ratio: 1.6; }
+  .library-results .library-label { top: 6px; left: 6px; font-size: 11px; }
+  .library-results .library-quote { inset-inline: 8%; font-size: 13px; -webkit-line-clamp: 2; }
+  .library-results .library-open > span + span { padding: 6px 8px; font-size: 14px; }
+  .library-results .library-open span.truncate { margin-top: 2px; }
+  .library-page .library-batch { position: static; margin: 0; padding: 3px 8px; }
+  .library-page .library-batch button { min-width: 44px; padding-inline: 8px; }
+  [data-batch-review][role="dialog"] { max-height: 96dvh; padding: 10px 16px; gap: 6px; }
+  [data-batch-review] p { margin-top: 0; line-height: 1.5; }
+  .library-viewer[role="dialog"] {
+    grid-template-columns: minmax(0, 1fr) 176px;
+    grid-template-rows: auto 1fr auto;
+    width: 96vw;
+    height: 96dvh;
+    max-height: 96dvh;
+    padding: 12px;
+  }
+  .library-viewer > :is(h2, p, div) { grid-column: 2; }
+  .library-viewer > :is(img, video) { grid-column: 1; grid-row: 1 / -1; min-height: 0; height: 100%; }
+  .library-viewer > button:last-child, [data-batch-review] > button:last-child { top: 4px; right: 8px; width: 44px; height: 44px; }
+
+  /* Keep the month height unchanged so calendar virtualization and date jumps still agree. */
+  .journal-page[data-journal] {
+    width: 100%;
+    grid-template-columns: 176px minmax(0, 1fr);
+    padding: 6px 10px;
+    gap: 8px 14px;
+  }
+  .journal-page .journal-calendar { grid-column: 2; grid-row: 1 / -1; gap: 4px; }
+  .journal-page .journal-calendar-toolbar button { min-height: 44px; }
+  .journal-page .journal-tools,
+  .journal-page .journal-actions,
+  .journal-page .journal-actions > div {
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    margin: 0;
+  }
+  .journal-page .journal-actions { grid-row: 2 / -1; overflow-y: auto; padding-bottom: 2px; }
+  .journal-page .journal-actions button { padding-inline: 4px; gap: 4px; }
+  .journal-page .journal-tools .age-entry { min-height: 44px; }
+  .journal-page .journal-tools .journal-modes button { flex: 1; height: 44px; padding-inline: 4px; }
+
+  .journal-sheet[data-journal-editor] {
+    width: min(100vw, 960px);
+    height: 100dvh;
+    max-height: 100dvh;
+    gap: 6px;
+    padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+             max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    border-radius: 0;
+  }
+  .journal-sheet[data-journal-editor] > button:last-child { top: 4px; width: 44px; height: 44px; }
+  .journal-sheet[data-journal-editor] .journal-scroll { flex: 1; gap: 8px; }
+  .journal-sheet[data-card-mode=true] .journal-scroll { container-type: size; grid-auto-rows: max-content; }
+  .journal-sheet [data-journal-preview] { display: grid; justify-items: center; max-height: calc(100cqh - 10px); }
+  .journal-sheet .journal-tabs button { min-height: 44px; }
+  .journal-sheet .journal-modes button { height: 44px; }
+  .journal-sheet .journal-tabs[aria-label] { min-width: 0; }
+
+  /* Both the current memory and today's plans are visible without passing a full-height cover. */
+  [data-home] .home-content { padding: 8px 12px; gap: 12px; }
+  [data-home] .home-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  [data-home] .home-heading h1 { font-size: 19px; line-height: 1.25; margin: 0; }
+  [data-home] .home-heading p { font-size: 12px; }
+  [data-home] .home-actions { gap: 6px; }
+  [data-home] .home-actions > button { padding-inline: 10px; }
+  [data-home] .home-feature { grid-template-columns: minmax(0, 1.3fr) minmax(232px, 1fr); gap: 12px; }
+  [data-home] .home-cover { position: sticky; top: 8px; align-self: start; min-height: clamp(168px, calc(100dvh - 124px), 290px); }
+  [data-home] .home-caption { padding: 12px 16px; }
+  [data-home] .home-caption h2 { margin: 6px 0 8px; font-size: 21px; }
+  [data-home] .home-caption p { margin-bottom: 4px; font-size: 13px; }
+  [data-home] .home-schedule { padding: 4px 12px; }
+  [data-home] .home-schedule h2 { font-size: 17px; }
+}

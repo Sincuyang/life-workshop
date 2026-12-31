@@ -1,11 +1,13 @@
 import { hiddenEvent } from "../../lib/eventPolicy";
+import { DockTools } from "../timeline/TimelineDock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { LayoutGrid, ArrowLeft, ArrowLeftRight, ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Maximize, BookOpen, Layers, Magnet, Palette, PanelsTopLeft, Pencil, Plus, Ruler, StickyNote, Unlink } from "lucide-react";
+import { LayoutGrid, ArrowLeft, ArrowLeftRight, ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Maximize, BookOpen, Layers, Palette, Pencil, Plus, Ruler, StickyNote, Trash2, Unlink } from "lucide-react";
 import type { PresentationRecord, TimelineEvent } from "../../types";
 import { useAppStore } from "../../store";
 import { createId } from "../../db";
 import { useArtLibrary } from "../../components/ArtLibrary";
+import { DeleteRecordButton } from "../../components/RecordRemoval";
 import { applyAxisArt, filterPresentationEvents, normalizePresentation, presentationsForTimeline, resolvePresentationForTimeline } from "../../lib/presentationSchemes";
 import { themes, preset } from "../../lib/axisArt";
 import { resolveEventMedia } from "../timeline/eventMedia";
@@ -34,8 +36,10 @@ export function ArrangementPage({preview}:{preview:boolean}) {
   const book=snapshot.value;
   const current=book.projects.find(p=>p.id===book.active)!;
   const [temporary,setTemporary]=useState<Partial<Project>>({});
-  const p=preview?{...current,...temporary}:current;
-  const [panel,setPanel]=useState<"sources"|"dates"|"new"|"rename"|"looks"|"record"|"note"|"detail"|null>(null);
+  // The workbench always renders a long axis. Leave the original mode and
+  // free positions in the book so an old project survives a round trip.
+  const p=useMemo<Project>(()=>({...current,...(preview?temporary:{}),mode:"long"}),[current,temporary,preview]);
+  const [panel,setPanel]=useState<"sources"|"dates"|"new"|"rename"|"looks"|"record"|"note"|"detail"|"actions"|null>(null);
   const [range,setRange]=useState<Range>(p);
   const [name,setName]=useState("");
   const [recordDate,setRecordDate]=useState("");
@@ -43,7 +47,11 @@ export function ArrangementPage({preview}:{preview:boolean}) {
   const target=useRef<Target>(null);
   const [draft,setDraft]=useState<{template:CardTemplateDefinition;spot:Spot}>();
   const [reveal,setReveal]=useState<{id:string}>();
-  const [selected,select]=useState("");
+  // Preview has its own selection and temporary layout. Never replace the edit selection.
+  const [editSelection,select]=useState("");
+  const [previewSelection,selectPreview]=useState("");
+  const selected=preview?previewSelection:editSelection;
+  useEffect(()=>{if(!preview){selectPreview("");setTemporary({})}},[preview]);
   const [notice,setNotice]=useState("");
   const timeout=useRef<number>();
   const [busy,setBusy]=useState(false);
@@ -92,7 +100,9 @@ export function ArrangementPage({preview}:{preview:boolean}) {
     if(action==="back") next.delete("arrange");
     else if(preview) next.delete("mode");
     else next.set("mode","showcase");
-    setBox(false);setDraft(undefined);setTemporary({});setPanel(null);setSearch(next);
+    setPanel(null);
+    if(action==="back"){next.delete("mode");setBox(false);setDraft(undefined)}
+    setSearch(next);
   }
   function save(value:Book) {
     if(preview) return false;
@@ -139,7 +149,9 @@ export function ArrangementPage({preview}:{preview:boolean}) {
   }
   function remove(member:Member) {
     if(!preview && window.confirm(member.note?"删除本项目中的这张便签？":"移出当前编排？资料库和总时间线中的原件会保留。") &&
-      patch({members:p.members.filter(m=>m.id!==member.id)})) setPanel(null);
+      patch({members:p.members.filter(m=>m.id!==member.id)})){
+      select("");setPanel(null);notify(member.note?"已删除本项目便签":"已移出编排，原件仍在时间线和资料库中");
+    }
   }
   function create(note:boolean,date=p.from) {
     setDraft(undefined);select("");setRecordDate(date);setPanel(note?"note":"record");
@@ -211,11 +223,22 @@ export function ArrangementPage({preview}:{preview:boolean}) {
       if(!await changeLinkedDate(event,date,collection,key,snapshot.raw))
         return notify("原件或编排已变更，请刷新后再试。");
       await useAppStore.getState().refreshMarket();
-      if(!update(member))notify("原件日期已更新，本机编排未保存，请刷新核对。");
+      if(member!==source.member&&!update(member))notify("原件日期已更新，本机编排未保存，请刷新核对。");
+      setPanel(null);
     } catch {notify("改期未能确认，请刷新核对原件。")}
     finally {setBusy(false)}
   }
-  function open(r:Row) { select(r.member.id);setPanel("detail") }
+  function open(r:Row) { (preview?selectPreview:select)(r.member.id);setPanel("detail") }
+  function edit(r:Row){
+    if(preview||busy)return;
+    if(r.member.note){setRecordDate(r.date);setPanel("note")}
+    else {setPanel(null);useAppStore.getState().openEditEvent(r.member.id)}
+  }
+  const actions=row&&!preview&&<div className="ar-row ar-actions">
+    <button data-arr-edit disabled={busy} className="ar-primary" onClick={()=>edit(row)}><Pencil size={15}/>{row.member.note?"编辑便签":"编辑共享原件"}</button>
+    <button data-arr-remove disabled={busy} onClick={()=>remove(row.member)}>{row.member.note?<><Trash2 size={15}/>删除便签</>:<><Unlink size={15}/>移出编排</>}</button>
+    {!overlaps(row,p) && <button onClick={()=>{changeRange(extent(rows));setPanel(null)}}>定位</button>}
+  </div>;
   const sources=<Sources {...{p,rows,open,create,remove}} events={scoped} add={link} projects={book.projects}
     saveTemplate={()=>{setPanel(null);setSavingRecipe(true)}} workflow={()=>{setPanel(null);setWorkflow("pick")}} newProject={()=>editProject("new")} rename={()=>editProject("rename")}
     switchTo={id=>{if(save({...book,active:id})){select("");setPanel(null)}}}/>;
@@ -239,14 +262,14 @@ export function ArrangementPage({preview}:{preview:boolean}) {
       setBox(false);setPanel(null);select("");setReveal(undefined);notify("已生成独立编排 · 未新增时间线事件");
     }}/>}
     <header className="ar-row">
-      <button onClick={()=>navigate("back")} title="返回创作空间" data-arrange-back><ArrowLeft size={18}/></button>
+      <button onClick={()=>navigate(preview?"mode":"back")} title={preview?"返回编辑":"返回创作空间"} data-arrange-back><ArrowLeft size={18}/></button>
       <strong className="ar-wide">时间编排工作台</strong>
       <button className="ar-narrow ar-title" disabled={preview} onClick={()=>setPanel("sources")}>{p.name}{!preview && <ChevronDown size={15}/>}</button>
       <span className="ar-grow"/>
-      <small className="ar-wide">{preview?"展示中 · 临时调整不保存":snapshot.raw?"已自动保存到本机":"首次编辑后保存到本机"}</small>
+      <small className="ar-wide">{preview?"预览中 · 临时调整不保存":snapshot.raw?"已自动保存到本机":"首次编辑后保存到本机"}</small>
       {!preview && <div className="ar-wide">{toggleBox}</div>}
       <button data-arrange-looks aria-label="展示方案" onClick={()=>setPanel("looks")}><Palette size={16}/><span className="ar-wide">展示方案</span></button>
-      <button data-arrange-preview className="ar-primary" disabled={busy} onClick={()=>navigate("mode")}>{preview?<><Pencil size={15}/>返回编辑</>:<><Eye size={16}/>展示</>}</button>
+      <button data-arrange-preview className="ar-primary" disabled={busy} onClick={()=>navigate("mode")}>{preview?<><Pencil size={15}/>返回编辑</>:<><Eye size={16}/>预览草稿</>}</button>
     </header>
     <div className="ar-body">
       {!preview && (box ? <ArrangementToolbox key={p.id} p={p} events={scoped} target={target} notice={notice}
@@ -262,23 +285,20 @@ export function ArrangementPage({preview}:{preview:boolean}) {
             </select>
           </div>
           <div className="ar-row ar-layout">
-            <div className="ar-tabs">{(Object.keys(layouts) as Project["mode"][]).map(mode=>{
-              const Icon=mode==="free"?PanelsTopLeft:Ruler;
-              return <button key={mode} data-arrange-mode={mode} aria-pressed={p.mode===mode} onClick={()=>patch({mode})}>
-                <Icon className="ar-wide" size={15}/>{layouts[mode]}</button>})}</div>
+            <span className="ar-axis-label"><Ruler className="ar-wide" size={15}/>{layouts.long}</span>
             <button data-arrange-direction title="切换方向" onClick={()=>patch({vertical:!v})}>{v?<ArrowUpDown size={15}/>:<ArrowLeftRight size={15}/>}{v?"纵向":"横向"}</button>
-            {p.mode==="long" && <label className="ar-gap">间距<input aria-label="长轴卡片间距" type="range" min={10} max={80} step={2} value={p.spacing??24} onChange={e=>patch({spacing:Number(e.target.value)})}/></label>}
-            {!preview && p.mode==="free" && <button aria-pressed={p.snap} title="时间吸附" onClick={()=>patch({snap:!p.snap})}><Magnet size={15}/><span className="ar-wide">吸附</span></button>}
+            <label className="ar-gap">间距<input aria-label="长轴卡片间距" type="range" min={10} max={80} step={2} value={p.spacing??24} onChange={e=>patch({spacing:Number(e.target.value)})}/></label>
           </div>
         </div>
         <ArrangementCanvas key={[p.id,p.from,p.to,p.mode,p.vertical,p.side,preview].join("/")} p={p} rows={visible}
           target={preview?undefined:target} reveal={preview?undefined:reveal}
+          legacyFree={current.mode==="free"} actions={preview?undefined:r=>{select(r.member.id);setPanel("actions")}}
           appearance={appearance} readOnly={preview||busy} open={open} link={link} create={date=>create(false,date)} commit={commit}/>
         <footer className="ar-row">
-          <small>{visible.length} 项 · {p.mode==="long" && "按内容排布 · "}{v?p.mode==="long"?"从新到旧":"从上向下":"从左向右"}</small>
+          <small>{visible.length} 项 · {v?"从新到旧":"从左向右"}{!preview&&" · 长按卡片操作"}</small>
           {outside>0 && <button onClick={()=>changeRange(extent(eligible))}>{outside} 项在范围外 · 查看全部</button>}
           <span className="ar-grow"/>
-          <small className="ar-wide">{preview?"拖动空白处浏览 · 点击查看原件":p.mode==="long"?"按日期排序 · 拖动排版和调整尺寸 · 原日期保持不变":"沿轴拖动改期 · 跨轴拖动排版 · 双击空白处新建"}　滚轮或双指缩放</small>
+          <small className="ar-wide">{preview?"拖动浏览 · 点击查看原件":"沿轴浏览 · 跨轴拖动排版 · 点按查看详情"}　滚轮或双指缩放</small>
         </footer>
         {!preview && <div className="ar-mobilebar ar-row">
           <button onClick={()=>setPanel("sources")}><Layers size={16}/>引用</button>
@@ -323,8 +343,21 @@ export function ArrangementPage({preview}:{preview:boolean}) {
       <button className="ar-primary" onClick={()=>setPanel(null)}><Check size={16}/>完成</button>
     </Sheet>}
     {!preview && (panel==="record" || panel==="note") && <RecordForm date={recordDate} note={panel==="note"} template={draft?.template} initial={row?.member} save={record} close={()=>{setPanel(null);setDraft(undefined)}}/>}
+    {panel==="actions" && !preview && <Sheet quick title={row?.title||"引用已失效"} close={()=>{if(!busy)setPanel(null)}}
+      hint={!row?"原件已不存在或不属于当前栏目。":row.member.note?"项目便签 · 删除只影响当前编排":"编辑会更新共享原件，移出仅解除当前编排的关联。"}>
+      {actions}
+      {row?.event && <div className="ar-delete-source">
+        <span>从所有时间线删除此事件<br/><small>保留资料库中的照片和附件</small></span>
+        <DeleteRecordButton record={row.event} disabled={busy} onBusyChange={setBusy} onDeleted={()=>{
+          if(patch({members:p.members.filter(m=>m.id!==row.member.id)}))notify("已删除事件，资料库原件保留");
+          select("");setPanel(null);
+        }}/>
+      </div>}
+      <button disabled={busy} className="ar-cancel" onClick={()=>setPanel(null)}>取消</button>
+    </Sheet>}
     {panel==="detail" && <Sheet title={row?.title||"引用已失效"} close={()=>setPanel(null)}
       hint={row ? (preview && !rules.showDate?"":row.date+(row.end>row.start?" 至 "+iso((row.end-1)/DAY):""))+(row.member.note?" · 项目便签":" · 共享原件"):"原件已不存在或不属于当前栏目。"}>
+      {actions}
       {row && (!preview || rules.showImages) && <Symbols row={row}/>}
       {media?.imageUrl && <img className="max-h-[48dvh] w-full object-contain" src={media.imageUrl} alt={row?.title}/>}
       {media?.videoUrl && <video className="max-h-[48dvh] w-full" src={media.videoUrl} controls playsInline/>}
@@ -338,14 +371,15 @@ export function ArrangementPage({preview}:{preview:boolean}) {
       })}
       <p className="whitespace-pre-wrap">{(!preview || rules.showDescription) && row?.description}</p>
       {row && !preview && <>
-        <div className="ar-row">
-          <button onClick={()=>{
-            if(row.member.note){setRecordDate(row.date);setPanel("note")}
-            else {setPanel(null);useAppStore.getState().openEditEvent(row.member.id)}
-          }}><Pencil size={15}/>{row.member.note?"编辑便签":"编辑共享原件"}</button>
-          <button onClick={()=>remove(row.member)}><Unlink size={15}/>{row.member.note?"删除便签":"移出编排"}</button>
-          {!overlaps(row,p) && <button onClick={()=>{changeRange(extent(rows));setPanel(null)}}>定位</button>}
-        </div>
+        {row.event&&(!row.event.eventType||row.event.eventType==="normal")&&
+          <form className="ar-reschedule" onSubmit={e=>{
+            e.preventDefault();
+            const date=String(new FormData(e.currentTarget).get("date"));
+            if(date!==row.date)void commit({source:row,member:row.member,date});
+          }}>
+            <label>原件日期<input type="date" name="date" required defaultValue={row.date}/></label>
+            <button data-arr-reschedule disabled={busy}>更改日期</button>
+          </form>}
         {(!row.event?.eventType || row.event.eventType==="normal") && <Timing row={row} save={m=>{if(update(m))setPanel(null)}}/>}
       </>}
     </Sheet>}
@@ -389,7 +423,7 @@ export function TimelineFreeCanvas({events,appearance,range,setRange,selected,se
   }
   return <section className="ar-showcase" data-quiet={quiet} data-free-showcase aria-label="自由画布展示">
     {quiet?<button className="ar-reveal" aria-label="显示控件" onClick={()=>setQuiet(false)}><Eye size={17}/></button>:
-    <div className="ar-row ar-free-tools">
+    <DockTools><div className="ar-row ar-free-tools">
       <button onClick={()=>setDraft({from:p.from,to:p.to,period:p.period})} aria-label="展示日期范围">{active}<ChevronDown size={14}/></button>
       {range && <button onClick={()=>setRange(undefined)}>全部日期</button>}
       <button title="目录" aria-label="目录" onClick={()=>setDirectory(true)}><BookOpen size={15}/>{visible.length} 项</button>
@@ -406,14 +440,14 @@ export function TimelineFreeCanvas({events,appearance,range,setRange,selected,se
       </select>
       <button title="全屏" aria-label="全屏" onClick={fullscreen}><Maximize size={15}/></button>
       <button title="隐藏控件" aria-label="隐藏控件" onClick={()=>setQuiet(true)}><EyeOff size={15}/></button>
-    </div>}
+    </div></DockTools>}
     {directory && <Sheet title="回忆目录" hint="当前日期范围内的记录" close={()=>setDirectory(false)}>
       <div className="ar-cluster">{visible.map(r=><button key={r.member.id} onClick={()=>{select(r.member.id);setDirectory(false)}}>
         {rules.showDate && <small>{r.date}</small>}{rules.showImages && cardSymbols([r]).slice(0,2).join("")} {r.title}
       </button>)}</div>
     </Sheet>}
     <ArrangementCanvas key={[p.from,p.to,vertical,side].join("/")} p={p} rows={visible} appearance={appearance}
-      readOnly open={row=>select(row.member.id)} />
+      readOnly showPosition={!quiet} open={row=>select(row.member.id)} />
     {draft && <Sheet title="展示日期范围" hint="自动回忆和沉浸播放也会使用这段范围。离开自由画布后恢复。" close={()=>setDraft(undefined)}>
       <DateFields range={draft} set={setDraft}/>
       <button className="ar-primary" disabled={draft.from>draft.to} onClick={()=>{setRange(draft);setDraft(undefined)}}>确定</button>

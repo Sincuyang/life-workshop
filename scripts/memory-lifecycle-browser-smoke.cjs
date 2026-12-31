@@ -44,7 +44,11 @@ async function run() {
   try {
     await send("Runtime.enable");
     await send("Page.navigate",{url: appOrigin + "/library"});
-    await until(()=>js("!!document.querySelector('[data-asset-upload]')"));
+    try { await until(()=>js("!!document.querySelector('[data-asset-upload]')")); }
+    catch (error) {
+      console.error("Library startup", errors, await js("[location.pathname,document.readyState,document.body?.innerText.slice(0,150),performance.getEntriesByType('resource').length]"));
+      throw error;
+    }
     const before = await js(`(async()=>{
       const {db}=await import('/src/db.ts');
       const {useAppStore}=await import(performance.getEntriesByType("resource").find(r=>new URL(r.name).pathname==="/src/store.ts")?.name || "/src/store.ts");
@@ -81,6 +85,9 @@ async function run() {
       const url = state().assetUrls[id];
       if(!url?.startsWith("blob:"))throw Error("missing initial object URL");
       await state().refreshMarket();
+      if(state().assetUrls[id]!==url)throw Error("ordinary refresh discarded an unchanged original");
+      // A full reopen still has to invalidate the previous cache and preserve the bytes.
+      await state().initialize();
       const revoked = url!==state().assetUrls[id] && !await fetch(url).then(()=>true,()=>false);
       const image = new Image();
       image.src = state().assetUrls[id];
@@ -186,11 +193,89 @@ async function run() {
     assert.deepEqual(afterReload,{id:before.id,width:3,bytes:before.original});
     console.log("PASS unused, one, cache release, stale other tab, node vs direct, errors, merge/replace and full page restart");
     await exercise(js,assert);
+    await send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:2});
+    await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await send("Page.navigate",{url:appOrigin+"/library?review-test=1"});
+    await until(()=>js("location.search==='?review-test=1' && !!document.querySelector('[data-asset-upload]')"));
+    const prepared = await js("("+reviewDeletion.toString()+")()");
+    await send("Page.navigate",{url:appOrigin+"/library?asset="+prepared.original});
+    await until(()=>js("location.search==="+JSON.stringify("?asset="+prepared.original)+" && !!document.querySelector('[data-review-photo]')"));
+    assert.equal(await js("("+reviewDeletion.toString()+")("+JSON.stringify(prepared)+")"),"ok");
+    console.log("Mobile photo deletion: stale review, cancel, selected event, detach, cover fallback and original bytes passed");
+    await send("Page.navigate",{url:appOrigin+"/library?batch-test=1"});
+    await until(()=>js("location.search==='?batch-test=1' && !!document.querySelector('[data-library-multi]')"));
+    assert.equal(await js("("+batchRemoval.toString()+")()"),"ok");
+    console.log("PASS mobile batch deletion, stale descendants, rollback, cancel, deduplication and protected owners");
     assert.deepEqual(errors,[]);
   } finally {
     await send("Browser.close").catch(() => {});
     ws.close();
   }
+}
+
+async function reviewDeletion(prepared) {
+  const { db } = await import("/src/db.ts");
+  const appModule=path=>import(performance.getEntriesByType("resource").find(r=>new URL(r.name).pathname===path)?.name || path);
+  const { useAppStore } = await appModule("/src/store.ts");
+  const { reviewPhotoRemoval } = await appModule("/src/lib/memory/photoRemoval.ts");
+  const state=useAppStore.getState;
+  const check=(value,msg)=>{if(!value) throw Error("Removal: "+msg)};
+  const find=async selector=>{
+    for(let i=0;i<120;i++){
+      const el=document.querySelector(selector);
+      if(el)return el;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    throw Error("Missing "+selector+" "+document.body.innerText.slice(-270));
+  };
+  const photo=async (name,width)=>{
+    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=15;
+    const file=new File([await new Promise(r=>canvas.toBlob(r))],name,{type:"image/png"});
+    await state().importAssets([file]);
+    return state().assets.find(a=>a.name===name).id;
+  };
+  const bytes=async id=>Array.from(new Uint8Array(await (await db.blobs.get(id)).blob.arrayBuffer())).join(",");
+  if(!prepared){
+  const original=await photo("review-A.png",17),other=await photo("review-B.png",18);
+  const saved=await bytes(other);
+  const event=title=>state().createEvent({title,category:"未分类",description:"正文保留",date:"2025-08-05",tags:[],files:[]});
+  const keep=await event("要保留"),remove=await event("要删除");
+  await state().attachAsset(keep.id,original);
+  await state().attachAsset(keep.id,other);
+  await state().setCover(keep.id,original);
+  const plan=await reviewPhotoRemoval(original,state().activeWorkspaceId);
+  await state().attachAsset(remove.id,original);
+  let rejected=false;
+  try {await state().deleteReviewedPhoto(plan,[keep.id])} catch {rejected=true}
+  check(rejected && await db.events.get(keep.id) && await db.blobs.get(original),"stale plan");
+  return { original, other, saved, keep, remove };
+  }
+  const { original, other, saved, keep, remove }=prepared;
+  (await find("[data-review-photo]")).click();
+  await find("[data-photo-review] input");
+  const boxes=[...document.querySelectorAll("[data-photo-review] input")];
+  check(boxes.length===2 && boxes.every(b=>!b.checked),"default unchecked");
+  boxes.find(b=>b.closest("label").textContent.includes("要删除")).click();
+  const confirm=window.confirm;
+  try {
+    window.confirm=()=>false;
+    (await find("[data-confirm-photo]")).click();
+    check(await db.events.get(remove.id) && await db.blobs.get(original),"cancel");
+    window.confirm=()=>true;
+    (await find("[data-confirm-photo]")).click();
+    for(let i=0;i<100&&await db.assets.get(original);i++) await new Promise(r=>setTimeout(r,35));
+    check(!await db.assets.get(original)&&!await db.blobs.get(original),"photo "+document.body.innerText.slice(-240));
+    check(!await db.events.get(remove.id)&&!await db.assetRefs.where("assetId").equals(original).count(),"selected and refs");
+    const row=await db.events.get(keep.id);
+    check(row.description==="正文保留"&&row.coverAssetId===other&&await bytes(other)===saved,"retained card");
+    await state().deleteReviewedPhoto(await reviewPhotoRemoval(other,state().activeWorkspaceId),[]);
+    check(await db.events.get(keep.id)&&!await db.blobs.get(other),"photo only");
+    (await find('[data-library-event="'+keep.id+'"]')).click();
+    (await find('[data-delete-record="'+keep.id+'"]')).click();
+    for(let i=0;i<100&&await db.events.get(keep.id);i++) await new Promise(r=>setTimeout(r,35));
+    check(!await db.events.get(keep.id),"record deletion");
+  } finally {window.confirm=confirm}
+  return "ok";
 }
 run().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await sleep(600);
@@ -361,4 +446,144 @@ async function exercise(js, assert) {
     await state().setActiveCollection(originalCollection);
     return result;
   }
+}
+
+async function batchRemoval() {
+  const { db } = await import("/src/db.ts");
+  const appModule=path=>import(performance.getEntriesByType("resource").find(r=>new URL(r.name).pathname===path)?.name || path);
+  const { useAppStore } = await appModule("/src/store.ts");
+  const state=useAppStore.getState;
+  const check=(value,msg)=>{if(!value) throw Error("Removal: "+msg)};
+  const find=async selector=>{
+    for(let i=0;i<120;i++){
+      const el=document.querySelector(selector);
+      if(el)return el;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    throw Error("Missing "+selector+" "+document.body.innerText.slice(-270));
+  };
+  const photo=async (name,width)=>{
+    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=15;
+    const file=new File([await new Promise(r=>canvas.toBlob(r))],name,{type:"image/png"});
+    await state().importAssets([file]);
+    return state().assets.find(a=>a.name===name).id;
+  };
+  const bytes=async id=>Array.from(new Uint8Array(await (await db.blobs.get(id)).blob.arrayBuffer())).join(",");
+  const { reviewLibraryRemoval } = await appModule("/src/lib/memory/photoRemoval.ts");
+  const review=keys=>reviewLibraryRemoval(keys,state().activeWorkspaceId,state().activeCollectionId);
+  const event=title=>state().createEvent({title,category:"未分类",description:"保留正文",date:"2026-11-30",tags:[],files:[]});
+  const keep=await event("保留卡片"), extra=await event("勾选卡片"), direct=await event("直接多选"), hidden=await event("受保护");
+  const a=await photo("batch-a.png",41), b=await photo("batch-b.png",42);
+  const protectedId=await photo("batch-protected.png",43), other=await photo("batch-other.png",44);
+  await state().attachAsset(hidden.id,protectedId);
+  await db.events.update(hidden.id,{archivePolicy:"hidden"});
+  for(const e of [keep,extra,direct]) await state().attachAsset(e.id,a);
+  await state().attachAsset(keep.id,b);
+  await state().attachAsset(keep.id,other);
+  await state().setCover(keep.id,a);
+  const saved=await bytes(other), savedProtected=await bytes(protectedId);
+  const keys=["asset:"+a,"asset:"+b,"event:"+direct.id,"asset:"+protectedId];
+  const old=await review([...keys,keys[0]]);
+  check(old.files.length===2 && old.optional.length===2 && old.skipped.length===1,"review deduplication");
+  const stamp=new Date().toISOString();
+  const block={id:crypto.randomUUID(),eventId:extra.id,schemaVersion:1,order:10,type:"text",
+    content:{text:"新增正文"},createdAt:stamp,updatedAt:stamp};
+  await db.contentBlocks.add(block);
+  let stale=false;
+  try {await state().deleteLibrarySelection(old,[extra.id])} catch(error){stale=error.message.includes("变化")}
+  check(stale && await db.contentBlocks.get(block.id) && await db.events.get(direct.id),"concurrent content change");
+  const current=await review(keys);
+  const original=db.blobs.bulkDelete;
+  let failed=false;
+  try {
+    db.blobs.bulkDelete=async()=>{throw Error("simulated write failure")};
+    await state().deleteLibrarySelection(current,[extra.id]);
+  } catch(error){failed=error.message.includes("simulated write failure")}
+  finally {db.blobs.bulkDelete=original}
+  check(failed && await db.events.get(direct.id) && await db.contentBlocks.get(block.id)
+    && await db.assets.get(a) && await db.blobs.get(b) && (await db.events.get(keep.id)).coverAssetId===a,"transaction rollback");
+  (await find('[data-memory-section="all"]')).click();
+  (await find("[data-library-multi]")).click();
+  for(const id of [a,b,protectedId]) (await find('[data-asset-id="'+id+'"]')).click();
+  (await find('[data-library-event="'+direct.id+'"]')).click();
+  await new Promise(r=>setTimeout(r,100));
+  const nativeConfirm=window.confirm;
+  try {
+    const imageTab=await find("[data-kind-filter=image]");
+    const allTab=await find("[data-kind-filter=all]");
+    const selected=()=>document.querySelectorAll('.library-open[aria-pressed=true]').length;
+    let question="";
+    window.confirm=msg=>{question=msg;return false;};
+    imageTab.click();
+    await new Promise(r=>setTimeout(r,50));
+    check(/4 项/.test(question) && selected()===4 && allTab.getAttribute("aria-pressed")==="true","cancel filter preserves all four selections");
+    question="";
+    (await find('[data-memory-section="albums"]')).click();
+    await new Promise(r=>setTimeout(r,50));
+    check(/4 项/.test(question) && selected()===4,"cancel section switch");
+    window.confirm=()=>true;
+    imageTab.click();
+    await new Promise(r=>setTimeout(r,50));
+    check(imageTab.getAttribute("aria-pressed")==="true" && !selected() && (await find("[data-batch-delete]")).disabled,"confirmed filter clears selection");
+    allTab.click();
+    await new Promise(r=>setTimeout(r,50));
+    check(!selected(),"old selections cannot reappear outside filter");
+    for(const id of [a,b,protectedId]) (await find('[data-asset-id="'+id+'"]')).click();
+    (await find('[data-library-event="'+direct.id+'"]')).click();
+    await new Promise(r=>setTimeout(r,100));
+    check(selected()===4,"explicit reselection");
+  } finally {window.confirm=nativeConfirm}
+  const trigger=await find("[data-batch-delete]");
+  const rect=trigger.getBoundingClientRect();
+  check(rect.width>0 && rect.x>=0 && rect.right<=innerWidth && rect.y>=0 && rect.bottom<=innerHeight,"reachable delete action "+JSON.stringify(rect));
+  trigger.click();
+  const option=await find('[data-batch-card="'+extra.id+'"]');
+  const boxes=[...document.querySelectorAll("[data-batch-card]")];
+  check(boxes.length===2 && boxes.every(b=>!b.checked) && document.querySelector("[data-batch-skipped]"),"default retain and protected");
+  const summary=await find("[data-batch-summary]");
+  check(/保留 2 张关联卡片/.test(summary.textContent) && /删除 1 条记录、2 个原件/.test(summary.textContent),"default scope preview");
+  option.click();
+  await new Promise(r=>setTimeout(r,50));
+  check(/保留 1 张关联卡片/.test(summary.textContent) && /删除 2 条记录、2 个原件/.test(summary.textContent),"explicit scope preview");
+  const confirm=window.confirm;
+  try {
+    window.confirm=()=>false;
+    (await find("[data-batch-confirm]")).click();
+    check(await db.events.get(extra.id) && await db.blobs.get(a),"batch cancel");
+    window.confirm=()=>true;
+    (await find("[data-batch-confirm]")).click();
+    for(let i=0;i<100 && await db.assets.get(a);i++) await new Promise(r=>setTimeout(r,35));
+    for(const id of [a,b]) check(!await db.assets.get(id)&&!await db.blobs.get(id)&&!await db.assetRefs.where("assetId").equals(id).count(),"deleted originals and links "+document.body.innerText.slice(-210));
+    check(!await db.events.get(extra.id) && !await db.events.get(direct.id) && !await db.contentBlocks.get(block.id),"selected records");
+    const row=await db.events.get(keep.id);
+    check(row.description==="保留正文" && row.coverAssetId===other && await bytes(other)===saved,"retained record & alternative cover");
+    check(await db.events.get(hidden.id) && await bytes(protectedId)===savedProtected,"protected owner");
+    await find('[data-library-multi][aria-pressed=false]');
+    (await find('[data-library-multi]')).click();
+    const otherButton=await find('[data-asset-id="'+other+'"]');
+    otherButton.click();
+    await new Promise(r=>setTimeout(r,100));
+    const input=await find("[data-asset-upload]");
+    const blob=(await db.blobs.get(other)).blob;
+    const upload=()=>{
+      // The input empties its FileList after each change. A second file choice supplies a new list.
+      const dt=new DataTransfer();
+      dt.items.add(new File([blob],"import-again.png",{type:"image/png"}));
+      input.files=dt.files;
+      check(input.files.length===1,"picker supplies a file on every attempt");
+      input.dispatchEvent(new Event("change",{bubbles:true}));
+    };
+    let asked="";
+    window.confirm=msg=>{asked=msg;return false;};
+    upload();
+    await new Promise(r=>setTimeout(r,100));
+    check(asked.includes("1 项") && otherButton.getAttribute("aria-pressed")==="true" && !state().importing,"cancel import preserves selection");
+    asked="";
+    window.confirm=msg=>{asked=msg;return true;};
+    upload();
+    check(asked.includes("1 项"),"retry repeats the scope confirmation");
+    await find("[data-import-panel]");
+    check(await bytes(other)===saved,"confirmed import opens organizer without removing selected original");
+    return "ok";
+  } finally {window.confirm=confirm}
 }

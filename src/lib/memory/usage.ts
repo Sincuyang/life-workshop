@@ -95,7 +95,7 @@ export function indexAssetUsage(rows: Sources, viewer?: string): UsageIndex {
   return result;
 }
 
-const tables = [db.assets, db.assetRefs, db.events, db.eventContentNodes, db.contentLibraryItems,
+export const usageTables = [db.assets, db.assetRefs, db.events, db.eventContentNodes, db.contentLibraryItems,
   db.settings, db.presentations, db.exploreThemes, db.exploreMemberships, db.albums, db.albumAssets, db.tags, db.tagRelations];
 // The persisted active workspace is shared across tabs. Only reveal a title
 // if it also belongs to the workspace actually open in this tab.
@@ -115,13 +115,13 @@ async function snapshot() {
 }
 
 export function readAssetUsage() {
-  return db.transaction("r", tables, snapshot);
+  return db.transaction("r", usageTables, snapshot);
 }
 
 // Run the replacement in the same write lock as the second usage check.
 // A newly attached owner in another tab must invalidate the old confirmation.
 export async function withConfirmedUsage(id: string, sources: AssetUsage[], write: () => Promise<void>) {
-  return db.transaction("rw", [...tables, db.blobs], async () => {
+  return db.transaction("rw", [...usageTables, db.blobs], async () => {
     const current = (await snapshot()).get(id) ?? [];
     if (current.some(r => r.key === "album:restricted") || JSON.stringify(current) !== JSON.stringify(sources))
       throw Error("素材使用位置已变动，请重新核对后再替换。");
@@ -144,12 +144,26 @@ export function localRemovalAllowed() {
 
 export async function removeUnusedOriginal(assetId: string) {
   if (!localRemovalAllowed()) return false;
-  return db.transaction("rw", [...tables, db.blobs], async () => {
+  return db.transaction("rw", [...usageTables, db.blobs], async () => {
     // Re-read after taking write locks. A stale tab or a failed query can never authorize deletion.
     const index = await snapshot();
     if (index.has(assetId) || !(await db.assets.get(assetId)) || !localRemovalAllowed()) return false;
     await db.assets.delete(assetId);
     await db.blobs.delete(assetId);
     return true;
+  });
+}
+
+// Called after explicit batch review. Recheck the whole set in one snapshot.
+export async function removeUnusedOriginals(ids: string[]) {
+  if (!ids.length) return;
+  await db.transaction("rw", [...usageTables, db.blobs], async () => {
+    const index = await snapshot();
+    const originals = await db.assets.bulkGet(ids);
+    if (!localRemovalAllowed() || ids.some((id,i)=>!originals[i] || index.has(id)))
+      throw Error("素材引用或同步状态已变化，已撤销本次删除。");
+    await db.assets.bulkDelete(ids);
+    await db.blobs.bulkDelete(ids);
+    if (!localRemovalAllowed()) throw Error("同步状态已变化，已撤销本次删除。");
   });
 }

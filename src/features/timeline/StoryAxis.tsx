@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useTimelineHold } from "./timelineHold";
 import { ArrowLeftRight, ArrowUpDown, CalendarDays, ChevronLeft, ChevronRight, GalleryHorizontal,
   List, Maximize, Minus, Play, Plus, Video } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
@@ -100,6 +101,12 @@ export function StoryAxis({items,onOpen,accent,showDate=true,showDescription=tru
   const pointers=useRef(new Map<number,Point>());
   const gesture=useRef<{origin:Point;dragged:boolean;button?:HTMLButtonElement|null}>();
   const priorLevel=useRef<Level>();
+  const inspectHeld = useCallback((button: HTMLElement) => {
+    pointers.current.clear();
+    gesture.current=undefined;
+    button.click();
+  }, []);
+  useTimelineHold("[data-story-card],[data-story-group],[data-story-member]", inspectHeld);
   const {points}=index;
   const lens:Camera=camera ? {center:clamp(camera.center,frame.bounds[0],frame.bounds[1]),zoom:clamp(camera.zoom,frame.min,frame.max),selected:camera.selected} : frame.fit;
   const focused=focusStory(index,lens,lens.selected);

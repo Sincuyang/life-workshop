@@ -38,7 +38,7 @@ export function TimelinePage() {
   }
   return (
     <div className="flex h-full min-h-0" data-timeline-page>
-      <TimelineCanvas onEventOpened={openSelected} />
+      <TimelineCanvas key={search.get("columns")==="all"?"combined":"single"} onEventOpened={openSelected} />
       {!showcase && <EventInspector mobileOpen={mobileInspectorOpen} onClose={() => setMobileInspectorOpen(false)} />}
     </div>
   );

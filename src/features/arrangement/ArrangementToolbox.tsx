@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { createMaterialDrag, positionMaterialPreview } from "../../lib/materialDrag";
 import { Check, FileText, GripVertical, LayoutGrid, Search, X } from "lucide-react";
 import { useProfile } from "../../components/ProfilePanel";
 import { activeRoles, roles } from "../../lib/profile";
@@ -63,13 +64,15 @@ export function ArrangementToolbox({p,events,target,useItem,close,notice,workflo
       box.set(name,resolve(saved(key).filter(id=>allowed.has(id))).filter(t=>tab==="图形"?graphic(t)||t.id.startsWith("destination:"):!graphic(t)&&!t.id.startsWith("destination:")));
     return new Map([...box].filter(([,entries])=>entries.length));
   },[items,profile,collection,tab,stamp]);
-  const linked=new Set(p.members.map(m=>m.id));
+  const linked=useMemo(()=>new Set(p.members.map(m=>m.id)),[p.members]);
   const active=catalog.has(group)?group:[...catalog.keys()][0];
   const key=query.trim().toLowerCase();
+  const matches=useMemo(()=>tab==="事件" ? events.filter(e=>valid(e.date)
+    && (e.title+" "+e.date+" "+e.category).toLowerCase().includes(key)) : [],[events,key,tab]);
+  const covers=useMemo(()=>tab==="事件" ? new Map(assets.map(asset=>[asset.id,asset])) : undefined,[tab,assets]);
   const tiles=useMemo<Tile[]>(()=>{
-    if(tab==="事件")return events.filter(e=>valid(e.date) && (e.title+" "+e.date+" "+e.category).toLowerCase().includes(key))
-      .map(event=>{
-        const image=resolveEventMedia(event,assets,urls).imageUrl;
+    if(tab==="事件")return matches.slice(0,limit).map(event=>{
+        const image=resolveEventMedia(event,assets,urls,covers).imageUrl;
         const glyph=cardSymbols(resolveRows([{id:event.id,positions:{}}],[event]))[0];
         return {key:event.id,label:event.title,glyph,image,hint:event.date,material:{event}};
       });
@@ -80,50 +83,42 @@ export function ArrangementToolbox({p,events,target,useItem,close,notice,workflo
         glyph:template.create.specialConfig?.glyph||icons[template.id],hint:template.structure||template.hint,
         material:{template,local:local && graphic(template)}
       }));
-  },[events,assets,urls,catalog,active,key,tab,local]);
-  const drag=useRef<{pointer:number;tile:Tile;x:number;y:number;moved:boolean}>();
-  const [ghost,setGhost]=useState<{tile:Tile;x:number;y:number;spot?:Spot}>();
+  },[matches,limit,covers,assets,urls,catalog,active,key,tab,local]);
+  const [drag]=useState(createMaterialDrag);
+  const ghost=useRef<HTMLDivElement>(null);
   const suppress=useRef(false);
-  function release(){drag.current=undefined;setGhost(undefined)}
-  useEffect(()=>{
-    function escape(e:KeyboardEvent){
-      if(e.key!=="Escape")return;
-      if(drag.current){suppress.current=true;release()}
-    }
-    function cancel(){if(drag.current){suppress.current=true;release()}}
-    function second(e:globalThis.PointerEvent){
-      if(drag.current && e.pointerId!==drag.current.pointer){
-        cancel();e.stopPropagation();e.preventDefault();
-      }
-    }
-    document.addEventListener("pointerdown",second,true);
-    window.addEventListener("blur",cancel);
-    window.addEventListener("keydown",escape);
-    return ()=>{document.removeEventListener("pointerdown",second,true);window.removeEventListener("blur",cancel);window.removeEventListener("keydown",escape)};
-  },[]);
-  useEffect(()=>{release();list.current?.scrollTo(0,0);setLimit(60)},[tab,group,query]);
+  useLayoutEffect(()=>drag.cancel,[drag,tab,group,query,p.id,p.mode,local]);
+  useEffect(()=>{list.current?.scrollTo(0,0);setLimit(60)},[tab,group,query]);
   function start(e:PointerEvent<HTMLElement>,tile:Tile){
-    if(drag.current || e.button!==0 || !e.isPrimary)return;
     suppress.current=false;
-    drag.current={pointer:e.pointerId,tile,x:e.clientX,y:e.clientY,moved:false};
-    e.currentTarget.setPointerCapture(e.pointerId);
-  }
-  function move(e:PointerEvent<HTMLElement>){
-    const d=drag.current;
-    if(!d||d.pointer!==e.pointerId)return;
-    const {clientX:x,clientY:y}=e;
-    if(!d.moved && Math.hypot(x-d.x,y-d.y)<6)return;
-    d.moved=true;suppress.current=true;
-    setGhost({tile:d.tile,x,y,spot:target.current?.(x,y)});
-  }
-  function end(e:PointerEvent<HTMLElement>){
-    const d=drag.current;
-    if(!d||d.pointer!==e.pointerId)return;
-    release();
-    if(!d.moved && Math.hypot(d.x-e.clientX,d.y-e.clientY)<6)return;
-    suppress.current=true;
-    const spot=target.current?.(e.clientX,e.clientY);
-    if(spot)useItem(d.tile.material,spot);
+    const handle=(e.target as Element).closest(".ar-box-thumb,svg,.mp-grip");
+    drag.start(e,{
+      scrollable: !handle,
+      preview(x,y){
+        const el=ghost.current;
+        if(!el)return;
+        const spot=target.current?.(x,y);
+        if(!el.className){
+          el.className="ar-box-ghost";
+          el.hidden=false;
+          el.firstElementChild!.textContent=[tile.glyph,tile.label].filter(Boolean).join(" ");
+        }
+        positionMaterialPreview(el,x,y);
+        const hint=spot?("event" in tile.material?"保留 "+tile.material.event.date:spot.date):"拖到画布内放置";
+        if(el.lastElementChild!.textContent!==hint){
+          el.lastElementChild!.textContent=hint;
+          el.dataset.valid=String(!!spot);
+        }
+      },
+      finish(action,x,y){
+        suppress.current=action!=="tap";
+        const el=ghost.current;
+        if(el){el.className="";el.hidden=true;}
+        if(action!=="drop")return;
+        const spot=target.current?.(x,y);
+        if(spot)useItem(tile.material,spot);
+      }
+    });
   }
   const graphicTab=tab==="图形"&&tiles.some(t=>"template" in t.material&&graphic(t.material.template));
   return <section className="ar-box" aria-label="人生素材箱" data-arrange-toolbox>
@@ -131,7 +126,7 @@ export function ArrangementToolbox({p,events,target,useItem,close,notice,workflo
       <button aria-label="关闭素材箱" onClick={close}><X size={17}/></button></div>
     <div className="ar-tabs">{tabs.map(t=><button key={t} aria-pressed={tab===t}
       onClick={()=>{setTab(t);setQuery("");setGroup("");setStamp(n=>n+1)}}>{t}</button>)}</div>
-    {tab==="内容库"?<div className="ar-picker" onPointerMove={move} onPointerUp={end} onLostPointerCapture={release} onPointerCancel={release}>
+    {tab==="内容库"?<div className="ar-picker">
       <button onClick={workflow}>套用工作流生成新编排</button>
       <MaterialPicker onPick={item=>useItem({item},{date:p.from})}
         onGrab={(item,e)=>start(e,{key:item.id,label:item.name,hint:item.description,material:{item}})}/>
@@ -150,9 +145,7 @@ export function ArrangementToolbox({p,events,target,useItem,close,notice,workflo
         const item=tile.material;
         const event="event" in item?item.event:undefined;
         return <button key={tile.key} data-box-tile aria-label={tile.label} title={tile.label+" · "+tile.hint}
-          onPointerDown={e=>start(e,tile)} onPointerMove={move} onPointerUp={end}
-          onPointerCancel={()=>{suppress.current=true;release()}}
-          onLostPointerCapture={e=>{if(drag.current?.pointer===e.pointerId){suppress.current=true;release()}}}
+          onPointerDown={e=>start(e,tile)}
           onContextMenu={e=>e.preventDefault()}
           onClick={e=>{if(!e.detail||!suppress.current)useItem(item,{date:p.from})}}>
           <span className="ar-box-thumb">{tile.image?<img src={tile.image} draggable={false} loading="lazy" alt=""/>:tile.glyph||<FileText size={23}/>}</span>
@@ -161,13 +154,10 @@ export function ArrangementToolbox({p,events,target,useItem,close,notice,workflo
         </button>;
       })}
       {!tiles.length&&<small>没有匹配的{tab}，请换个关键词。</small>}
-      {limit<tiles.length&&<button className="ar-box-more" onClick={()=>setLimit(n=>n+60)}>显示更多</button>}
+      {limit<(tab==="事件"?matches.length:tiles.length)&&<button className="ar-box-more" onClick={()=>setLimit(n=>n+60)}>显示更多</button>}
     </div>
     </>}
     <small aria-live="polite">{notice||(tab==="事件"?"拖入只引用原件 · 保留原日期":(p.mode==="long"?"拖至临近日期":"拖到目标日期")+" · 点按默认 "+p.from)}</small>
-    {ghost&&<div className="ar-box-ghost" data-valid={!!ghost.spot} style={{left:ghost.x,top:ghost.y}}>
-      <b>{ghost.tile.glyph} {ghost.tile.label}</b>
-      <small>{ghost.spot?("event" in ghost.tile.material?"保留 "+ghost.tile.material.event.date:ghost.spot.date):"拖到画布内放置"}</small>
-    </div>}
+    <div ref={ghost} hidden aria-hidden="true"><b/><small/></div>
   </section>;
 }

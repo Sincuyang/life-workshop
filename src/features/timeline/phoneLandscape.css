@@ -1,0 +1,249 @@
+/* One right-hand column. Keep the full height for content and let the existing
+   navigator move into the disclosure without changing its coordinate system. */
+@media (orientation:landscape) {
+  .app-shell[data-timeline-rail] {
+    --dock-width: 62px;
+    --dock-top: max(4px, env(safe-area-inset-top));
+    --dock-right: env(safe-area-inset-right, 0px);
+    --dock-end: calc(var(--dock-width) + var(--dock-right));
+  }
+  .app-shell:is([data-timeline-rail="showcase"],[data-timeline-rail="vertical"]) {
+    --dock-width: 104px;
+  }
+  .app-shell [data-touch-timeline] [data-showcase-bar] > span {display:none}
+  [data-rail-surface] {
+    padding-left: env(safe-area-inset-left);
+    padding-right: var(--dock-end);
+  }
+  [data-touch-timeline]:has(> .material-box[data-compact=true]):has(> [data-mobile-timeline-toolbar], > [data-vertical-tools]) {
+    --shelf-end: calc(var(--dock-end) + 4px);
+    padding-right: var(--shelf-space);
+  }
+  [data-touch-timeline] > :is([data-mobile-timeline-toolbar].mobile-timeline-toolbar,[data-showcase-bar][data-touch-tools],[data-vertical-tools]) {
+    position:absolute;
+    inset:0 0 0 auto;
+    width:var(--dock-end);
+    padding:calc(var(--dock-top) + var(--focus-header, 92px)) calc(4px + var(--dock-right)) max(4px,env(safe-area-inset-bottom)) 4px;
+    border:0;
+    border-left:1px solid hsl(var(--border)/.65);
+    box-shadow:-3px 0 14px hsl(215 34% 15% / .05);
+    background:linear-gradient(165deg,hsl(var(--card)/.96), hsl(var(--background)/.94));
+    backdrop-filter:none;
+  }
+  [data-touch-timeline] > :is([data-mobile-timeline-toolbar].mobile-timeline-toolbar,[data-showcase-bar][data-touch-tools]),
+  [data-touch-timeline] [data-vertical-toolbar] {
+    display:flex;
+    align-items:stretch;
+    justify-content:flex-start;
+    flex-flow:column nowrap;
+    gap:2px;
+    overflow:hidden auto;
+    scrollbar-width:none;
+    overscroll-behavior:contain;
+    touch-action:pan-y;
+  }
+  [data-touch-timeline] [data-vertical-toolbar] { height:100%; padding:0; }
+  [data-touch-timeline] [data-vertical-toolbar] [data-timeline-orientation-control] {flex:none; flex-direction:column; height:auto;}
+  [data-touch-timeline] [data-vertical-toolbar] [data-timeline-orientation-control] button { min-height:44px; }
+  [data-touch-timeline] [data-vertical-toolbar] > :is(button,select),
+  [data-touch-timeline] [data-showcase-bar][data-touch-tools] > :is(button,select),
+  [data-touch-timeline] [data-mobile-timeline-toolbar].mobile-timeline-toolbar button {
+    flex:1 0 44px;
+    min-height:44px;
+    max-height:60px;
+    width:100%;
+    max-width:none;
+    justify-content:center;
+    gap:3px;
+    font-size:12px;
+    padding:0 3px;
+    border-radius:12px;
+    order:0;
+  }
+  [data-touch-timeline] [data-mobile-timeline-toolbar].mobile-timeline-toolbar button {
+    flex-direction:column;
+    font-size:11px;
+  }
+  [data-touch-timeline] [data-showcase-bar][data-touch-tools] > button {white-space:nowrap;}
+  [data-touch-timeline] [data-showcase-bar][data-touch-tools] > [data-timeline-more] span {display:inline;}
+  [data-touch-timeline] [data-vertical-tools] .vertical-filters {
+    inset:0 100% auto auto;
+    margin:0;
+    width:min(350px, calc(100vw - var(--dock-end) - env(safe-area-inset-left)));
+    max-height:100%;
+  }
+  [data-touch-timeline][data-showcase] > [data-vertical-tools] { display:none; }
+  [data-touch-timeline] .ar-showcase[data-quiet=false] .ar-plane {right:0;bottom:0}
+  .app-shell:is([data-timeline-rail="showcase"],[data-timeline-rail="vertical"]) {
+    --focus-header:48px;
+  }
+  .app-shell:is([data-timeline-rail="showcase"],[data-timeline-rail="vertical"]) > [data-timeline-dock] {
+    grid-template-columns:1fr 1fr;
+  }
+  @media (max-height:330px) {
+    [data-touch-timeline] > [data-mobile-timeline-toolbar].mobile-timeline-toolbar {gap:0; padding-bottom:0}
+  }
+}
+
+/* Shared by both orientations. The rail stays mounted when a dialog, the
+   keyboard or the system bars change the available viewport. */
+.app-shell:has([data-canvas-overview], [data-replay], .art-desk, [data-quiet=true]) > [data-timeline-dock] {display:none}
+[data-timeline-rail] > [data-workspace-body] {padding-bottom:0}
+[data-timeline-rail] [data-touch-timeline][data-showcase][data-rail-surface] {bottom:0}
+[data-timeline-dock] .dock-section-title,
+[data-dock-tools]:not(:empty)::before {font-size:11px; color:hsl(var(--muted-foreground));padding:4px 6px}
+[data-dock-tools]:not(:empty)::before {content:"定位与浏览";order:-2}
+[data-timeline-rail] > [data-timeline-dock] {
+    position:fixed; z-index:49; display:grid; gap:2px;
+    right:calc(var(--dock-right) + 4px); top:var(--dock-top);
+    width:calc(var(--dock-width) - 8px);
+  }
+  [data-dock-toggle], [data-timeline-dock] [data-timeline-fullscreen] {
+    width:100%; min-height:44px; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:2px;
+    background:hsl(var(--accent)); color:hsl(var(--accent-foreground));
+    border-radius:12px; font-size:11px; font-weight:600;
+  }
+  [data-dock-toggle][aria-expanded=true] {background:hsl(var(--primary));color:hsl(var(--primary-foreground))}
+  [data-dock-panel] {
+    position:absolute;
+    top:0; right:calc(100% + 14px);
+    width:min(468px, calc(100vw - var(--dock-end) - env(safe-area-inset-left) - 20px));
+    max-height:calc(100vh - var(--dock-top) - 6px);
+    max-height:calc(100dvh - var(--dock-top) - max(6px,env(safe-area-inset-bottom)));
+    overflow:auto;
+    overscroll-behavior:contain;
+    background:hsl(var(--card));
+    color:hsl(var(--card-foreground));
+    border-radius:18px;
+    border:1px solid hsl(var(--border));
+    box-shadow:0 6px 26px hsl(215 32% 9% / .17);
+    padding:8px;
+    font-size:13px;
+  }
+  [data-dock-panel] [data-mobile-bottom-nav] {
+    display:grid; position:static; width:100%; height:auto; padding:0;
+    border:0; padding-bottom:6px; box-shadow:none; backdrop-filter:none;
+  }
+  [data-dock-panel] [data-mobile-bottom-nav] > button {
+    display:flex; align-items:center; justify-content:center; gap:5px;
+    flex-direction:row; min-height:44px; border-radius:10px;
+  }
+  [data-dock-panel] [aria-current=page] {background:hsl(var(--accent));}
+  [data-dock-tools] { display:flex; flex-direction:column; gap:6px; border-top:1px solid hsl(var(--border)); padding-top:6px; }
+  [data-dock-tools] :is(button,select,input) {min-height:44px;}
+  [data-dock-tools] [data-timeline-position] {order:-1; border:0; padding:0;}
+  [data-dock-tools] [data-timeline-position] > button {flex-direction:column; gap:2px;}
+  [data-dock-tools] .timeline-navigator-horizontal {border:0; background:none; padding:0; box-shadow:none; backdrop-filter:none;}
+  [data-dock-tools] .timeline-nav-arrow {border:0; min-width:44px; background:hsl(var(--secondary));}
+  [data-dock-tools] .timeline-nav-arrow:is(:active,[data-pressed=true]) {background:hsl(var(--accent));}
+  [data-dock-tools] .timeline-navigator-horizontal .timeline-nav-thumb {top:calc(50% - 4px);bottom:auto;height:8px;background:hsl(var(--primary));border:0}
+  [data-dock-tools] .timeline-nav-hitline {height:3px;margin-top:-1.5px;inset-inline:0}
+  [data-dock-tools]:has(.mw-date) {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
+  [data-dock-tools] .mw-header {display:contents;}
+  [data-dock-tools] .mw-header small {text-align:center; grid-area:4/1/5/3;}
+  [data-dock-tools] .mw-segment {grid-area:1/1/2/3; width:100%; padding:0;}
+  [data-dock-tools] .mw-segment button {flex:1;}
+  [data-dock-tools] .mw-date {grid-area:2/1; font-size:13px; letter-spacing:0; padding:0 6px; color:hsl(var(--primary));}
+  [data-dock-tools]:has(.mw-date) [data-showcase-position] {grid-area:2/2;}
+  [data-dock-tools]:has(.mw-date) [data-showcase-position] > button {display:none;}
+  [data-dock-tools] [data-showcase-position] {gap:6px;padding:0 4px;}
+  [data-dock-tools] .mw-controls {grid-area:3/1/4/3; display:grid; grid-template-columns:auto minmax(0,1fr);padding:0;gap:4px;}
+  [data-dock-tools] .mw-controls > div {gap:2px;box-shadow:none;padding:0;}
+  [data-dock-tools] .mw-controls input {min-width:44px; flex:1; width:0;}
+  [data-dock-tools] .mw-controls button {min-width:44px; padding:0 4px;}
+  [data-dock-tools] :is(.ar-free-tools,.ar-zoom) {
+    position:static; transform:none; flex-flow:row wrap; max-width:100%;
+    padding:0; gap:4px; box-shadow:none;
+  }
+  [data-dock-tools] .ar-grow {display:none}
+  [data-dock-tools] :is(.ar-free-tools,.ar-zoom) :is(button,select) {min-width:44px;border-radius:10px; background:hsl(var(--secondary));padding:0 8px}
+  [data-dock-tools] .ar-free-tools {display:grid; grid-template-columns:repeat(4,minmax(0,1fr))}
+  [data-dock-tools] .ar-free-tools > button:first-child {grid-column:span 2}
+  [data-dock-tools] .ar-zoom {display:flex; justify-content:center}
+  [data-dock-tools] .ar-zoom button {flex:1}
+
+
+/* Landscape presentation only. Keep the full touch target without painting a
+   second toolbar behind the position indicator. */
+@media (orientation:landscape) {
+  [data-touch-timeline][data-showcase] > .timeline-navigator-horizontal {
+    align-self: center;
+    width: min(100%, 640px);
+    padding: 0;
+    gap: 0;
+    background: none;
+    box-shadow: none;
+    border: 0;
+    backdrop-filter: none;
+  }
+  [data-touch-timeline][data-showcase] .timeline-navigator-horizontal :is(.timeline-nav-arrow,.timeline-nav-track) {
+    border: 0;
+    background: transparent;
+  }
+  [data-touch-timeline][data-showcase] .timeline-navigator-horizontal .timeline-nav-arrow:is(:active,[data-pressed=true]) {
+    background: hsl(var(--accent));
+  }
+  [data-touch-timeline][data-showcase] .timeline-navigator-horizontal .timeline-nav-hitline {
+    inset-inline: 0;
+    height: 3px;
+    margin-top: -1.5px;
+    background: hsl(var(--foreground) / .18);
+  }
+  [data-touch-timeline][data-showcase] .timeline-navigator-horizontal .timeline-nav-thumb {
+    top: calc(50% - 4px);
+    bottom: auto;
+    height: 8px;
+    background: hsl(var(--primary));
+    border: 0;
+    box-shadow: none;
+  }
+  [data-touch-timeline][data-showcase] .timeline-navigator-horizontal .timeline-nav-track:active .timeline-nav-thumb {
+    transform: scaleY(1.5);
+  }
+  [data-touch-timeline] [data-showcase-position] {
+    gap: 6px;
+    padding-inline: 8px;
+    background: transparent;
+    min-width: 0;
+  }
+  [data-touch-timeline] .mw [data-showcase-position] input { min-height: 44px; }
+  @supports selector(input::-webkit-slider-thumb) {
+    @media (forced-colors: none) {
+      [data-touch-timeline] [data-showcase-position] input {
+        appearance: none;
+        border: 0;
+        box-shadow: none;
+        background: linear-gradient(to right, hsl(var(--primary)) var(--seek-progress), hsl(var(--foreground) / .18) 0)
+                    center / 100% 3px no-repeat;
+      }
+      [data-touch-timeline] [data-showcase-position] input::-webkit-slider-thumb {
+        appearance: none;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: hsl(var(--primary));
+      }
+      [data-touch-timeline] [data-showcase-position] input:active::-webkit-slider-thumb { transform: scale(1.25); }
+      [data-touch-timeline] [data-showcase-position] input:disabled { opacity: .5; }
+    }
+  }
+}
+
+/* On a wide tablet the date, grouping and position fit above the photos. */
+@media (orientation:landscape) and (min-width: 840px) and (min-height: 501px),
+       (orientation:landscape) and (min-width: 1001px) {
+  [data-touch-timeline] .mw:has(> [data-showcase-position]) {
+    display: grid;
+    grid-template: auto minmax(0,1fr) auto / 58% minmax(0,1fr);
+  }
+  [data-touch-timeline] .mw:has(> [data-showcase-position]) .mw-header {
+    margin: 4px auto;
+    gap: 8px;
+    padding-block: 2px;
+  }
+  [data-touch-timeline] .mw:has(> [data-showcase-position]) .mw-date { font-size: 16px; min-height: 44px; }
+  [data-touch-timeline] .mw > [data-showcase-position] { grid-area: 1 / 2; padding-right: 16px; }
+  [data-touch-timeline] .mw > [data-showcase-position] > button { display: none; }
+  [data-touch-timeline] .mw:has(> [data-showcase-position]) :is(.mw-stage,.mw-controls) { grid-column: 1 / -1; }
+}

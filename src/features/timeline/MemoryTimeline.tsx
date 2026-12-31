@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Eye, EyeOff, Maximize, Minus, Plus, Scan } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
 import { Button } from "../../components/ui/button";
@@ -9,6 +10,8 @@ import type { ImportantEventRecord, MemoryLayout, PresentationRecord, RopeStyle,
 import { axisXToDate } from "./coords";
 import { resolveEventMedia } from "./eventMedia";
 import { bindMemoryGestures, MemoryCamera } from "./memoryCamera";
+import { ShowcasePosition } from "./ShowcasePosition";
+import { DockTools } from "./TimelineDock";
 import { clamp, datePosition, memoryMetrics, nearest, splitRows, type MemoryItem } from "./memoryProjection";
 import { MemoryLane, memoryGlyphs } from "./MemoryLane";
 import { RopeFields } from "./MemorySettings";
@@ -28,12 +31,17 @@ interface Props {
 type Panel = {kind:"date"} | {kind:"list";items:MemoryItem[]} | {kind:"detail";item:MemoryItem} |
   {kind:"row";key:string;name:string;patch:Partial<RopeStyle>};
 
-export function MemoryTimeline({events,important,config,scheme,change,quiet,setQuiet,paused,anchor}:Props){
+export function MemoryTimeline(props:Props){
+  const {events,config,scheme,change,quiet,setQuiet,paused,anchor}=props;
+  // The parent filters important events on every store notification. Rebuilding
+  // the same rows here would dispose the camera halfway through a gesture.
+  const selectImportant=useShallow((p:Props)=>p.config.includeImportant?p.important:undefined);
+  const important=selectImportant(props);
   const stage=useRef<HTMLDivElement>(null);
   const assets=useAppStore(s=>s.assets), urls=useAppStore(s=>s.assetUrls);
   const refs=useAppStore(s=>s.assetRefs), all=useAppStore(s=>s.events);
   const {content,background}=scheme.display!;
-  const [panel,setPanel]=useState<Panel|null>(null);
+  const [request,setPanel]=useState<Panel|null>(null);
   const [page,setPage]=useState(0);
   const [notice,setNotice]=useState("");
   const [size,setSize]=useState({width:0,height:0});
@@ -41,16 +49,17 @@ export function MemoryTimeline({events,important,config,scheme,change,quiet,setQ
   const gestures=useRef<ReturnType<typeof bindMemoryGestures>>();
   const previous=useRef<MemoryCamera>();
   const items=useMemo(()=>{
+    const covers = new Map(assets.map(asset => [asset.id, asset]));
     const list:MemoryItem[]=events.map(event=>({
       id:"event:"+event.id,date:event.date,u:datePosition(event.date),title:event.title,
       text:content.showDescription ? event.description : "",kind:event.category||"记录",
       important:["anniversary","milestone","deadline","countdown"].includes(event.eventType||""),
       ...(content.showImages?{
-        ...resolveEventMedia(event,assets,urls),glyphs:memoryGlyphs(event),
+        ...resolveEventMedia(event,assets,urls,covers),glyphs:memoryGlyphs(event),
         glyphOnly:event.eventType==="activity" && event.specialConfig?.display==="图形",
       }:{}),
     }));
-    if(config.includeImportant)for(const e of important)list.push({
+    if(important)for(const e of important)list.push({
       id:"important:"+e.id,date:e.startDate,u:datePosition(e.startDate),title:e.title,text:content.showDescription ? e.description : "",kind:"重要事项",important:true
     });
     if(config.includeUnplaced&&content.showImages){
@@ -61,7 +70,25 @@ export function MemoryTimeline({events,important,config,scheme,change,quiet,setQ
       }
     }
     return list.sort((a,b)=>(a.u??Infinity)-(b.u??Infinity));
-  },[events,important,assets,urls,refs,all,config.includeImportant,config.includeUnplaced,content.showImages,content.showDescription]);
+  },[events,important,assets,urls,refs,all,config.includeUnplaced,content.showImages,content.showDescription]);
+  // Details must follow replacement URLs. A cached item can refer to a
+  // retired object URL after a media edit, restore or cross-tab refresh.
+  const panel=useMemo<Panel|null>(()=>{
+    if(request?.kind==="detail"){
+      const item=items.find(i=>i.id===request.item.id);
+      return item?{kind:"detail",item}:null;
+    }
+    if(request?.kind==="list"){
+      const byId=new Map(items.map(i=>[i.id,i]));
+      const current=request.items.flatMap(i=>byId.get(i.id)??[]);
+      return current.length?{kind:"list",items:current}:null;
+    }
+    return request;
+  },[request,items]);
+  useLayoutEffect(()=>{
+    if(request&&!panel)setPanel(null);
+    if(panel?.kind==="list" && page*40>=panel.items.length)setPage(0);
+  },[request,panel,page]);
   const rows=useMemo(()=>splitRows(items,config),[items,config]);
   const m=useMemo(()=>memoryMetrics(size.width,Math.max(90,size.height),config),[size,config]);
   const cam=useMemo(()=>{
@@ -114,6 +141,9 @@ export function MemoryTimeline({events,important,config,scheme,change,quiet,setQ
   },[notice]);
   const pending=useMemo(()=>items.filter(e=>e.u===null).length,[items]);
   const r=cam.row,c=cam.lens;
+  // Keep the slider tied to the active row. Even spacing has zoom-dependent edge insets.
+  const first=r?cam.frame(cam.active,{zoom:c.zoom,center:m.strict?r.items[0].u!:0}).center:0;
+  const last=r?cam.frame(cam.active,{zoom:c.zoom,center:m.strict?r.items[r.items.length-1].u!:r.items.length-1}).center:0;
   const browsed = useRef(false);
   useLayoutEffect(()=>{
     // Initial fit has a geometric centre, but no user-selected starting point.
@@ -183,14 +213,14 @@ export function MemoryTimeline({events,important,config,scheme,change,quiet,setQ
   const end=Math.min(rows.length,Math.ceil((cam.scroll+m.height)/m.rowHeight));
   return <div className="mw" data-memory-layout={config.mode} data-rule={config.rule} data-quiet={quiet}
     data-scenery={background.type==="theme"?scheme.theme:undefined} style={{fontFamily:fontFamilies[scheme.fontFamily]}}>
-    {!quiet&&<div className="mw-header">
+    {!quiet&&<DockTools><div className="mw-header">
       <div className="mw-segment">
         <button aria-pressed={m.strict} onClick={()=>change({...config,rule:"strict"})}>严格时间比例</button>
         <button aria-pressed={!m.strict} onClick={()=>change({...config,rule:"even"})}>均匀排列</button>
       </div>
       <button className="mw-date" onClick={()=>setPanel({kind:"date"})} title="前往日期">{date?date.replace(/-/g," . "):"未定日期"} ›</button>
       <small>{m.wall&&r?r.label+" · ":""}{m.strict?"按日期定位":r?"第 "+(cam.index+1)+" / "+r.items.length+" 条 · 等距非日历":"暂无记录"}{m.strict&&pending?" · 未定位 "+pending+" 条":""}</small>
-    </div>}
+    </div></DockTools>}
     <div ref={stage} onPointerDownCapture={()=>{browsed.current=true;}} onWheelCapture={()=>{browsed.current=true;}}
       onKeyDownCapture={()=>{browsed.current=true;}} className="mw-stage" data-memory-stage tabIndex={0} aria-label="拖动浏览，滚轮或双指缩放"
       onKeyDown={e=>{
@@ -210,8 +240,14 @@ export function MemoryTimeline({events,important,config,scheme,change,quiet,setQ
         top:(m.height-Math.max(12,m.height*m.height/(m.height+cam.maxScroll)))*cam.scroll/cam.maxScroll}}/>}
     </div>
     {notice&&<div className="mw-notice" role="status">{notice}</div>}
-    {quiet?<button className="mw-show" aria-label="显示控件" onClick={()=>setQuiet(false)}><Eye/></button>:<>
-      <p className="mw-hint">{m.wall?m.width<890?"左右拖动单行 · 上下滑动换行 · 双指缩放":"横拖单行 · 滚轮换行 · Ctrl + 滚轮缩放 · 点行名调整绳索":"左右拖动浏览 · 滚轮或双指缩放 · 点击查看详情"}</p>
+    {quiet?<button className="mw-show" aria-label="显示控件" onClick={()=>setQuiet(false)}><Eye/></button>:<DockTools>
+      {r && <ShowcasePosition onDate={() => setPanel({kind:"date"})} start={first} end={last} position={c.center}
+        label={m.strict?date:`第 ${cam.index+1} 条，共 ${r.items.length} 条`} seek={center=>{
+          browsed.current=true;
+          stop();
+          cam.set({center,zoom:c.zoom});
+          paint();
+        }}/>}
       <div className="mw-controls">
         <div><button title="今天" onClick={()=>jump(localDateValue())}><CalendarDays/><span>今天</span></button>
           <button title="适配本行" disabled={!r} onClick={()=>fit(cam.active)}><Scan/></button></div>
@@ -225,7 +261,7 @@ export function MemoryTimeline({events,important,config,scheme,change,quiet,setQ
         <div><button title="全屏" onClick={full}><Maximize/></button>
           <button title="隐藏控件" onClick={()=>setQuiet(true)}><EyeOff/></button></div>
       </div>
-    </>}
+    </DockTools>}
     <Dialog open={!!panel} onOpenChange={v=>{if(!v)setPanel(null);}}>
       {panel&&<DialogContent className="max-h-[87dvh] overflow-auto p-5" onKeyDown={e=>e.stopPropagation()}>
         <DialogTitle className="break-words pr-10">{panel.kind==="row"?panel.name+" · 本行样式":panel.kind==="date"?"前往日期":panel.kind==="list"?"记录目录":panel.item.title}</DialogTitle>

@@ -1,6 +1,6 @@
 import type { BackupPayload } from "../../backup";
 import { createId, db } from "../../db";
-import { active, memoryNames, normalizeTag, type MemoryData } from "./schema";
+import { active, memoryNames, normalizeTag, validAlbumRule, type MemoryData } from "./schema";
 
 export const memoryTables = memoryNames.map(name => db[name]);
 
@@ -78,12 +78,19 @@ export function validateMemory(p: BackupPayload) {
   const members = new Set<string>();
   for (const row of m.albumAssets) {
     unique("album", row.albumId, row.assetId);
+    check(row.automatic === undefined && (row.excluded === undefined || (row.excluded === true && !!row.removedAt)), "相册排除状态");
+    check(row.ruleOnly === undefined || (row.ruleOnly === true && !!row.removedAt), "相册规则记录");
     if (!active(row)) continue;
     check(albums.has(row.albumId) && assets.has(row.assetId), "相册成员");
     members.add(pair(row.albumId, row.assetId));
   }
   for (const row of m.albums) {
     check(["manual", "capture"].includes(row.sortMode), "相册排序");
+    if (row.rule !== undefined) {
+      check(validAlbumRule(row.rule) && row.sortMode === "capture", "相册自动收录条件");
+      if (row.rule.kind === "timeline")
+        check(timelines.get(row.rule.timelineId!)?.workspaceId === row.workspaceId, "相册来源时间线");
+    }
     if (row.coverAssetId !== undefined && active(row)) check(members.has(pair(row.id, row.coverAssetId)), "相册封面必须是有效成员");
   }
   for (const row of m.timelines) {
@@ -140,6 +147,7 @@ function remap(m: MemoryData, maps: Mappings, existing: MemoryData["tags"]) {
   const targets = { asset: maps.assets, event: maps.events, timeline: timelines, album: albums };
   return {
     albums: m.albums.map(a => ({ ...a, id: albums.get(a.id)!, workspaceId: maps.spaces.get(a.workspaceId)!,
+      rule: a.rule?.kind === "timeline" ? {...a.rule, timelineId: lookup(timelines,a.rule.timelineId!)} : a.rule,
       coverAssetId: a.coverAssetId ? lookup(maps.assets, a.coverAssetId) : undefined })),
     timelines: m.timelines.map(t => ({ ...t, id: timelines.get(t.id)!, workspaceId: maps.spaces.get(t.workspaceId)!,
       defaultViewId: t.defaultViewId ? maps.views.get(t.defaultViewId) : undefined,

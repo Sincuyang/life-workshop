@@ -10,6 +10,7 @@ import {saved,toolboxData} from "../features/timeline/toolboxData";
 import {cardTemplates,type CardTemplateDefinition} from "../features/timeline/cardTemplates";
 import {symbols,bondCards,bondSymbols,defaults} from "../features/timeline/materials";
 import {MaterialPicker} from "../components/MaterialPicker";
+import {pressFeedback, releaseFeedback} from "../lib/pressFeedback";
 import type {ContentLibraryItemRecord} from "../types";
 import type {Card} from "../lib/studio";
 import {eventSnapshotCard} from "../lib/eventSnapshot";
@@ -102,8 +103,19 @@ export function StudioBox({begin,add,parent,sources,initial,boards}:{begin:(e:Po
  <div className="tray">{list.slice(0,limit).map(t=>{
   const make=()=>({id:createId("leaf"),x:0,y:0,size:1,...t.get()});
   const disabled="disabled" in t&&Boolean(t.disabled);
-  return <button data-source={t.id} key={t.id} aria-label={t.name} disabled={disabled} onPointerDown={e=>{if(disabled)return;if(e.pointerType!=="touch")begin(e,"",make())}} onClick={e=>{if(disabled)return;if(!e.detail||(e.nativeEvent as globalThis.PointerEvent).pointerType==="touch")add(make())}}>
-  <b onPointerDown={e=>{if(disabled)return;if(e.pointerType==="touch")begin(e,"",make())}} onClick={e=>e.stopPropagation()}>{t.photo?<img src={t.photo} draggable={false}/>:t.icon}</b>{t.name}<small>{t.hint}</small></button>})}</div>
+  return <button data-source={t.id} key={t.id} aria-label={t.name} disabled={disabled}
+   onPointerDown={e=>{
+    if(disabled)return;
+    if(e.pointerType==="touch")pressFeedback(e.currentTarget);
+    else begin(e,"",make());
+   }}
+   onPointerUp={e=>releaseFeedback(e.currentTarget)} onPointerCancel={e=>releaseFeedback(e.currentTarget)}
+   onLostPointerCapture={e=>releaseFeedback(e.currentTarget)}
+   onClick={e=>{if(disabled)return;if(!e.detail||(e.nativeEvent as globalThis.PointerEvent).pointerType==="touch")add(make())}}>
+  <b onPointerDown={e=>{if(!disabled&&e.pointerType==="touch")begin(e,"",make())}}
+    onContextMenu={e=>e.preventDefault()} onClick={e=>e.stopPropagation()}>
+   {t.photo?<img src={t.photo} loading="lazy" decoding="async" draggable={false}/>:t.icon}
+  </b>{t.name}<small>{t.hint}</small></button>})}</div>
  {!list.length&&<p>暂无匹配内容，可切换分组或从工坊市场安装。</p>}
  {limit<list.length&&<button onClick={()=>more(limit+48)}>显示更多 · 还有 {list.length-limit} 项</button>}
  </>}

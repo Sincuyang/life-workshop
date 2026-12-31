@@ -1,0 +1,31 @@
+[data-journal-photo-picker][role="dialog"] {
+  width: min(720px, calc(100vw - 16px - 2 * max(env(safe-area-inset-left),env(safe-area-inset-right))));
+  height: min(740px, calc(100dvh - 16px - 2 * max(env(safe-area-inset-top),env(safe-area-inset-bottom))));
+  max-height: none;
+}
+[data-journal-photo-picker] > header {
+  display: grid;
+  flex-shrink: 0;
+  gap: 10px;
+}
+[data-journal-photo-picker] > button:last-child {
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+}
+[data-journal-photo-picker] .journal-photo-options {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(92px, 26vw, 130px)), 1fr));
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  [data-journal-photo-picker] > header {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding: 5px 52px 5px 12px;
+  }
+  [data-journal-photo-picker] > header > div { padding-right: 0; }
+  [data-journal-photo-picker] > header p { display: none; }
+  [data-journal-photo-picker] .journal-photo-options {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  }
+}

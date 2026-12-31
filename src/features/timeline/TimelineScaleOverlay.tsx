@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Track } from "../../components/ArtScene";
 import { ArtMark, useArtColors } from "./PresentationArt";
 import {EventNode} from "./TimelineSvg";
@@ -27,6 +28,7 @@ export function TimelineScaleOverlay({
 }) {
   const art = presentation.display?.art;
   const colors = useArtColors(art, events);
+  const dates = useMemo(() => events.map(event => dateToAxisX(event.date)), [events]);
   if (!viewport.width || !viewport.height) return null;
   const custom=mainSkin();
   const viewStartX = -camera.panX / camera.zoom;
@@ -88,7 +90,7 @@ export function TimelineScaleOverlay({
     })}
 
     {events.map((event,index)=>{
-      const x=camera.panX+dateToAxisX(event.date)*camera.zoom;
+      const x=camera.panX+dates[index]*camera.zoom;
       if(x< -12||x>viewport.width+12)return null;
       const selected=event.id===selectedId;
       return <g key={event.id} transform={"translate("+x+" "+(axisScreenY-AXIS.y)+")"}>

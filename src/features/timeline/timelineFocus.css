@@ -1,0 +1,179 @@
+[data-layout-glyph], [data-view-glyph], svg[data-rail-icon] {display:none}
+[data-timeline-dock] button {touch-action:manipulation}
+[data-dock-tools] [data-column-summary] {grid-column:1/-1;flex-wrap:wrap;padding:0 4px}
+[data-timeline-dock]:has([data-vertical-range]) [data-dock-toggle] {box-shadow:inset 0 0 0 1px hsl(var(--primary))}
+[data-timeline-fullscreen] {
+  display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  flex-shrink:0; border-radius:10px; padding:0 8px;
+  min-width:44px; min-height:44px;
+  font-size:12px; font-weight:500;
+}
+[data-timeline-fullscreen]:is(:hover,:active) {background:hsl(var(--accent));color:hsl(var(--accent-foreground))}
+.app-shell [data-timeline-dock] [data-timeline-fullscreen] {
+  padding:0; background:hsl(var(--primary)); color:hsl(var(--primary-foreground));
+  box-shadow:0 2px 6px hsl(var(--primary)/.16);
+}
+[data-timeline-dock] [data-timeline-fullscreen]:active {background:hsl(var(--accent));color:hsl(var(--primary))}
+[data-mobile-timeline-toolbar].mobile-timeline-toolbar:has([data-timeline-fullscreen]) {
+  grid-template-columns:repeat(6,minmax(0,1fr));
+}
+
+/* The native select and its icon occupy the same grid cell. Keep the whole
+   tile clickable, including in Android WebView and with a screen reader. */
+@media (orientation:portrait) {
+  .app-shell[data-timeline-rail] {
+    --dock-top:max(6px,env(safe-area-inset-top));
+    --dock-right:env(safe-area-inset-right,0px);
+    --dock-width:56px;
+    --dock-end:calc(var(--dock-width) + var(--dock-right));
+    --rail-unit:clamp(44px,6.3vh,54px);
+    --rail-unit:clamp(44px,6.3dvh,54px);
+    --rail-controls:calc(var(--dock-top) + 108px + 5 * var(--rail-unit) + 12px);
+  }
+  [data-timeline-rail] [data-rail-surface] {padding-right:var(--dock-end)}
+  [data-rail-surface]::after {
+    content:"";position:absolute;inset:0 0 0 auto;width:var(--dock-end);
+    pointer-events:none; border-left:1px solid hsl(var(--border)/.68);
+    background:linear-gradient(180deg,hsl(var(--card)),hsl(var(--background)));
+    box-shadow:-3px 0 15px hsl(215 32% 10%/.04);
+  }
+  [data-touch-timeline][data-showcase] > [data-vertical-tools] {display:none}
+  .app-shell [data-touch-timeline] [data-showcase-bar] > span:not([data-layout-glyph]) {display:none}
+  [data-touch-timeline] > [data-showcase-bar][data-touch-tools],
+  [data-touch-timeline] > [data-mobile-timeline-toolbar].mobile-timeline-toolbar,
+  [data-touch-timeline] > [data-vertical-tools] {
+    position:absolute; right:calc(var(--dock-right) + 4px); top:calc(var(--dock-top) + 98px);
+    width:calc(var(--dock-width) - 8px); padding:7px 0 0; display:grid;
+    grid-template-columns:100%; grid-auto-rows:var(--rail-unit);
+    gap:3px; border:0; border-top:1px solid hsl(var(--border));
+    background:none; backdrop-filter:none; box-shadow:none;
+    max-height:calc(100% - var(--dock-top) - 104px);overflow:auto;scrollbar-width:none;
+  }
+  [data-touch-timeline] > [data-vertical-tools] {
+    display:block; overflow:visible;
+  }
+  [data-touch-timeline] [data-vertical-toolbar] {
+    display:grid; grid-auto-rows:var(--rail-unit); grid-template-columns:100%;
+    gap:3px; padding:0; margin:0;
+  }
+  [data-touch-timeline] [data-vertical-toolbar] [data-timeline-orientation-control] {
+    display:contents;
+  }
+  [data-touch-timeline] [data-vertical-toolbar] [data-axis-label] {display:none}
+  [data-touch-timeline] [data-vertical-toolbar] :is(select,[data-view-glyph]) {grid-area:1/1}
+  [data-touch-timeline] [data-vertical-toolbar] select {opacity:0;cursor:pointer}
+  [data-touch-timeline] [data-vertical-toolbar] [data-view-glyph] {pointer-events:none}
+  [data-touch-timeline] [data-vertical-toolbar] select:focus-visible + span {outline:2px solid hsl(var(--primary))}
+  [data-touch-timeline] [data-vertical-tools] .vertical-filters {
+    position:fixed;inset:var(--dock-top) calc(var(--dock-end) + 5px) auto auto;
+    width:min(340px,calc(100vw - var(--dock-end) - 10px));max-height:90vh;margin:0;overflow:auto;
+  }
+  [data-touch-timeline] [data-vertical-toolbar] :is(button,select,[data-view-glyph]),
+  [data-touch-timeline] [data-mobile-timeline-toolbar].mobile-timeline-toolbar > button,
+  [data-touch-timeline] [data-showcase-bar][data-touch-tools] > :is(button,select,[data-layout-glyph]) {
+    display:flex; align-items:center; justify-content:center; flex-direction:column;
+    min-width:44px; width:100%; height:100%; padding:0; gap:3px;
+    font-size:11px; font-weight:550; line-height:1.15; border:0; border-radius:12px;
+    background:transparent; color:hsl(var(--foreground));
+  }
+  [data-touch-timeline] [data-vertical-toolbar] svg[data-rail-icon] {display:block}
+  [data-touch-timeline] [data-vertical-toolbar] button[aria-pressed=true],
+  [data-touch-timeline] [data-mobile-timeline-toolbar] button[aria-pressed=true],
+  [data-touch-timeline] [data-vertical-toolbar] button:active,
+  [data-touch-timeline] [data-mobile-timeline-toolbar] button:active {
+    background:hsl(var(--accent));color:hsl(var(--accent-foreground));
+  }
+  [data-touch-timeline] [data-vertical-toolbar] button[data-mobile-enter-showcase],
+  [data-touch-timeline] [data-mobile-timeline-toolbar] button[data-mobile-enter-showcase] {color:hsl(var(--primary))}
+  [data-touch-timeline] [data-mobile-timeline-toolbar] button[data-mobile-add-event] {
+    background:hsl(var(--primary));color:hsl(var(--primary-foreground));
+  }
+  [data-touch-timeline] [data-showcase-bar][data-touch-tools] > button svg {display:block;width:18px;height:18px}
+  .app-shell [data-touch-timeline] [data-showcase-bar][data-touch-tools] > button [data-compact-label],
+  .app-shell [data-touch-timeline] [data-showcase-bar][data-touch-tools] [data-timeline-more] span {display:inline}
+  [data-touch-timeline] [data-showcase-bar][data-touch-tools] [data-open-replay] {
+    background:hsl(var(--primary)/.13); color:hsl(var(--primary));
+  }
+  [data-touch-timeline] [data-showcase-bar] > [data-layout-glyph],
+  [data-touch-timeline] [data-showcase-bar] > [data-memory-layout-select] {grid-area:3/1}
+  [data-touch-timeline] [data-showcase-bar] > [data-memory-layout-select] {opacity:0;cursor:pointer}
+  [data-touch-timeline] [data-showcase-bar] > [data-layout-glyph] {pointer-events:none}
+  [data-touch-timeline] [data-showcase-bar][data-touch-tools] > button:active,
+  [data-touch-timeline] [data-showcase-bar][data-touch-tools] > select:focus-visible + [data-layout-glyph] {
+    background:hsl(var(--accent));color:hsl(var(--accent-foreground));
+  }
+  /* Vertical editing keeps Add and the material box within thumb reach.
+     Their view owns the handlers and drag targets, the rail only changes placement. */
+  [data-timeline-rail="vertical"] [data-vertical-actions] {
+    left:calc(100% + 4px); right:auto; top:var(--rail-controls); bottom:auto;
+    flex-direction:column-reverse; gap:3px;
+  }
+  [data-timeline-rail="vertical"] [data-vertical-actions] button {
+    width:calc(var(--dock-width) - 8px); height:44px; font-size:11px;
+    padding:0; flex-direction:column; justify-content:center; gap:2px;
+    box-shadow:none; border-radius:12px;
+  }
+  [data-timeline-rail="vertical"] .timeline-navigator-vertical {--edit-actions:94px}
+  [data-timeline-rail] [data-vertical-timeline] .timeline-navigator-vertical {
+    position:absolute; left:100%; top:calc(var(--rail-controls) + var(--edit-actions,0px)); bottom:max(4px,env(safe-area-inset-bottom));
+    width:var(--dock-width); padding:6px 5px 0; border:0; background:transparent; gap:2px;
+  }
+  [data-timeline-rail] .timeline-navigator-vertical .timeline-nav-arrow {border:0;background:transparent;}
+  [data-timeline-rail] .timeline-navigator-vertical .timeline-nav-track {width:44px;max-height:none;}
+  [data-timeline-rail] .timeline-navigator-vertical .timeline-nav-thumb {inset-inline:10px;border:0;background:hsl(var(--primary)/.18)}
+  [data-timeline-rail] .timeline-navigator-vertical .timeline-nav-thumb i {background:hsl(var(--primary))}
+  [data-timeline-rail] .timeline-navigator-vertical .timeline-nav-hitline {width:3px; margin-left:-1.5px}
+  [data-timeline-dock] [data-dock-panel] {
+    right:calc(100% + 10px); padding:6px;
+    width:calc(100vw - var(--dock-end) - 12px - env(safe-area-inset-left));
+  }
+  [data-dock-panel] [data-mobile-bottom-nav] > button {flex-direction:column;gap:3px;font-size:11px}
+  [data-dock-tools] [data-timeline-position] {grid-template-columns:repeat(3,minmax(0,1fr))}
+  [data-dock-tools] [data-timeline-position] > :first-child {grid-column:1/-1;justify-content:center}
+  [data-dock-tools] .mw-controls {grid-template-columns:minmax(0,1fr)}
+  [data-dock-tools] .mw-controls :is(input,span) {display:block}
+  [data-dock-tools] .mw-controls button[title="适配本行"] {display:inline-flex}
+  [data-dock-tools] .mw-controls > div:last-child {display:none}
+  [data-dock-tools] .mw-controls > div > button {flex:1}
+  [data-dock-tools] .mw-controls > div:has(input) > button {flex:none}
+  [data-dock-tools] .mw-controls > div > button[title="适配本行"]::after {content:"适配"}
+  [data-dock-tools] .mw-controls > div > button[title="目录"] {white-space:nowrap}
+  [data-dock-tools] .mw-controls > div {justify-content:center}
+  [data-dock-tools] .ar-free-tools {grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-dock-tools] .ar-zoom {flex-wrap:wrap}
+  [data-touch-timeline] .ar-showcase[data-quiet=false] .ar-plane {right:0;bottom:0}
+  @media (max-height:590px) {
+    [data-timeline-rail] .timeline-navigator-vertical .timeline-nav-arrow {display:none}
+    [data-timeline-rail] .timeline-navigator-vertical .timeline-nav-track {min-height:0}
+  }
+  @media (max-height:500px) {
+    /* In split view only show the other orientation, not the current one. */
+    .app-shell[data-timeline-rail="vertical"] {--rail-controls:calc(var(--dock-top) + 108px + 4 * var(--rail-unit) + 9px)}
+    [data-touch-timeline] [data-vertical-toolbar] button[aria-pressed=true] {display:none}
+  }
+}
+
+/* Keep controls and their state mounted. Only the live content and its
+   date information remain visible, and editing hit targets are suspended. */
+.app-shell[data-content-only] > :is([data-timeline-dock],[data-mobile-bottom-nav],[data-desktop-sidebar]),
+.app-shell[data-content-only] > div > header,
+.app-shell[data-content-only] :is(
+  [data-event-inspector],[data-mobile-timeline-toolbar],[data-vertical-tools],[data-vertical-actions],
+  [data-timeline-navigator],[data-timeline-position],[data-showcase-bar],[data-canvas-toolbar],
+  [data-floating-zoom],[data-column-summary],[data-clear-person-filter],[data-return-to-axis],
+  [data-today-marker=horizontal],[data-pending-notice],[data-quick-create],[data-showcase-position],
+  .profile-strip,.canvas-menu,.canvas-panel,.material-box,.mw-controls,.mw-header,.mw-show,
+  .ar-free-tools,.ar-zoom,.ar-reveal,.mw-notice,.mw-rowmenu,.mw-scroll,.mw-hint,.mw-recenter,
+  [data-vertical-range],[data-vertical-important-section]
+),
+.app-shell[data-content-only] [data-timeline-viewport] > button:not([data-age-marker]),
+.app-shell[data-content-only] [data-rail-surface]::after {display:none !important}
+.app-shell[data-content-only] > div:has(> .app-page) {padding:0 !important}
+.app-shell[data-content-only] [data-timeline-page] > [data-canvas-mode] {
+  position:fixed; inset:0; z-index:49; padding:0 !important; bottom:0 !important;
+}
+.app-shell[data-content-only] :is([data-event-card],[data-vertical-event],[data-important-card],[data-anchored-important-card],[data-age-marker]) {pointer-events:none}
+.app-shell[data-content-only] .ar-showcase .ar-plane {inset:0}
+.app-shell[data-content-only] .mw {display:flex; flex-direction:column}
+.app-shell[data-content-only] [data-memory-stage] {flex:1}
+

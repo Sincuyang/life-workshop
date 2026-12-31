@@ -64,8 +64,14 @@ async function main() {
       }
       await sleep(170);
     };
-    const change=(selector,value)=>setVal(selector,value,"change");
-    const layout=mode=>click("[data-arrange-mode="+mode+"]");
+    const change=async(selector,value)=>{
+      const menu=selector==="[data-showcase-scheme]" && await js("!!one('[data-timeline-more=showcase]')");
+      if(menu) await click("[data-timeline-more=showcase]");
+      await setVal(selector,value,"change");
+      if(menu) await close();
+    };
+    const longAxis=()=>check("one('.ar-stage')?.dataset.layout==='long' && !one('[data-arrange-mode]') && !!one('.ar-gap input')",
+      "the workbench offers the centered long axis only");
     const look=async(value)=>{
       await click("[data-arrange-looks]");
       await change(".ar-sheet select",value);
@@ -93,13 +99,32 @@ async function main() {
       assert.ok((measure.cross/2-measure.rail)*side>0,"axis offset towards empty side");
     };
     await centering(false,-1);await centering(false,1);
-    await layout("free");
+    await longAxis();
     const target=await js("cards()[0].dataset.arrCard");
     const card='[data-arr-card="'+target+'"]';
+    // Load a real prior-format book into this disposable profile. The old
+    // placement and mode must survive even after editing the new long axis.
+    const legacy=await js(`(()=>{
+      const b=JSON.parse(book()),p=b.projects.find(p=>p.id===b.active);
+      p.mode="free";
+      p.members.find(m=>m.id===${JSON.stringify(target)}).positions.freeH1={width:125,height:96,offset:.38};
+      const raw=JSON.stringify(b);
+      localStorage.setItem(Object.keys(localStorage).find(k=>k.startsWith('lifeWorkshop.arrangement.')),raw);
+      return raw;
+    })()`);
+    await send("Page.reload",{ignoreCache:true});await sleep(500);await attach();
+    await wait("!!one("+JSON.stringify(card)+")","old project");
+    assert.equal(await js("book()"),legacy,"no migration on open");
+    await longAxis();
+    await check("one("+JSON.stringify(card)+").style.width==='125px'","legacy card dimensions");
     await drag(card,0,45);
-    await check("Object.keys(proj().members.find(m=>m.id==="+JSON.stringify(target)+").positions).includes('freeH1')");
+    const readPlacement=()=>js("proj().members.find(m=>m.id==="+JSON.stringify(target)+").positions");
+    const positions=await readPlacement();
+    assert.deepEqual(positions.freeH1,{width:125,height:96,offset:.38});
+    assert.ok(positions.longH1.offset>.38);
+    await check("proj().mode==='free'","editing preserved the historical mode");
     await check("!one('[data-arrange-mode=grid]') && !document.body.innerText.includes('网格编排')");
-    await layout("long");
+    await longAxis();
     const beforeGap=await js("cards()[1].dataset.anchor-cards()[0].dataset.anchor");
     await setVal(".ar-gap input","62");
     await check("cards()[1].dataset.anchor-cards()[0].dataset.anchor>"+beforeGap,"long spacing expands");
@@ -110,7 +135,7 @@ async function main() {
     await check("!one('[data-art-marker]')");
     await look("art:4");
     await check("!!one('[data-art-marker]')");
-    await layout("long");await look("art:1");
+    await longAxis();await look("art:1");
     await click("[data-arrange-direction]");
     await centering(true,-1);await centering(true,1);
     await size(820,1080);
@@ -133,10 +158,8 @@ async function main() {
     const saved=await js("book()");
     await click("[data-arrange-preview]");
     await check("one('[data-arrangement]').dataset.arrangement==='showcase' && !one('[data-handle]') && !one('[data-new-event]')");
-    for(const mode of ["free","long"]) {
-      await layout(mode);
-      await check("!!one('[data-arr-card]') && !one('[data-handle]')");
-    }
+    await longAxis();
+    await check("!!one('[data-arr-card]') && !one('[data-handle]')");
     await look("scheme:preset_ocean");
     await click("[data-arr-card]");
     await check("!!one('.ar-sheet') && !one('.ar-sheet form')");
@@ -216,13 +239,20 @@ async function main() {
     await click("[data-arrange-direction]");
     await change(".ar-dates select","-1");
     await check("cards().length===3 && new Set(cards().map(c=>c.dataset.anchor)).size===3","separate anchors for simultaneous events");
-    await layout("free");
+    await longAxis();
     // Use the tab's confirmation response only for this disposable profile.
     await js("window.dragTrace=[];for(const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])document.addEventListener(type,e=>dragTrace.push([type,e.clientX,e.clientY,e.target.closest?.('[data-arr-card]')?.dataset.arrCard,one('.ar-hint')?.innerText]),true);window.confirmations=[];window.confirm=(q)=>{window.confirmations.push(q);return false}");
+    const beforeBrowse=await js("book()");
     await drag(createdSelector,130,0);
+    assert.equal(await js("book()"),beforeBrowse,"along-axis drag is browse only");
+    await check("confirmations.length===0","parallel swipes never reschedule");
+    await click(createdSelector);
+    const tomorrow=new Date(Date.parse(created.date)+86400000).toISOString().slice(0,10);
+    await setVal(".ar-reschedule input",tomorrow);
+    await click("[data-arr-reschedule]");
     await check("confirmations.length===1 && state().events.find(e=>e.title==='🎭 演出').date==="+JSON.stringify(created.date),"cancel date change");
     await js("window.confirm=()=>true");
-    await drag(createdSelector,130,0);
+    await click("[data-arr-reschedule]");
     await wait("state().events.find(e=>e.title==='🎭 演出').date!=="+JSON.stringify(created.date),"confirmed date");
     const edited=await js("state().events.find(e=>e.title==='🎭 演出')");
     assert.ok(edited.date>created.date);
@@ -240,8 +270,8 @@ async function main() {
     // Exercise a real user scheme (not only built-ins), its filters and a custom art node.
     const userScheme=await js("(async()=>{const {applyAxisArt}=await import('/src/lib/presentationSchemes.ts');const {preset}=await import('/src/lib/axisArt.ts');const a=preset(4);a.node.marker=4;const s=applyAxisArt(state().presentations[0],a,'horizontal');const id=proj().members.find(m=>!m.note).id;Object.assign(s.display.content,{eventMode:'include',eventIds:[id],showImages:false,showDescription:false});return (await state().savePresentation('自定义艺术测试',s)).id})()");
     await look("scheme:"+userScheme);
-    await layout("free");
-    await check("one('[data-arr-rail]').getAttribute('d').includes('L') && one('[data-arr-rail]').getAttribute('d').length>80","art track");
+    await longAxis();
+    await check("one('[data-arr-rail]').getAttribute('d').split('L').length===2 && !!one('[data-art-marker]')","straight art track");
     await click("[data-arrange-preview]");
     await check("cards().length===1 && !!one('[data-art-marker=\"4\"]') && !one('.ar-card img')","stored scheme node / visibility");
     await click("[data-arr-card]");
@@ -251,10 +281,40 @@ async function main() {
     await send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:3});
     await size(390,844);
     const touch=async(type,coords)=>{await send("Input.dispatchTouchEvent",{type,touchPoints:coords.map(([x,y],id)=>({x,y,id}))});await sleep(110)};
+    const held=await rectOf("[data-arr-card]");
+    const beforeHold=await js("book()");
+    await touch("touchStart",[[held.cx,held.cy]]);
+    await check("!!one('[data-arr-card][data-lw-press=active]')","press feedback");
+    await wait("!!one('.ar-quick [data-arr-edit]')","long-press actions");
+    await touch("touchEnd",[]);
+    await js("window.confirm=()=>false");
+    await click(".ar-quick [data-arr-remove]");
+    await check("!!one('.ar-quick') && !one('.ar-hint')","declined removal stays selected");
+    await click(".ar-quick .ar-cancel");
+    assert.equal(await js("book()"),beforeHold,"long-press does not drag, change a date or delete");
+    await touch("touchStart",[[held.cx,held.cy]]);
+    await touch("touchCancel",[]);await sleep(490);
+    await check("!one('.ar-sheet,[data-arr-card][data-lw-press=active]')","cancel abandons the hold");
     await touch("touchStart",[[170,400],[220,400]]);
     await touch("touchMove",[[120,400],[270,400]]);
     await touch("touchEnd",[]);
     await check("+one('.ar-plane').dataset.zoom>1.5","pinch zoom");
+    await check("!one('.ar-quick')","pinching cancels selection");
+    for(let i=0;i<3;i++)await click('.ar-zoom [aria-label="放大"]');
+    for(let i=0;i<6 && await js("!one('.ar-zoom button').disabled");i++)await click(".ar-zoom button");
+    const where=await rectOf(".ar-plane");
+    const flick=(type,dx)=>send("Input.dispatchTouchEvent",{type,touchPoints:dx===undefined?[]:[{x:where.cx+dx,y:where.cy,id:1}]});
+    await flick("touchStart",60);
+    for(const dx of [32,4,-24,-52]){await sleep(14);await flick("touchMove",dx)}
+    await flick("touchEnd");
+    const releasePan=await js("+one('.ar-plane').dataset.pan");
+    await sleep(190);
+    await check("+one('.ar-plane').dataset.pan<"+(releasePan-10)+" && !one('.ar-sheet')","editing axis coasts after flick");
+    await touch("touchStart",[[where.cx,where.cy]]);
+    const brake=await js("+one('.ar-plane').dataset.pan");
+    await touch("touchEnd",[]);await sleep(150);
+    assert.equal(await js("+one('.ar-plane').dataset.pan"),brake,"touch stops coasting");
+    assert.equal(await js("book()"),beforeHold,"browsing never changes project data");
     await size(844,390);
     await check("one('.ar-plane').clientHeight>230 && document.documentElement.scrollWidth<=844");
     await size(375,812);
@@ -290,18 +350,23 @@ async function main() {
         const c=canvas.getContext("2d");c.fillStyle=color;c.fillRect(0,0,240,180);
         files.push(new File([await new Promise(r=>canvas.toBlob(r))],color+".png",{type:"image/png"}));
       }
-      const photos=await state().createEvent({title:"相册",date:"2025-04-09",description:"相册详情",category:"生活",tags:[],files});
+      for(const event of events)await state().editEvent(event.id,{occurrenceStatus:"occurred"});
+      const pending=await state().createEvent({title:"待确认图形活动",date:"2025-04-10",description:"",category:"生活",tags:[],files:[]});
+      const photos=await state().createEvent({title:"相册",date:"2025-04-09",occurrenceStatus:"occurred",description:"相册详情",category:"生活",tags:[],files});
       await state().saveStickers(photos,[{glyph:"📷",name:"相机",x:5,y:5}]);
       const {normalizePresentation}=await import("/src/lib/presentationSchemes.ts");
       const scheme=normalizePresentation(state().presentations.find(s=>s.id==="preset_ocean"));
-      Object.assign(scheme.display.content,{eventMode:"include",eventIds:[...events.map(e=>e.id),photos.id]});
+      Object.assign(scheme.display.content,{eventMode:"include",eventIds:[...events.map(e=>e.id),photos.id,pending.id]});
       const shown=await state().savePresentation("图形展示",scheme);
       scheme.display.content.showImages=false;
       const hidden=await state().savePresentation("隐藏图片与图形",scheme);
       return {shown:shown.id,hidden:hidden.id};
     })()`);
+    await click("[data-timeline-more=showcase]");
     await wait("one('[data-showcase-scheme]').value==="+JSON.stringify(example.hidden),"hidden scheme");
+    await close();
     await check("cards().length===4 && !one('.ar-card img,.ar-symbols')","hidden icons cannot leak");
+    await check("state().events.some(e=>e.title==='待确认图形活动'&&e.occurrenceStatus==='pending')&&!cards().some(c=>c.textContent.includes('待确认图形活动'))","past pending item is retained but excluded even when explicitly referenced");
     await change("[data-showcase-scheme]",example.shown);
     await check("cards().some(c=>c.querySelector('.ar-symbols')?.textContent==='🏃' && c.textContent.includes('跑步'))","main icon from activity, no emoji in title");
     await check("cards().some(c=>c.querySelectorAll('[data-glyph]').length===3 && c.querySelector('.ar-more')?.textContent==='+2')","preview three of five symbols");
@@ -336,6 +401,21 @@ async function main() {
     await send("Page.navigate",{url:"http://127.0.0.1:"+portNumber+"/timeline?arrange=1"});
     await sleep(480);await attach();
     await wait("location.pathname==='/studio' && !!one('[data-arrangement]')","legacy link");
+    await wait("cards().some(c=>state().events.some(e=>e.id===c.dataset.arrCard))","linked card for removal");
+    const deleteId=await js("cards().find(c=>state().events.some(e=>e.id===c.dataset.arrCard)).dataset.arrCard");
+    const victim=await rectOf('[data-arr-card="'+deleteId+'"]');
+    const remaining=await js("state().events.map(e=>e.id).filter(id=>id!=="+JSON.stringify(deleteId)+").sort()");
+    await touch("touchStart",[[victim.cx,victim.cy]]);
+    await wait("!!one('.ar-quick [data-delete-record]')","explicit global deletion available on held event");
+    await touch("touchEnd",[]);
+    assert.equal(await js("one('.ar-quick [data-delete-record]').dataset.deleteRecord"),deleteId);
+    await js("window.confirm=()=>false");
+    await click(".ar-quick [data-delete-record]");
+    await check("!!one('.ar-quick')&&state().events.length==="+(remaining.length+1),"declined global deletion");
+    await js("window.confirm=()=>true");
+    await click(".ar-quick [data-delete-record]");
+    await wait("!one('.ar-quick')&&!proj().members.some(m=>m.id==="+JSON.stringify(deleteId)+")","deleted just the selected event and its membership");
+    assert.deepEqual(await js("state().events.map(e=>e.id).sort()"),remaining);
     assert.deepEqual(errors,[]);
     fs.writeFileSync(path.join(dir,"browser-result.json"),JSON.stringify({passed:true,combinedGlyphs:process.env.LW_COMBINED_GLYPHS==="1",errors},null,2));
     console.log("PASS arrangement editing, geometry, references, Studio, showcase, media, glyphs, schemes, reload and devices. Combined glyphs:",process.env.LW_COMBINED_GLYPHS==="1");

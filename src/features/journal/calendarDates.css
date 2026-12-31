@@ -1,0 +1,40 @@
+/* Stay within the existing toolbar and the 28px virtual month heading. */
+.journal-calendar .journal-year,
+.journal-calendar .journal-month-label {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.journal-calendar .journal-year {
+  font-size: clamp(26px, 8vw, 34px);
+  line-height: 1.12;
+}
+.journal-calendar .journal-month-label {
+  font-size: 22px;
+  line-height: 28px;
+}
+.journal-year span, .journal-month-label span {
+  margin-left: 3px;
+  font-size: .65em;
+  line-height: 1;
+  font-weight: 600;
+}
+.journal-day .journal-record-date {
+  position: relative;
+  font-weight: 600;
+  opacity: .8;
+}
+.journal-day[aria-current="date"] .journal-record-date {
+  color: hsl(var(--primary));
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+/* Keep contrast on light photographs without darkening the image around the date. */
+.journal-day[data-day] img + .journal-record-date {
+  color: white;
+  opacity: .88;
+  font-weight: 700;
+  -webkit-text-stroke: 1.7px rgb(14 25 36 / .7);
+  paint-order: stroke fill;
+}

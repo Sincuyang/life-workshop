@@ -1,0 +1,46 @@
+[data-journal-editor] .journal-extras {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-journal-editor] .journal-extra-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+[data-journal-editor] .journal-extra-actions > button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding-inline: 7px;
+  font-size: 13px;
+}
+[data-journal-editor] [data-journal-extra] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 12px;
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  font-weight: 500;
+}
+[data-journal-editor] [data-journal-extra][aria-expanded=true] {
+  background: hsl(var(--accent));
+  color: hsl(var(--accent-foreground));
+}
+[data-journal-editor] [data-journal-extra][aria-expanded=true] > svg:last-child {
+  transform: rotate(180deg);
+}
+[data-journal-editor] .journal-extra-grid,
+[data-journal-editor] .journal-extras [data-mood-picker] [role=group] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+  gap: 6px;
+  overflow: visible;
+}
+[data-journal-editor] .journal-extras [data-mood-option] {
+  padding-inline: 3px;
+}
+[data-journal-editor] .journal-extras [data-mood-option] span:last-child {
+  font-size: 12px;
+}

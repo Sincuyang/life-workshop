@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { liveQuery } from "dexie";
+import { DeleteRecordButton } from "../../components/RecordRemoval";
 import { ArrowLeft, CalendarDays, Check, ChevronRight, Filter, Images, Plus, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/dialog";
@@ -265,6 +266,7 @@ function Line({data,line,lines,choose,create,back,selection,clearSelection}:{
               try{await removeEvent(shelf.space,line.id,current.id);notify("已从本线移出，原事件与素材仍保留。");}
               catch(e){notify(reason(e));}
             }}>移出时间线</Button>
+            <DeleteRecordButton record={current} className="min-h-11" onDeleted={close}/>
           </div>
         </div>
       </DialogContent>

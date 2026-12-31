@@ -1,0 +1,11 @@
+[data-canvas-mode="edit"] :is([data-event-card],[data-vertical-event],[data-important-card],
+  [data-anchored-important-card],[data-vertical-important-card],[data-activity-bubble]),
+[data-activity-member], [data-story-card], [data-story-member], [data-story-group] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-canvas-mode="edit"] :is([data-event-card],[data-activity-bubble]) img,
+[data-activity-member] img, [data-story-card] img, [data-story-member] img {
+  -webkit-user-drag: none;
+}

@@ -90,6 +90,17 @@ async function run() {
     console.log("T13 grouping",await invoke(confirmGroups));
     await shot("event");
     console.log("T13 scheme",await invoke(visibility));
+    await painted();
+    const pressAt=await js('(()=>{const b=document.querySelector("[data-story-card]").getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()');
+    await send("Emulation.setTouchEmulationEnabled",{enabled:true});
+    await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[pressAt]});
+    try {
+      await until(()=>js('!!document.querySelector("[data-story-detail] [data-delete-record]")'));
+    } finally {
+      await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+      await send("Emulation.setTouchEmulationEnabled",{enabled:false});
+    }
+    await invoke(cancelStoryDeletion);
     console.log("T13 existing",await invoke(existing));
     console.log("T14 fixtures",await invoke(addRange));
     const mouse=(type,x,y)=>send("Input.dispatchMouseEvent",{type,x,y,button:"left",buttons:type==="mouseReleased"?0:1,clickCount:1});
@@ -300,6 +311,18 @@ async function visibility(){
   await click("[data-story-clear]");
   await wait(()=>el("[data-story-card] img")?.naturalWidth>0,"restored cover");
   return "hidden details and cover, restored without mutating scheme";
+}
+
+async function cancelStoryDeletion(){
+  const {db,check,wait,el,click,first}=window.test;
+  check(el("[data-story-detail] [data-delete-record]").dataset.deleteRecord===first.id && el("[data-story-remove]"),"separate remove and delete on hold");
+  const prior=window.confirm;
+  let prompt="";
+  window.confirm=message=>{prompt=message;return false;};
+  try {await click("[data-story-detail] [data-delete-record]");} finally {window.confirm=prior;}
+  check(prompt.includes(first.title)&&await db.events.get(first.id)&&await db.blobs.count()===3&&await db.timelineEvents.count()===1,"cancel keeps event, membership and originals");
+  document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+  await wait(()=>!el("[role=dialog]"),"dismiss after canceled deletion");
 }
 
 async function existing(){

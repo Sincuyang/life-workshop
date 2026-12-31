@@ -1,4 +1,4 @@
-import Dexie from "dexie";
+import Dexie, { type ObservabilitySet } from "dexie";
 import { createId, db } from "../../db";
 import { digestBytes } from "./archive";
 import { readCapture, replaceCapture, type CaptureMetadata } from "./import/metadata";
@@ -95,12 +95,95 @@ async function verify(row: MediaAsset, src: Source) {
   return true;
 }
 
+// Index only IDs, not the original bytes or the whole library. Rows without a
+// trusted hash/revision still need the legacy size fallback, including unknown sizes.
+function batchIndex(rows: MediaAsset[]) {
+  const buckets = new Map<string | number, string[]>();
+  const unknown: string[] = [];
+  let count = 0;
+  function put(key: string | number, id: string) {
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(id);
+    else buckets.set(key,[id]);
+  }
+  function add(row: MediaAsset) {
+    count++;
+    if (row.contentHash) put(row.contentHash,row.id);
+    if (!row.contentHash || !row.byteRevision) {
+      if (Number.isSafeInteger(row.size)) put(row.size!,row.id);
+      else unknown.push(row.id);
+    }
+  }
+  rows.forEach(add);
+  return {
+    add,
+    async select(src: Source) {
+      // Match the primary-key order of toArray when historical duplicates exist.
+      const ids = [...new Set([...(buckets.get(src.hash) ?? []), ...(buckets.get(src.file.size) ?? []), ...unknown])].sort();
+      const current = ids.length ? await db.assets.bulkGet(ids) : [];
+      const witnesses = current.map(row => {
+        if (!row || !candidate(row,src)) throw new MediaConflict();
+        return row;
+      });
+      return { rows:witnesses, count };
+    },
+  };
+}
+
+/** One serial import only. Invalidate the hint on other tabs' edits (including
+ * same-count legacy replacements). The normal transaction guards remain authoritative. */
+export function openMediaBatch() {
+  const events = Dexie.on?.storagemutated;
+  const key = "idb://" + db.name + "/assets/";
+  let index: ReturnType<typeof batchIndex> | undefined;
+  let inserting: string | undefined;
+  let revision = 0;
+  function invalidate() { index = undefined; revision++; }
+  function changed(parts: ObservabilitySet) {
+    for (const range of [parts[key],parts[key+":dels"]]) {
+      if (range?.d && !(inserting && range.d === 1 && range.from === inserting && range.to === inserting)) {
+        invalidate();
+        break;
+      }
+    }
+  }
+  events?.subscribe(changed);
+  return {
+    async prepare(file: File) {
+      const [src] = await parseSources([file]);
+      const before = revision;
+      const lookup = index ?? batchIndex(await db.assets.toArray());
+      const {rows,count} = await lookup.select(src);
+      const [item] = await planSources([src],rows,count);
+      if (before !== revision) throw new MediaConflict();
+      index = lookup;
+      return item;
+    },
+    async commit(item: PreparedMedia) {
+      if (!index) throw new MediaConflict();
+      inserting = item.reused ? undefined : item.asset.id;
+      try {
+        await db.transaction("rw",db.assets,db.blobs,()=>commitMedia([item]));
+        if (!item.reused) index?.add(item.asset);
+      } finally {
+        inserting = undefined;
+      }
+    },
+    invalidate,
+    close() { events?.unsubscribe(changed); },
+  };
+}
+
 async function plan(files: File[], replacement?: string): Promise<PreparedMedia[]> {
   if (!files.length) return [];
   const sources = await parseSources(files);
   // One metadata snapshot per selection. Legacy assets have no hash index entry.
   // Read only candidate blobs and compute all digests outside the write lock.
   const rows = await db.assets.toArray();
+  return planSources(sources,rows,rows.length,replacement);
+}
+
+async function planSources(sources: Source[], rows: MediaAsset[], count: number, replacement?: string) {
   const target = replacement ? rows.find(row => row.id === replacement) : undefined;
   if (replacement && !target) throw Error("要替换的素材已不存在。");
   if (target) {
@@ -138,7 +221,7 @@ async function plan(files: File[], replacement?: string): Promise<PreparedMedia[
     }
     const item = {asset:structuredClone(asset),file,reused:Boolean(existing),indices,hash,warning};
     const indexed = witnesses.filter(row => row.contentHash === hash && row.size === file.size).map(row=>row.id).sort();
-    guards.set(item,{source:src,replacement,count:rows.length,witnesses,indexed,reused:item.reused,fingerprint:fingerprint(item.asset)});
+    guards.set(item,{source:src,replacement,count,witnesses,indexed,reused:item.reused,fingerprint:fingerprint(item.asset)});
     result.push(item);
   }
   return result;

@@ -57,7 +57,7 @@ async function main() {
     };
     const close=async()=>{await send("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});await send("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape"});await sleep(250)};
     const change=(s,v)=>setVal(s,v,"change");
-    const layout=m=>click("[data-arrange-mode="+m+"]");
+    const longAxis=()=>check("one('.ar-stage')?.dataset.layout==='long' && !one('[data-arrange-mode]')","long-axis only");
     await attach();
     const initial=await js("JSON.stringify(state().events)");
     const marker=".ar-box-list [data-box-tile]";
@@ -76,11 +76,16 @@ async function main() {
       const r=await js("one('.ar-plane').getBoundingClientRect().toJSON()");
       const x=Math.round(r.left+fx*r.width),y=Math.round(r.top+fy*r.height);
       const points=[{x:Math.round(t.cx),y:Math.round(t.cy)},{x:Math.round((t.cx+x)/2),y:Math.round((t.cy+y)/2)},{x,y}];
+      await check(`document.elementFromPoint(${points[0].x},${points[0].y})?.closest('[data-box-tile]')===one(${JSON.stringify(selector)})`,
+        "visible tile under pointer "+selector);
       for(const [i,pt] of points.entries()){
         if(device==="touch")await send("Input.dispatchTouchEvent",{type:i?"touchMove":"touchStart",touchPoints:[{...pt,id:1}]});
         else await send("Input.dispatchMouseEvent",{type:i?"mouseMoved":"mousePressed",...pt,buttons:1,button:"left",clickCount:1});
         await sleep(55);
       }
+      // materialDrag updates its visual preview on the next paint. Observe
+      // this same drag, without dispatching retries or extra pointer events.
+      if(!cancel&&fx>0)await until(()=>js("one('.ar-box-ghost')?.dataset.valid==='true'"),"on-canvas preview "+selector,18);
       const hint=await js("one('.ar-box-ghost')?.innerText");
       if(!cancel && fx>0)assert.ok(hint && /\d{4}-\d\d-\d\d/.test(hint),"drop hint "+selector+" "+hint);
       if(device==="touch")await send("Input.dispatchTouchEvent",{type:cancel?"touchCancel":"touchEnd",touchPoints:[]});
@@ -96,7 +101,7 @@ async function main() {
     await click("[data-new-project]");
     await setVal("input[name=name]","素材箱试摆");
     await click(".ar-sheet .ar-primary");
-    await layout("free");
+    await longAxis();
     await change(".ar-dates select","0");
     assert.equal(await count(),0);
     await toolbox();
@@ -106,13 +111,13 @@ async function main() {
     await check("!one('.ar-sheet') && !proj().members.length","escape and outside ignored");
     const hint=await transfer(tile("纯文字卡片"),.41,.23);
     const date=await js("one('.ar-sheet [name=date]').value");
-    assert.equal(date,await js("new Date((Date.parse(proj().from)+Math.floor((Math.round(one('.ar-plane').getBoundingClientRect().left+.41*one('.ar-plane').getBoundingClientRect().width)-one('.ar-plane').getBoundingClientRect().left-98)/(one('.ar-plane').clientWidth-196)*((Date.parse(proj().to)-Date.parse(proj().from))/86400000+1))*86400000)).toISOString().slice(0,10)"));
+    assert.equal(date,await js("proj().from"),"empty long axis offers the start of the current period");
     assert.ok(hint.includes(date));
     await close();
     await check("!proj().members.length && !one('.ar-sheet')","cancel card");
     await tab(2);
     await transfer(tile("跑步"),.63,.2);
-    await check("proj().members.length===1 && proj().members[0].positions.freeH0.offset<0 && one('.ar-symbols').textContent.includes('🏃')","graphic note");
+    await check("proj().members.length===1 && proj().members[0].positions.longH0.offset<0 && one('.ar-symbols').textContent.includes('🏃')","graphic note");
     assert.equal(await js("JSON.stringify(state().events)"),initial);
     await click("[data-arr-card]");
     await js("[...document.querySelectorAll('.ar-sheet button')].find(b=>b.textContent.includes('编辑便签')).click()");
@@ -129,10 +134,10 @@ async function main() {
     await transfer(marker,.46,.72);
     assert.equal(await count(),3);
     await transfer(marker,.84,.2);
-    await check("proj().members.length===3 && proj().members[2].positions.freeH0.offset<0","no duplicate reference");
+    await check("proj().members.length===3 && proj().members[2].positions.longH0.offset<0","no duplicate reference");
     assert.equal(await js("JSON.stringify(state().events)"),initial);
     await tab(1);
-    await layout("long");
+    await longAxis();
     await click("[data-arrange-direction]");
     await transfer(tile("纯文字卡片"),.7,.54);
     await setVal("[name=title]","测试图文之外的卡片");

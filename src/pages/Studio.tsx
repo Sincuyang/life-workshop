@@ -1,11 +1,14 @@
 import { Ruler } from "lucide-react";
+import { positionMaterialPreview } from "../lib/materialDrag";
+import { pressFeedback, releaseFeedback } from "../lib/pressFeedback";
 import { ArrangementPage } from "../features/arrangement/ArrangementPage";
 import {ArrowLeft, Scan} from "lucide-react";
 import {CanvasFocus, snapshotFocus, useCanvasLens} from "../components/CanvasFocus";
 import {projectView, foldBranch, partialGroup, restoreCamera, type Scope} from "../lib/canvasFocus";
 import "./canvasFocus.css";
 import {Assistant} from "./Assistant";
-import {useEffect,useLayoutEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import {appendStroke,createCanvasFrame,translateCards} from "../features/arrangement/canvasMotion";
 import {liveQuery} from "dexie";
 import {Link,useSearchParams} from "react-router-dom";
 import {Copy,ClipboardPaste,Group,Link2,MousePointer2,PenLine,LockKeyhole,Unlink,Eye,Maximize2} from "lucide-react";
@@ -83,6 +86,10 @@ function Editor({storage}:{storage:string}){
  const pending=useRef<Promise<unknown>>(Promise.resolve());
  const [cam,setCamState]=useState({x:180,y:180,z:.85}),stage=useRef<HTMLDivElement>(null);
  const camRef=useRef(cam);
+ const [cameraFrame]=useState(()=>createCanvasFrame());
+ const [dragFrame]=useState(()=>createCanvasFrame());
+ const [fitFrame]=useState(()=>createCanvasFrame());
+ useLayoutEffect(()=>()=>fitFrame.discard(),[fitFrame]);
  const [viewMode,setViewModeState]=useState<CanvasViewMode>("edit"),[modeNotice,setModeNotice]=useState("");
  const viewModeRef=useRef<CanvasViewMode>("edit");
  const modeTransactionRef=useRef(0);
@@ -91,18 +98,34 @@ function Editor({storage}:{storage:string}){
  const modeRestoreRef=useRef<{token:number;snapshot:NonNullable<typeof modeSnapshot.current>}|null>(null);
  const modeFitRequestRef=useRef<number|null>(null);
  // The only camera writer: ref is synchronously authoritative; React state mirrors it for rendering.
- function commitCamera(next:{x:number;y:number;z:number}|((current:{x:number;y:number;z:number})=>{x:number;y:number;z:number})){
+ function commitCamera(next:{x:number;y:number;z:number}|((current:{x:number;y:number;z:number})=>{x:number;y:number;z:number}),continuous=false){
   const value=typeof next==="function"?next(camRef.current):next;
-  camRef.current=value;setCamState(value);
+  const previous=camRef.current;
+  if(value.x===previous.x&&value.y===previous.y&&value.z===previous.z){
+   if(!continuous)cameraFrame.flush();
+   return;
+  }
+  camRef.current=value;
+  if(continuous)cameraFrame.schedule(()=>setCamState(camRef.current));
+  else {cameraFrame.discard();setCamState(value)}
  }
  function commitViewMode(next:CanvasViewMode){
   if(viewModeRef.current===next)return;
   viewModeRef.current=next;setViewModeState(next);
  }
- const drag=useRef<{pointer:number;start:Point;id:string;origin:Point;before:Project;add?:Card;moved:boolean;moving:string[];partial:boolean;path?:Point[]}|null>(null);
+ const drag=useRef<{pointer:number;start:Point;id:string;origin:Point;before:Project;add?:Card;moved:boolean;moving:string[];partial:boolean;path?:Point[];preview?:Card[]}|null>(null);
  const current=useRef(projects);current.current=projects;
  const savedProjects=useRef<Project[]>([]),savedChars=useRef(0),savedRaw=useRef("");
- const [ghost,hover]=useState<Point|null>(null);
+ const materialGhost=useRef<HTMLSpanElement>(null);
+ const materialSource=useRef<HTMLElement>();
+ function releaseMaterial(){
+  const source=materialSource.current;
+  if(!source)return;
+  releaseFeedback(source);
+  source.closest("aside")?.classList.remove("faded");
+  if(materialGhost.current)materialGhost.current.hidden=true;
+  materialSource.current=undefined;
+ }
  useEffect(()=>{
   let live=true;
   db.settings.get(storage).then(v=>{
@@ -126,6 +149,7 @@ function Editor({storage}:{storage:string}){
      const latest=(row?.value as Project[])??[];
      const raw=stableStringify(latest);
      if(raw===savedRaw.current)return;
+     abortGesture();
      savedProjects.current=latest;savedChars.current=syncRecordLength({key:storage,value:latest});savedRaw.current=raw;current.current=latest;setProjects(latest);
       remember([]);rememberRedo([]);setIds([]);setMulti(false);show("");setActive(prev=>latest.some(b=>b.id===prev)?prev:"");
      msg(studioExternalUpdate);
@@ -135,6 +159,10 @@ function Editor({storage}:{storage:string}){
   return ()=>{live=false;sub.unsubscribe()};
  },[ready,storage]);
  const p=projects.find(a=>a.id===active);
+ // A drag preview is never a saved board or a history entry. An external
+ // replacement of the board invalidates the preview by object identity.
+ const [dragPreview,setDragPreview]=useState<{source:Project;cards:Card[]}>();
+ const visualCards=p&&dragPreview?.source===p?dragPreview.cards:p?.cards;
  const sources=useSources(projects);
  const cover=useLibraryCovers();
  const [generatedFrom,trackSources]=useState<string[]>([]);
@@ -143,7 +171,7 @@ function Editor({storage}:{storage:string}){
    trackSources(board.cards.flatMap(c=>c.source?.type==="event"&&!sources.restricted(c)?[c.source.id]:[]));
    setCode(JSON.stringify(portableBoard(board),null,2));
  }
- const restricted=p?.cards.some(sources.restricted)??false;
+ const restricted=useMemo(()=>p?.cards.some(sources.restricted)??false,[p?.cards,sources.records]);
  // A blueprint, AI prompt or workflow could otherwise copy an old reference label
  // after stripping its source. Only use placeholders for these read-only projections.
  const safeCard=(c:Card)=>sources.restricted(c)?sources.resolve(c):c;
@@ -153,20 +181,31 @@ function Editor({storage}:{storage:string}){
  }
  const lensModel=useCanvasLens(storage,p,stage,cam,viewMode==="edit");
  const {lens,capabilities,level}=lensModel;
- const display=(p?.cards??[]).map(c=>{
+ // useSources creates new callbacks per render. Track their source records,
+ // including privacy and media changes, independently from camera updates.
+ const display=useMemo(()=>(visualCards??[]).map(c=>{
   const resolved=sources.resolve(c);
   // Never persist or export object URLs for library covers.
   const preview=!resolved.photo&&!resolved.video&&resolved.materialIds?.map(cover).find(Boolean);
   return preview?{...resolved,...(preview.video?{video:preview.url}:{photo:preview.url})}:resolved;
- });
+ }),[visualCards,projects,sources.records,sources.people,sources.photos,sources.urls,sources.materials,cover]);
 
- const projection=projectView(display,display.filter(isNode),capabilities,lens);
+ const projection=useMemo(()=>projectView(display,display.filter(isNode),capabilities,lens),[display,capabilities,lens]);
  const {counts}=projection;
- const visible=restricted&&viewMode!=="edit"
+ const visible=useMemo(()=>restricted&&viewMode!=="edit"
    ?new Set(display.filter(c=>!sources.restricted(c)&&projection.visible.has(c.id)).map(c=>c.id))
-   :projection.visible;
+   :projection.visible,[projection,display,restricted,viewMode]);
  const focusStep=lens.path[lens.path.length-1];
- const visibleKey=JSON.stringify([...visible]);
+ const visibleKey=useMemo(()=>JSON.stringify([...visible]),[visible]);
+ const pages=useMemo(()=>visualCards?.filter(c=>visible.has(c.id))??[],[visualCards,visible]);
+ const byId=useMemo(()=>new Map(pages.map(c=>[c.id,c])),[pages]);
+ const tree=p?.mode==="人生树"&&!!p.treeMode;
+ const limbs=useMemo(()=>tree&&visualCards?limbsFor(visualCards.filter(isNode).map(c=>c.parent&&!projection.tree.parent.has(c.id)?{...c,parent:undefined}:c))
+   .filter(l=>visible.has(l.card.id)&&(!l.card.parent||visible.has(l.card.parent))):[],[tree,visualCards,projection.tree,visible]);
+ const {layers,ordered}=useMemo(()=>{
+   const ordered=[...(visualCards??[])].sort((a,b)=>(a.layer??0)-(b.layer??0));
+   return {ordered,layers:new Map(ordered.map((c,i)=>[c.id,i+1]))};
+ },[visualCards]);
  const requestFocusFit=useRef(false);
  const reveal=()=>{
    if(focusStep||lens.folds.length)lensModel.set({...lens,folds:[],path:[]});
@@ -211,7 +250,7 @@ function Editor({storage}:{storage:string}){
  }
  const [branchHit,highlight]=useState<Point>();
  const [boxes,setBoxes]=useState(new Map<string,{width:number;height:number}>());
- const watched=JSON.stringify(p?.wires?.flatMap(w=>[w.from,w.to])??[]);
+ const watched=useMemo(()=>JSON.stringify(p?.wires?.flatMap(w=>[w.from,w.to])??[]),[p?.wires]);
  useEffect(()=>{
   const el=stage.current;
   if(!el||watched==="[]")return;
@@ -236,6 +275,7 @@ function Editor({storage}:{storage:string}){
   const observer=new ResizeObserver(()=>{
    const previous=stageSizeRef.current,next=measure();
    stageSizeRef.current=next;
+   if(next.width!==previous.width||next.height!==previous.height)abortGesture();
    if(viewModeRef.current!=="edit")return;
    const restore=modeRestoreRef.current;
    if(restore){
@@ -247,6 +287,21 @@ function Editor({storage}:{storage:string}){
    if(dx||dy)commitCamera(current=>({...current,x:current.x+dx,y:current.y+dy}));
   });
   observer.observe(el);return ()=>observer.disconnect();
+ },[active]);
+ useLayoutEffect(()=>{
+  setDragPreview(undefined);
+  if(!active)return;
+  const hidden=()=>{if(document.hidden)abortGesture()};
+  window.addEventListener("blur",abortGesture);
+  window.addEventListener("pagehide",abortGesture);
+  document.addEventListener("visibilitychange",hidden);
+  return ()=>{
+   window.removeEventListener("blur",abortGesture);
+   window.removeEventListener("pagehide",abortGesture);
+   document.removeEventListener("visibilitychange",hidden);
+   releaseMaterial();
+   cameraFrame.discard();dragFrame.discard();touches.current.clear();pinch.current=null;drag.current=null;
+  };
  },[active]);
  const target=search.get("board");
  useEffect(()=>{
@@ -277,6 +332,7 @@ function Editor({storage}:{storage:string}){
    if(e instanceof Error&&e.name==="StudioWriteConflictError"){
     try{
      const latest=((await db.settings.get(storage))?.value as Project[])??[];
+     abortGesture();
      savedProjects.current=latest;savedChars.current=syncRecordLength({key:storage,value:latest});savedRaw.current=stableStringify(latest);current.current=latest;setProjects(latest);
       remember([]);rememberRedo([]);setIds([]);setMulti(false);show("");setActive(prev=>latest.some(b=>b.id===prev)?prev:"");
      msg(studioWriteConflict);
@@ -304,10 +360,12 @@ function Editor({storage}:{storage:string}){
  commitCamera({x:w/2-(left+right)*z/2,y:h/2-(top+bottom)*z/2,z});
  }
  function enter(b:Project){
+ abortGesture();
  trackSources([]);setCode("");
  if(target!==b.id)setSearch({board:b.id});
  setMulti(false);chooseTool("");setStroke([]);setGuide({});
- setActive(b.id);select("");show("");remember([]);rememberRedo([]);msg("");requestAnimationFrame(()=>{
+ setActive(b.id);select("");show("");remember([]);rememberRedo([]);msg("");fitFrame.schedule(()=>{
+  if(!stage.current||viewModeRef.current!=="edit")return;
   const saved=lensModel.cameraFor(b);
   if(saved)commitCamera(saved);else fit(b.cards,isAxis(b.mode),b.space==="足迹地图")
  });
@@ -344,9 +402,9 @@ function Editor({storage}:{storage:string}){
     remember(h=>[latest,...h].slice(0,30));rememberRedo([]);
    }catch(e){msg("读取失败 "+String(e))}
  }
- function zoom(k:number){
+ function zoom(k:number,continuous=false){
   const current=camRef.current,x=(stage.current?.clientWidth??0)/2,y=(stage.current?.clientHeight??0)/2,z=Math.min(6,Math.max(viewModeRef.current==="edit"?.005:.08,current.z*k));
-  commitCamera({x:x-(x-current.x)*z/current.z,y:y-(y-current.y)*z/current.z,z});
+  commitCamera({x:x-(x-current.x)*z/current.z,y:y-(y-current.y)*z/current.z,z},continuous);
  }
  function studioContentBounds():ContentBounds|null{
   const el=stage.current;if(!el)return null;
@@ -371,7 +429,7 @@ function Editor({storage}:{storage:string}){
  }
  function enterCanvasMode(mode:"overview"|"presentation"){
   if(!p||viewModeRef.current===mode)return;
-  cancelDrag();
+  abortGesture();
   if(viewModeRef.current==="edit"&&!modeSnapshot.current){
     modeSnapshot.current={camera:{...camRef.current},viewport:{...stageSizeRef.current},panel,ids:[...ids],multi,tool,ai};
   }
@@ -382,6 +440,7 @@ function Editor({storage}:{storage:string}){
  }
  function exitCanvasMode(){
   if(viewModeRef.current==="edit")return;
+  abortGesture();
   const saved=modeSnapshot.current;
   modeSnapshot.current=null;
   const token=++modeTransactionRef.current;
@@ -447,11 +506,9 @@ function Editor({storage}:{storage:string}){
  if(confirm("删除作品「"+b.name+"」？"+(linked?"时间线摘要会保留，但将无法再打开此画布。":"")))save(projects.filter(a=>a!==b))
  }}>删除</button></div>)}
  <details><summary>＋ 导入画布蓝图</summary>{io}</details></>}</main></div>;
- const {cards,style:s,mode,wires=[]}=p,card=cards.find(c=>c.id===selected);
- const tree=mode==="人生树"&&!!p.treeMode,map=p.space==="足迹地图"&&mode==="自由画布",free=p.treeMode==="自由塑形";
+ const {style:s,mode,wires=[]}=p,cards=visualCards??p.cards,card=cards.find(c=>c.id===selected);
+ const map=p.space==="足迹地图"&&mode==="自由画布",free=p.treeMode==="自由塑形";
  const others=projects.filter(b=>b.id!==active);
- const limbs=tree?limbsFor(cards.filter(isNode).map(c=>c.parent&&!projection.tree.parent.has(c.id)?{...c,parent:undefined}:c))
-   .filter(l=>visible.has(l.card.id)&&(!l.card.parent||visible.has(l.card.parent))):[];
  const view=card&&sources.resolve(card);
  const record=card?.source?.type==="event"?sources.records.get(card.source.id):undefined;
  const destination=card?.destination||(card?.source?.type==="board"?card.source.id:record?.studioId);
@@ -581,6 +638,7 @@ function Editor({storage}:{storage:string}){
   if(next.mode!==mode||(!focusStep&&!lens.folds.length))fit(next.cards);
  }
  function keydown(e:React.KeyboardEvent){
+  if(e.key==="Escape"&&(drag.current||pinch.current)){abortGesture();e.preventDefault();return}
   if((e.target as HTMLElement).closest("input,textarea,select,[contenteditable],dialog")||drag.current)return;
   if(viewModeRef.current!=="edit"){if(e.key==="Escape"){e.preventDefault();exitCanvasMode()}return}
   if(e.key==="Escape"&&!panel&&!tool&&focusStep){focusBack();return}
@@ -597,11 +655,19 @@ function Editor({storage}:{storage:string}){
  }
  function cancelDrag(){
   const d=drag.current;
-  if(d?.id&&d.moved)setProjects(projects.map(a=>a===p?d.before:a));
-  drag.current=null;hover(null);highlight(undefined);setGuide({});setStroke([]);
+  dragFrame.discard();
+  cameraFrame.flush();
+  if(d?.preview)setDragPreview(undefined);
+  releaseMaterial();drag.current=null;highlight(undefined);setGuide({});setStroke([]);
+ }
+ function abortGesture(){
+  touches.current.clear();pinch.current=null;
+  if(drag.current)cancelDrag();else cameraFrame.flush();
  }
  function begin(e:React.PointerEvent,id="",add?:Card){
-  if(e.button!==0)return;
+  if(e.button!==0||touches.current.size>=2)return;
+  if(add && (drag.current || touches.current.size || (e.pointerType && !e.isPrimary)))return;
+  fitFrame.flush();cameraFrame.flush();
   if(viewModeRef.current==="presentation"&&id)id="";
   e.stopPropagation();
   if(e.isTrusted)e.currentTarget.setPointerCapture(e.pointerId);
@@ -616,6 +682,11 @@ function Editor({storage}:{storage:string}){
    }
   }
   if(drag.current)return;
+  if(add){
+   const source=e.currentTarget as HTMLElement;
+   materialSource.current=source;
+   pressFeedback(source);
+  }
   const origin=cards.find(c=>c.id===id);
   const members=origin?.group?cards.filter(c=>visible.has(c.id)&&c.group===origin.group).map(c=>c.id):[id];
   const toggle=multi||e.shiftKey||e.ctrlKey||e.metaKey;
@@ -624,53 +695,78 @@ function Editor({storage}:{storage:string}){
   if(id&&!path&&!toggle)setIds([...members.filter(k=>k!==id),id]);
   drag.current={pointer:e.pointerId,start,id,origin:origin??camRef.current,before:p!,add,moved:false,moving,path,partial:!!id&&partialGroup(cards,moving,visible)};
  }
- function motion(e:React.PointerEvent){
+ function motion(e:React.PointerEvent,final=false){
   const pos={x:e.clientX,y:e.clientY};const current=camRef.current;
   if(touches.current.has(e.pointerId))touches.current.set(e.pointerId,pos);
   const gesture=pinch.current;
   if(gesture&&touches.current.size>=2){
    const [a,b]=touches.current.values(),m=middle(a,b),r=stage.current!.getBoundingClientRect();
    const z=Math.min(6,Math.max(viewModeRef.current==="edit"?.005:.08,gesture.z*distance(a,b)/gesture.distance));
-   return commitCamera({x:m.x-r.left-gesture.anchor.x*z,y:m.y-r.top-gesture.anchor.y*z,z});
+   return commitCamera({x:m.x-r.left-gesture.anchor.x*z,y:m.y-r.top-gesture.anchor.y*z,z},true);
   }
   const d=drag.current;if(!d||d.pointer!==e.pointerId)return;
   const dx=e.clientX-d.start.x,dy=e.clientY-d.start.y;
-  if(!d.moved&&Math.hypot(dx,dy)<5)return;
-  d.moved=true;
   if(d.path){
-   const point=world(e.clientX,e.clientY);
-   if(d.path.length<4096&&distance(d.path[d.path.length-1],point)*current.z>=2){d.path.push(point);setStroke([...d.path])}
+   const rect=stage.current!.getBoundingClientRect();
+   const sample=(event:globalThis.PointerEvent,last=false)=>{
+    if(!d.moved&&Math.hypot(event.clientX-d.start.x,event.clientY-d.start.y)<5)return;
+    d.moved=true;
+    const pt={x:(event.clientX-rect.left-current.x)/current.z,y:(event.clientY-rect.top-current.y)/current.z};
+    if(appendStroke(d.path!,pt,current.z,last))dragFrame.schedule(()=>setStroke([...d.path!]));
+   };
+   if(!final)for(const packet of e.nativeEvent.getCoalescedEvents?.()??[])sample(packet);
+   sample(e.nativeEvent,final);
    return;
   }
+  if(!d.moved&&Math.hypot(dx,dy)<5)return;
+  d.moved=true;
   if(d.add){
-   if(tree)highlight(nearestBranch(limbs,world(pos.x,pos.y),32/current.z)?.point);
-   return hover(pos);
+   dragFrame.schedule(()=>{
+    if(tree)highlight(nearestBranch(limbs,world(pos.x,pos.y),32/current.z)?.point);
+    const ghost=materialGhost.current;
+    const source=materialSource.current;
+    if(!ghost||!source)return;
+    if(ghost.hidden){
+     releaseFeedback(source);
+     source.closest("aside")?.classList.add("faded");
+     ghost.textContent=d.add!.icon||"＋";
+     ghost.hidden=false;
+    }
+    positionMaterialPreview(ghost,pos.x,pos.y);
+   });
+   return;
   }
-  if(!d.id)return commitCamera({...current,x:d.origin.x+dx,y:d.origin.y+dy});
+  if(!d.id)return commitCamera({...current,x:d.origin.x+dx,y:d.origin.y+dy},true);
   if(d.partial)return;
-  const original=d.before.cards;
-  if(original.some(c=>d.moving.includes(c.id)&&c.locked))return;
-  const delta={x:dx/current.z,y:dy/current.z},lines:Partial<Point>={};
-  if(snap&&!e.altKey){
-   const others=original.filter(c=>visible.has(c.id)&&!d.moving.includes(c.id));
-   for(const key of ["x","y"] as const){
-    const at=d.origin[key]+delta[key];
-    const nearest=others.reduce((a,c)=>Math.abs(c[key]-at)<Math.abs(a-at)?c[key]:a,0);
-    if(Math.abs(nearest-at)*current.z<6){lines[key]=nearest;delta[key]=nearest-d.origin[key]}
-   }
-  }
-  setGuide(lines);
-  setProjects(projects.map(a=>a===p?{...a,cards:original.map(c=>{
-   if(!d.moving.includes(c.id))return c;
-   const pos={x:c.x+delta.x,y:c.y+delta.y};
-    return tree&&isNode(c)?{...c,...pos,branch:{...c.branch,manual:pos}}:{...c,...pos};
-  })}:a));
+  const altKey=e.altKey;
+  dragFrame.schedule(()=>{
+   const result=translateCards(d.before.cards,d.moving,visible,d.origin,dx,dy,current.z,snap&&!altKey,tree?isNode:undefined);
+   if(!result)return;
+   setGuide(result.guides);
+   d.preview=result.cards;
+   if(!final)setDragPreview({source:d.before,cards:result.cards});
+  });
  }
  function end(e:React.PointerEvent){
+  if(e.pointerId!==drag.current?.pointer&&!touches.current.has(e.pointerId))return;
+  motion(e,true);
+  cameraFrame.flush();
+  if(drag.current?.id&&!drag.current?.path)dragFrame.flush();
+  else dragFrame.discard();
   touches.current.delete(e.pointerId);
+  const leavingPinch=pinch.current;
   if(touches.current.size<2)pinch.current=null;
+  if(leavingPinch&&touches.current.size===1&&p){
+   // One finger remains on the canvas. Continue from the final pinch camera
+   // as a pan only, even if that finger first landed on a card or pen tool.
+   const [pointer,start]=[...touches.current][0];
+   drag.current={pointer,start,id:"",origin:camRef.current,before:p,moved:true,moving:[],partial:false};
+   return;
+  }
   const d=drag.current;if(!d||e.pointerId!==d.pointer)return;
-  drag.current=null;hover(null);highlight(undefined);setGuide({});
+  releaseMaterial();drag.current=null;highlight(undefined);setGuide({});
+  if(d.preview)setDragPreview(undefined);
+  if(p!==d.before)return;
   if(d.path){
    setStroke([]);
    if(d.path.length<2)return;
@@ -698,7 +794,9 @@ function Editor({storage}:{storage:string}){
    if(d.partial){msg(partialHint);return}
    if(!d.before.cards.some(c=>d.moving.includes(c.id)&&c.locked)){
     const movedNode=movesTreeNode(d.before.cards,d.moving,tree);
-    update(movedNode?{cards,treeMode:"自由塑形"}:{cards},d.before);
+    // A release can precede the scheduled render. Save the final sample once.
+    const finalCards=d.preview??cards;
+    update(movedNode?{cards:finalCards,treeMode:"自由塑形"}:{cards:finalCards},d.before);
    }
   }else if(!d.moved){
    if(viewModeRef.current!=="edit"){if(viewModeRef.current==="overview"&&d.id)select(d.id);return}
@@ -718,35 +816,35 @@ function Editor({storage}:{storage:string}){
  }
  const edge=(a:Point,b:Point,key:string)=><StudioLine key={key} x={a.x} y={a.y} u={b.x} v={b.y} s={s}/>;
  const prev=(c:Card,i:number)=>mode==="人生树"?cards.find(a=>a.id===c.parent):mode==="星系图"?cards[0]:cards[i-1];
- const pages=cards.filter(c=>visible.has(c.id));
  const index=pages.findIndex(c=>c===card);
  function page(i:number){
  const c=pages[i];if(!c)return;select(c.id);show("");fit([c]);
  }
  const toolbar=["插入","素材","主题","布局","蓝图"];
  const left=(nodes.length?Math.min(...nodes.map(c=>c.x)):0)-125,right=(nodes.length?Math.max(...nodes.map(c=>c.x)):0)+125;
- const byId=new Map(pages.map(c=>[c.id,c]));
- const ordered=[...cards].sort((a,b)=>(a.layer??0)-(b.layer??0));
- const layers=new Map(ordered.map((c,i)=>[c.id,i+1]));
  const period=[p.start,p.end].filter(Boolean).join(" — ");
  const desc=mode==="自定义轴"?p.axisLabel:mode==="时间轴"?period:"";
  function align(key:"x"|"y"){
   const value=chosen.reduce((n,c)=>n+c[key],0)/chosen.length;
   batch({[key]:value});
  }
- return <div className="studio editor" data-canvas-focus={viewMode!=="edit"?true:undefined} data-canvas-mode={viewMode} data-studio-view-mode={viewMode} tabIndex={-1} onKeyDown={keydown} onPointerMove={motion} onPointerUp={end} onPointerCancel={e=>{touches.current.delete(e.pointerId);pinch.current=null;cancelDrag()}}>
+ return <div className="studio editor" data-canvas-focus={viewMode!=="edit"?true:undefined} data-canvas-mode={viewMode} data-studio-view-mode={viewMode} tabIndex={-1} onKeyDown={keydown}
+ onPointerDownCapture={e=>{
+  if(!drag.current?.add||drag.current.pointer===e.pointerId)return;
+  abortGesture();e.stopPropagation();e.preventDefault();
+ }} onPointerMove={motion} onPointerUp={end} onPointerCancel={abortGesture} onLostPointerCapture={e=>{if(drag.current?.pointer===e.pointerId||touches.current.has(e.pointerId))abortGesture()}}>
  {savingRecipe&&<SaveWorkflow name={p.name} build={()=>templateCopy(p)}
    hint="保留卡片、图层、连线、内嵌媒体和共享选项。事件与作品引用只留卡片本地文字，不带关联文件和跳转。"
    onClose={()=>setSavingRecipe(false)} onSaved={()=>msg("已保存到人生素材箱 · 创作工作流")}/>}
  <header><button onClick={()=>{setSearch({});setActive("");show("");setCode("")}}>‹ 作品</button>
  <input aria-label="作品名" value={p.name} onChange={e=>update({name:e.target.value})} onBlur={()=>{if(!p.name.trim())update({name:mode})}}/>
  <button disabled={!history.length} onClick={undo}>撤销</button><button disabled={!redoHistory.length} onClick={redo}>重做</button>{assistant}
- <button data-save-workflow onClick={()=>setSavingRecipe(true)}>存为工作流</button>
+ <button data-save-workflow onClick={()=>setSavingRecipe(true)}>另存为工作流</button>
  <button className="prime" onClick={()=>show("人生时间线")}>人生时间线</button>{status}</header>
  <div className="scene" data-scene ref={stage} style={{backgroundColor:s.bg,
   backgroundImage:p.background?'url("'+p.background+'")':s.name==="星空轨迹"?"radial-gradient(#ffffff40 1px, transparent 1px)":"radial-gradient(#27324a20 1px,transparent 1px)",
   backgroundSize:p.background?"cover":undefined,backgroundPosition:p.background?"center":cam.x+"px "+cam.y+"px",cursor:tool?"crosshair":"grab"}}
-  onPointerDown={e=>begin(e)} onWheel={e=>{if(!drag.current)zoom(e.deltaY<0?1.1:1/1.1)}}>
+  onPointerDown={e=>begin(e)} onWheel={e=>{if(!drag.current&&!pinch.current)zoom(e.deltaY<0?1.1:1/1.1,true)}}>
  <div style={{transform:"translate("+cam.x+"px,"+cam.y+"px) scale("+cam.z+")",transformOrigin:"0 0"}}>
  {map&&<SpaceMap/>}
  <svg width="1" height="1" style={{overflow:"visible",position:"absolute",pointerEvents:"none"}}>
@@ -829,14 +927,14 @@ function Editor({storage}:{storage:string}){
   </>}
  </div>
  <div className="camera"><button aria-label="缩小" onClick={()=>zoom(.8)}>−</button><button onClick={()=>focusStep||lens.folds.length?fitVisible():fit(cards,false,map)}>{Math.round(cam.z*100)}% · 适配</button><button aria-label="放大" onClick={()=>zoom(1.25)}>＋</button>
- {mode==="故事册"&&<><button disabled={index<=0} onClick={()=>page(index-1)}>上一页</button><button disabled={index>=pages.length-1} onClick={()=>page(index+1)}>下一页</button></>}<button data-enter-studio-overview onClick={()=>enterCanvasMode("overview")} title="收起工具栏和面板，自动适配整个画布"><Maximize2 size={15}/>全览</button><button data-enter-studio-presentation onClick={()=>enterCanvasMode("presentation")} title="全屏只读展示，保留缩放与平移"><Eye size={15}/>演示</button></div>
+ {mode==="故事册"&&<><button disabled={index<=0} onClick={()=>page(index-1)}>上一页</button><button disabled={index>=pages.length-1} onClick={()=>page(index+1)}>下一页</button></>}<button data-enter-studio-overview onClick={()=>enterCanvasMode("overview")} title="收起工具栏和面板，自动适配整个画布"><Maximize2 size={15}/>看全画布</button><button data-enter-studio-presentation onClick={()=>enterCanvasMode("presentation")} title="全屏只读展示，保留缩放与平移"><Eye size={15}/>展示作品</button></div>
  <footer><button className="prime" onClick={()=>{if(add(fresh("")))show("编辑")}}>＋ {mode==="人生树"?"分支":"卡片"}</button>
  {toolbar.map(t=><button key={t} aria-pressed={t===panel} onClick={()=>{chooseTool("");if(t==="蓝图"&&panel!=="蓝图")readCurrentBlueprint(p);show(panel===t?"":t)}}>{t==="素材"?"素材箱":t}</button>)}</footer>
- {panel&&<aside key={panel} className={ghost?"faded":""}><header><b>{panel==="素材"?"人生素材箱":panel} · {mode}</b><button onClick={()=>show("")}>完成</button></header>
+ {panel&&<aside key={panel}><header><b>{panel==="素材"?"人生素材箱":panel} · {mode}</b><button onClick={()=>show("")}>完成</button></header>
  {panel==="视野"&&<CanvasFocus projection={projection} model={lensModel} cards={display} selected={selected} focus={focusOn} back={focusBack} change={changeFolds}/>}
  {panel==="人生时间线"&&<PinBoard board={restricted?{...p,cards:p.cards.filter(c=>!sources.restricted(c))}:p} report={msg} flush={()=>pending.current}/>}
  {panel==="插入"&&<InsertTools add={c=>{if(add(c)&&c.kind!=="sticker")show("编辑")}} draw={t=>{chooseTool(t);show("");setMulti(false);select("")}}/>}
- {panel==="蓝图"&&<><button onClick={()=>setSavingRecipe(true)}>保存为工作流</button><button onClick={()=>readCurrentBlueprint(p)}>读取当前蓝图</button>{io}</>}
+ {panel==="蓝图"&&<><button onClick={()=>setSavingRecipe(true)}>另存为工作流</button><button onClick={()=>readCurrentBlueprint(p)}>读取当前蓝图</button>{io}</>}
  {panel==="布局"&&<>
   {mode==="人生树"&&!tree&&<button onClick={()=>shape(true,cards.map(c=>({...c,branch:{part:c.parent?"叶子":"种子",manual:{x:c.x,y:c.y}}})))}>启用自然树形 · 保留位置</button>}
   <p>切换会自动排列，可撤销。时间轴按日期排序，未填写日期的卡片排在最后。</p>
@@ -926,8 +1024,9 @@ function Editor({storage}:{storage:string}){
  <button onClick={()=>act(()=>{localStorage.setItem("lw.axis.style",JSON.stringify(s));msg("已应用到横向主时间线")})}>应用到横向主线（保持直线）</button><button onClick={()=>{localStorage.removeItem("lw.axis.style");msg("已恢复默认线条")}}>恢复主线默认</button><Link to="/timeline">查看时间线 ↗</Link>
  </>}
  </aside>}
- {ghost&&<span style={{position:"fixed",left:ghost.x,top:ghost.y,zIndex:99,pointerEvents:"none",fontSize:28}}>{drag.current?.add?.icon}</span>}
- {viewMode!=="edit"&&<div className="canvas-mode-bar" data-studio-mode-switch role="group" aria-label="切换画布模式" style={{top:62}}><button type="button" data-switch-studio-mode="overview" aria-pressed={viewMode==="overview"} onClick={()=>enterCanvasMode("overview")}>全览</button><button type="button" data-switch-studio-mode="presentation" aria-pressed={viewMode==="presentation"} onClick={()=>enterCanvasMode("presentation")}>演示</button>
+ <span ref={materialGhost} hidden aria-hidden="true" data-studio-material-preview
+  style={{position:"fixed",left:0,top:0,zIndex:99,pointerEvents:"none",fontSize:28}}/>
+ {viewMode!=="edit"&&<div className="canvas-mode-bar" data-studio-mode-switch role="group" aria-label="切换画布模式" style={{top:62}}><button type="button" data-switch-studio-mode="overview" aria-pressed={viewMode==="overview"} onClick={()=>enterCanvasMode("overview")}>看全画布</button><button type="button" data-switch-studio-mode="presentation" aria-pressed={viewMode==="presentation"} onClick={()=>enterCanvasMode("presentation")}>展示作品</button>
    {viewMode==="presentation"&&<button onClick={()=>setLibraryOpen(true)}>艺术轴方案库</button>}</div>}
  {libraryOpen&&<ArtLibrary {...artLibrary} close={()=>setLibraryOpen(false)} select={entry=>{setLibraryOpen(false);setArtRef(entry.refId)}}/>}
  {selectedArt&&<ArtDesk key={selectedArt.refId} source={selectedArt} events={[]} important={[]}

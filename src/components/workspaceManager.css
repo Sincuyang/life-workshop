@@ -1,0 +1,40 @@
+.workspace-manager[role=dialog] {
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr) auto;
+  height: min(720px, calc(100dvh - 32px));
+}
+.workspace-body {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(200px, 27%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.workspace-body > *, .workspace-body :is(input, select) { min-width: 0; }
+.workspace-body :is(input, select):focus-visible { outline: 2px solid hsl(var(--primary)); }
+.workspace-back, .workspace-selected { display: none; }
+.workspace-manager .workspace-footer { padding: 8px 16px; }
+.workspace-body .workspace-column > span { display: none; }
+@media (max-width: 759px), (max-height: 530px) {
+  .workspace-manager[role=dialog] { height: calc(100dvh - 16px); }
+  .workspace-manager .workspace-header { padding: 4px 52px 4px 12px; }
+  .workspace-header h2 { min-height: 44px; font-size: 16px; }
+  .workspace-header p { display: none; }
+  .workspace-manager[role=dialog] > button:last-child { top: 4px; right: 4px; width: 44px; height: 44px; }
+  .workspace-body { grid-template-columns: minmax(0,1fr); }
+  .workspace-back { display: flex; align-items: center; flex: none; gap: 2px; min-height: 44px; font-size: 14px; color: hsl(var(--primary)); }
+  .workspace-selected { display: block; }
+  .workspace-manager[data-detail=true] :is(.workspace-title,.workspace-body > aside),
+  .workspace-manager[data-detail=false] .workspace-detail { display: none; }
+  .workspace-body > * { padding: 12px; overscroll-behavior: contain; }
+  .workspace-manager .workspace-body :is(input,select,button),
+  .workspace-manager .workspace-footer button { min-height: 44px; font-size: 14px; }
+  .workspace-body .workspace-column, .workspace-body .workspace-new-column {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto auto;
+    gap: 6px;
+  }
+  .workspace-body .workspace-new-column { grid-template-columns: minmax(0,1fr) auto; }
+  .workspace-body :is(.workspace-column,.workspace-new-column) input { grid-column: 1 / -1; width: 100%; }
+  .workspace-body .workspace-column button { display: grid; place-items: center; min-width: 44px; }
+  .workspace-manager .workspace-footer { padding: 4px 12px; }
+}

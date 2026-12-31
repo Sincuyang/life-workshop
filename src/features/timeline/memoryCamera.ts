@@ -76,34 +76,64 @@ const distance = (a:Point,b:Point) => Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
 export function bindMemoryGestures(el: HTMLElement, camera: MemoryCamera, paint: ()=>void) {
   const pointers = new Map<number,Point>();
   let origin:Point, last:Point, stamp=0, speed=0, dist=0, zoom=0, anchor=0;
-  let direction: "x"|"y"|null=null, dragged=false, frame=0, draw=0;
+  let direction: "x"|"y"|null=null, dragged=false, frame:number|undefined, draw=0;
+  let pressed:Element|null=null;
+  let left=0, top=0;
   const redraw = () => {
     if (!draw) draw = requestAnimationFrame(()=>{draw=0;paint();});
   };
-  function stop() { cancelAnimationFrame(frame); speed=0; }
+  function releaseCard(){
+    pressed?.removeAttribute("data-pressed");
+    pressed=null;
+  }
+  function stop() {
+    if(frame!==undefined)cancelAnimationFrame(frame);
+    frame=undefined;
+    speed=0;
+  }
   function cancel() {
-    stop();pointers.clear();direction=null;
+    stop();releaseCard();pointers.clear();direction=null;
     el.classList.remove("moving");
   }
-  function begin() {
+  function begin(time:number) {
     const [a,b] = pointers.values();
-    origin=last=a; stamp=performance.now();speed=0;direction=null;
+    origin=last=a; stamp=time;speed=0;direction=null;
     if (b) {
+      releaseCard();
+      el.classList.add("moving");
       dragged=true;dist=distance(a,b);zoom=camera.lens.zoom;
       anchor=inverse((a.x+b.x)/2,camera.lens,camera.m.width);
       for(const id of pointers.keys()) el.setPointerCapture(id);
     }
   }
-  const point = (e:PointerEvent) => {
-    const rect=el.getBoundingClientRect();
-    return {x:e.clientX-rect.left,y:e.clientY-rect.top};
-  };
+  const point = (e:PointerEvent) => ({x:e.clientX-left,y:e.clientY-top});
   function down(e:PointerEvent) {
     if(e.button!==0||pointers.size>=2)return;
+    if(!pointers.size){
+      // A touch that catches a moving photo should never open its detail dialog.
+      dragged=frame!==undefined;
+      const rect=el.getBoundingClientRect();
+      left=rect.left;top=rect.top;
+      if(!dragged && e.target instanceof Element){
+        pressed=e.target.closest(".mw-anchor");
+        pressed?.setAttribute("data-pressed","");
+      }
+      const row=camera.rowAt(e.clientY-top);
+      if(row!==camera.active){camera.activate(row);redraw();}
+    }
     stop();
-    const p=point(e);
-    if(!pointers.size){dragged=false;camera.activate(camera.rowAt(p.y));redraw();}
-    pointers.set(e.pointerId,p);begin();
+    pointers.set(e.pointerId,point(e));begin(e.timeStamp);
+  }
+  function pan(a:Point,time:number) {
+    if(!direction)return;
+    const delta=a[direction]-last[direction];
+    if(!delta)return;
+    // Use input time, not the intervals at which a busy UI thread dispatched moves.
+    const dt=Math.max(1,time-stamp);
+    const weight=1-Math.exp(-dt/29);
+    speed=clamp(speed+(delta/dt-speed)*weight,-3,3);
+    stamp=time;last=a;
+    if(camera.pan(delta,direction==="y"))redraw();
   }
   function move(e:PointerEvent) {
     if(!pointers.has(e.pointerId))return;
@@ -117,27 +147,37 @@ export function bindMemoryGestures(el: HTMLElement, camera: MemoryCamera, paint:
       const dx=Math.abs(a.x-origin.x),dy=Math.abs(a.y-origin.y);
       const delta=Math.max(dx,dy);
       if(delta<7 || (camera.m.wall && delta<14 && delta<Math.min(dx,dy)*1.25))return;
+      releaseCard();
       direction=camera.m.wall && dy>dx?"y":"x";
       dragged=true;el.setPointerCapture(e.pointerId);el.classList.add("moving");
     }
-    const now=performance.now(), delta=a[direction]-last[direction];
-    speed=clamp(.35*speed+.65*delta/Math.max(1,now-stamp),-3,3);
-    stamp=now;last=a;
-    camera.pan(delta,direction==="y");redraw();
+    pan(a,e.timeStamp);
   }
   function end(e:PointerEvent) {
     if(!pointers.delete(e.pointerId))return;
+    releaseCard();
     if(e.type==="pointercancel"){cancel();return;}
-    if(pointers.size){begin();return;}
+    if(pointers.size){begin(e.timeStamp);return;}
     el.classList.remove("moving");
-    if(!direction || performance.now()-stamp>=85 || Math.abs(speed)<.05 || matchMedia("(prefers-reduced-motion:reduce)").matches)return;
+    pan(point(e),e.timeStamp);
+    if(!direction || e.timeStamp-stamp>=85 || Math.abs(speed)<.12 ||
+      document.hidden || matchMedia("(prefers-reduced-motion:reduce)").matches)return;
     const vertical=direction==="y";
     let then=performance.now();
     function glide(t:number) {
-      const f=Math.exp(-clamp(t-then,0,50)/270);then=t;
-      const moved=camera.pan(speed*270*(1-f),vertical);
-      speed*=f;paint();
-      if(moved&&Math.abs(speed)>.012)frame=requestAnimationFrame(glide);
+      const dt=t-then;
+      if(document.hidden || dt>120)return stop();
+      // RAF can refer to a frame that started before pointerup. Zero elapsed
+      // time is not an edge hit. Wait for a frame with real travel.
+      if(dt>0){
+        then=t;
+        const decay=270, factor=Math.exp(-dt/decay);
+        if(!camera.pan(speed*decay*(1-factor),vertical))return stop();
+        speed*=factor;
+        paint();
+        if(frame===undefined || Math.abs(speed)<.025)return stop();
+      }
+      frame=requestAnimationFrame(glide);
     }
     frame=requestAnimationFrame(glide);
   }
@@ -158,10 +198,16 @@ export function bindMemoryGestures(el: HTMLElement, camera: MemoryCamera, paint:
   const controller=new AbortController(),signal=controller.signal;
   el.addEventListener("pointerdown",down,{signal});
   el.addEventListener("pointermove",move,{signal});
+  el.addEventListener("lostpointercapture",e=>{
+    // Capture moving from a child card to the stage is part of a normal drag.
+    if(e.target===el && pointers.has(e.pointerId))cancel();
+  },{signal});
   el.addEventListener("wheel",wheel,{passive:false,signal});
   el.addEventListener("click",click,{capture:true,signal});
   window.addEventListener("pointerup",end,{signal});
   window.addEventListener("pointercancel",end,{signal});
   window.addEventListener("blur",cancel,{signal});
+  window.addEventListener("pagehide", cancel, {signal});
+  document.addEventListener("visibilitychange", cancel, {signal});
   return { stop:cancel, dispose:()=>{controller.abort();cancel();cancelAnimationFrame(draw);} };
 }

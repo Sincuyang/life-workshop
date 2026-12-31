@@ -2,11 +2,12 @@ import "./home.css";
 import {ProfilePanel} from "../components/ProfilePanel";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, FileText, ImagePlus, PencilLine, Plus } from "lucide-react";
+import { ArrowRight, Link2, ChevronLeft, ChevronRight, FileText, ImagePlus, PencilLine, Plus } from "lucide-react";
 import { useAppStore } from "../store";
 import { useTodayKey } from "../lib/useTodayKey";
 import { buildHome, type Plan } from "../lib/home";
 import { AgendaReview, type AgendaTab } from "../components/AgendaReview";
+import { AgendaSwipe } from "../components/AgendaSwipe";
 import { countdownFor, importantKindLabels, importantPriorityLabels } from "../importantEvents";
 import { specialEventTypeMeta } from "../features/timeline/specialEvents";
 import { Button } from "../components/ui/button";
@@ -23,7 +24,7 @@ export function DashboardPage() {
   const { moments, memories, recent, plans, scoped, covers } = home;
   // Global reminders and collection events have separate ID spaces.
   const reminders = useMemo(() => new Map(importantEvents.map(item => [item.id, item])), [importantEvents]);
-  const eventTypes = useMemo(() => new Map(scoped.map(item => [item.id, item.eventType])), [scoped]);
+  const planEvents = useMemo(() => new Map(scoped.map(item => [item.id, item])), [scoped]);
   const [index, setIndex] = useState<number | null>(null);
   const [importantId, setImportantId] = useState<string | null>(null);
   const [agenda, setAgenda] = useState<AgendaTab | null>(null);
@@ -81,7 +82,7 @@ export function DashboardPage() {
       const added = results.filter(r => r.status === "added").length;
       const reused = results.filter(r => r.status === "reused").length;
       const incomplete = results.length - added - reused;
-      setNotice(`资料库新增 ${added} 张，复用 ${reused} 张`);
+      setNotice(`资料库新增 ${added} 张，复用 ${reused} 张，未创建事件`);
       if (incomplete) setError(`${incomplete} 张未完成，请在资料库的「导入整理」查看并重试。`);
     } catch {
       setError("照片导入失败，请检查可用空间和资料库后重试。");
@@ -107,13 +108,15 @@ export function DashboardPage() {
   function renderPlan(plan: Plan) {
     const count = countdownFor(plan,today);
     const reminder = plan.global ? reminders.get(plan.id) : undefined;
-    const type = plan.global ? undefined : eventTypes.get(plan.id);
+    const event = plan.global ? undefined : planEvents.get(plan.id);
+    const type = event?.eventType;
     const kind = reminder?.kind ?? type;
     const coloredKind = kind === "normal" || kind === "custom" ? undefined : kind;
     const label = kind === "deadline" ? "DDL" : reminder ? importantKindLabels[reminder.kind]
       : type && type !== "normal" ? specialEventTypeMeta[type]?.label : undefined;
     const priority = reminder && importantPriorityLabels[reminder.priority];
-    return <button data-plan data-kind={coloredKind} key={String(plan.global)+plan.id} className="flex w-full items-center gap-3 py-3 text-left hover:bg-muted"
+    return <AgendaSwipe key={String(plan.global)+plan.id} event={event} reminder={reminder}>
+      <button data-plan data-kind={coloredKind} className="flex w-full items-center gap-3 py-3 text-left hover:bg-muted"
       onClick={() => { setAgenda(null); if (plan.global) setImportantId(plan.id); else openRecord(plan.id); }}>
       <span className="home-day"><span>{Number(plan.startDate.slice(5,7))}月</span><b>{plan.startDate.slice(8)}</b></span>
       <span className="home-plan-details min-w-0 flex-1"><strong className="block truncate text-sm font-medium">{plan.title}</strong>
@@ -127,7 +130,8 @@ export function DashboardPage() {
         {priority && <span className="mb-1 block font-semibold" title={priority.hint}>{priority.label}<span className="sr-only"> {priority.hint}</span></span>}
         {count.phase === "ongoing" ? plan.startDate === today ? "今天" : "进行中" : "还有 " + count.number + " 天"}
       </span>
-    </button>;
+      </button>
+    </AgendaSwipe>;
   }
 
   return <div data-home className="home-surface scrollbar-thin h-full overflow-auto">
@@ -140,18 +144,20 @@ export function DashboardPage() {
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[30px] sm:leading-10">今天，想记住什么？</h1>
         </div>
-        <div className="home-actions">
+        <div className="home-actions flex-wrap">
           <div className="flex">
             <Button className="h-11 rounded-l-xl rounded-r-none border border-r-0 bg-card px-3 text-foreground hover:bg-accent" data-add-photos
               disabled={busy} onClick={() => picker.current?.click()}>
-              <ImagePlus size={18}/>添加照片
+              <ImagePlus className="hidden sm:block" size={18}/>照片记录
             </Button>
             <Button className="h-11 w-11 rounded-l-none rounded-r-xl border bg-card p-0 text-foreground hover:bg-accent"
-              aria-label="更多照片与素材操作" title="仅存资料库或关联已有素材" disabled={busy} onClick={() => {
+              aria-label="关联已有素材" title="关联已有素材" disabled={busy} onClick={() => {
                 setTarget(""); setAssetId(""); setError(""); setLinkError(""); setNotice(""); setOptionsOpen(true);
-              }}><ChevronDown size={17}/></Button>
+              }}><Link2 size={17}/></Button>
           </div>
-          <Button className="h-11 rounded-xl" onClick={openCreateEvent}><PencilLine size={17}/>写一条</Button>
+          <Button data-only-import variant="secondary" className="h-11 rounded-xl" disabled={busy}
+            title="仅存入资料库，不创建事件" onClick={() => libraryPicker.current?.click()}>仅入库</Button>
+          <Button data-write-record className="h-11 rounded-xl" onClick={openCreateEvent}><PencilLine className="hidden sm:block" size={17}/>写一条</Button>
           <input ref={picker} type="file" hidden accept="image/*" multiple onChange={e => void choosePhotos(e.currentTarget)}/>
           <input ref={libraryPicker} data-home-import type="file" hidden accept="image/*" multiple onChange={e => void choosePhotos(e.currentTarget,true)}/>
         </div>
@@ -259,14 +265,9 @@ export function DashboardPage() {
     </div>
     <Dialog open={optionsOpen} onOpenChange={open => { if (!busy) setOptionsOpen(open); }}>
       <DialogContent className="home-surface max-h-[90dvh] overflow-y-auto rounded-2xl p-5">
-        <DialogTitle className="pr-8">照片与素材</DialogTitle>
-        <DialogDescription className="mt-1 break-words">{workspace?.name} / {collection?.name}</DialogDescription>
-        <Button variant="secondary" disabled={busy} className="my-4 h-11 w-full rounded-xl" onClick={() => {
-          setOptionsOpen(false);
-          libraryPicker.current?.click();
-        }}><ImagePlus size={18}/>仅将本机照片存入资料库</Button>
+        <DialogTitle className="pr-8">关联已有素材</DialogTitle>
+        <DialogDescription className="my-3 break-words">{workspace?.name} / {collection?.name} · 将资料库素材添加到一条已有记录。</DialogDescription>
         <div className="space-y-3 border-t pt-4 text-sm">
-          <h3 className="font-semibold">关联已有素材</h3>
           {!scoped.length ? <p>当前栏目还没有记录，请先写一条。</p> : !assets.length ?
             <p>资料库中还没有素材。</p> : <>
             <label className="block">当前栏目中的记录

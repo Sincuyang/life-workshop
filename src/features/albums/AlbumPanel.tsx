@@ -1,15 +1,16 @@
 import { hiddenEvent } from "../../lib/eventPolicy";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { liveQuery } from "dexie";
 import { ArrowLeft, Images, ListOrdered, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { useAppStore } from "../../store";
 import { active } from "../../lib/memory/schema";
-import { albumPhotos, coverOf, createAlbum, editAlbum, readShelf, restoreAlbum, trashAlbum,
+import { albumPhotos, createAlbum, editAlbum, readShelf, restoreAlbum, trashAlbum,
   type Container, type Shelf } from "../../lib/memory/albumRepository";
 import { createTimeline, editTimeline, restoreTimeline, timelineItems, trashTimeline } from "../../lib/memory/timelineRepository";
 import { labelsFor } from "../../lib/memory/tagRepository";
 import { AlbumDetail } from "./AlbumDetail";
+import { describeRule } from "./AlbumRules";
 import { AlbumEditor, field, type Run } from "./AlbumEditor";
 import { Thumb } from "./AlbumPicker";
 import { Connections, TimelinePanel } from "./TimelinePanel";
@@ -52,13 +53,26 @@ function WorkspaceShelf({initialAssetIds,onClose,space}:Props & {space:string}) 
   };
   function open(page:Tab,next=""){setTab(page);setId(next);setQuery("");}
   const item=(tab==="albums"?data?.albums:data?.timelines)?.find(row=>row.id===id&&active(row));
-  const initial=pending.filter(assetId=>data?.originals.some(a=>a.id===assetId));
+  const initial=useMemo(()=>{
+    if(!pending.length || !data)return [];
+    const available=new Set(data.originals.map(a=>a.id));
+    return pending.filter(id=>available.has(id));
+  },[pending,data]);
+  const summaries=useMemo(()=>{
+    if(!data || tab!=="albums" || id)return;
+    return new Map(data.albums.filter(active).map(album=>{
+      const rows=albumPhotos(data,album);
+      const cover=(rows.find(p=>p.asset.id===album.coverAssetId) ?? rows[0])?.asset;
+      const source=album.rule && (album.rule.kind==="smart"?"智能相册 · ":"")+describeRule(album.rule,data);
+      return [album.id,{cover,count:rows.length,source}];
+    }));
+  },[data,tab,id]);
   const list:Container[]=!data?[]:tab==="trash"?[...data.albums,...data.timelines].filter(r=>r.deletedAt):
     tab==="albums"?data.albums.filter(active):data.timelines.filter(active);
   const visible=list.filter(row=>{
     if(!query.trim() || !data)return true;
     const labels=labelsFor(data,{type:"sortMode" in row?"album":"timeline",id:row.id});
-    return [row.name,row.description,...labels.map(t=>t.displayName)].join(" ").toLowerCase().includes(query.trim().toLowerCase());
+    return [row.name,row.description,summaries?.get(row.id)?.source,...labels.map(t=>t.displayName)].join(" ").toLowerCase().includes(query.trim().toLowerCase());
   });
   return <div data-album-panel ref={scroller} className="h-full min-h-0 min-w-0 flex-1 overflow-y-auto bg-background text-foreground">
     <div className="mx-auto max-w-[1360px] px-3 pt-3 sm:px-6 lg:px-8" style={{paddingBottom:"calc(96px + env(safe-area-inset-bottom))"}}>
@@ -76,7 +90,7 @@ function WorkspaceShelf({initialAssetIds,onClose,space}:Props & {space:string}) 
               onClick={()=>setEditor({kind:tab==="albums"?"album":"timeline"})}><Plus size={16}/>{tab==="albums"?"新建相册":"新建时间线"}</Button>}
           </div>
           <p className="mt-3 max-w-2xl text-sm leading-6">{tab==="trash"?"仅回收相册和时间线。恢复时只保留仍有效的关联。":
-            tab==="albums"?"把散落的照片和视频放在一起。同一份素材可以在不同相册里拥有不同的位置。":
+            tab==="albums"?"手动整理照片和视频，或按条件、时间线自动收录。同一份素材可以放进多个相册。":
               "跨栏目挑选事件，按自己的顺序讲述。这里的顺序不会改动原来的日期。"}</p>
           <p className="mt-2 text-xs leading-5 text-muted-foreground">仅保存在本机。新增后，当前版本会暂停云同步，请用完整备份保存。</p>
         </div>}
@@ -131,18 +145,20 @@ function WorkspaceShelf({initialAssetIds,onClose,space}:Props & {space:string}) 
                       onClick={()=>void run(()=>album?restoreAlbum(space,row):restoreTimeline(space,row),"已恢复")}>
                       <RotateCcw size={16}/>恢复</Button></article>;
                   const entries=album?[]:timelineItems(data,row).filter(r=>!hiddenEvent(r.event));
+                  const summary=summaries?.get(row.id);
                   return <button key={row.id} type="button" className="min-w-0 overflow-hidden rounded-2xl border bg-card text-left transition-shadow hover:shadow-md"
                     data-open-album={album?row.id:undefined} data-open-timeline={album?undefined:row.id} onClick={()=>open(tab,row.id)}>
-                    {album?<div className="aspect-[16/10]"><Thumb asset={coverOf(data,row)}/></div> :
+                    {album?<div className="aspect-[16/10]"><Thumb asset={summary?.cover}/></div> :
                       <div className="grid min-h-28 content-start gap-2 bg-secondary p-4"><ListOrdered size={19} className="text-primary"/>
                         {entries.slice(0,2).map(({event})=><span key={event.id} className="truncate text-sm">{event.date} · {event.title}</span>)}</div>}
                     <div className="grid gap-1 p-4"><h3 className="truncate font-semibold">{row.name}</h3>
-                      <p className="truncate text-sm text-muted-foreground">{album?albumPhotos(data,row).length+" 份素材":entries.length+" 条事件"}{tags.map(tag=>" · #"+tag.displayName)}</p></div>
+                      {summary?.source && <p className="truncate text-xs font-medium text-primary" title={summary.source}>{summary.source}</p>}
+                      <p className="truncate text-sm text-muted-foreground">{album?summary?.count+" 份素材":entries.length+" 条事件"}{tags.map(tag=>" · #"+tag.displayName)}</p></div>
                   </button>;
                 })}
               </div>}
           </>}
-        {editor && <AlbumEditor kind={editor.kind} item={editor.item} count={!editor.item&&editor.kind==="album"?initial.length:0}
+        {editor && <AlbumEditor shelf={data} kind={editor.kind} item={editor.item} count={!editor.item&&editor.kind==="album"?initial.length:0}
           close={()=>setEditor(undefined)} save={async(info,mode)=>{
             if(editor.item) {
               if("sortMode" in editor.item)await editAlbum(space,editor.item,info,mode);

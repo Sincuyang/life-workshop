@@ -1,0 +1,43 @@
+.agenda-swipe {
+  position: relative;
+  overflow: clip;
+}
+.agenda-swipe-face {
+  position: relative;
+  z-index: 1;
+  background: hsl(var(--card));
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  transform: translateX(var(--agenda-offset, 0px));
+}
+.agenda-swipe[data-open=true] { --agenda-offset: -76px; }
+.agenda-swipe-face:has([data-agenda-toggle]) :is([data-plan], .agenda-review-head) { padding-inline-end: 44px; }
+.agenda-swipe :is([data-agenda-toggle], [data-agenda-delete]) {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+}
+.agenda-swipe [data-agenda-toggle] {
+  width: 44px;
+  height: 44px;
+  top: calc(50% - 22px);
+  color: hsl(var(--muted-foreground));
+}
+[data-review-row] [data-agenda-toggle] { top: 0; }
+.agenda-swipe [data-agenda-toggle]:is(:hover, :active) { background: hsl(var(--secondary)); }
+.agenda-swipe [data-agenda-delete] {
+  top: 4px;
+  bottom: 4px;
+  gap: 5px;
+  background: hsl(var(--destructive));
+  color: hsl(var(--card));
+  font-size: 14px;
+  font-weight: 600;
+}
+.agenda-swipe :is(button, input):focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .agenda-swipe:not([data-sliding]) .agenda-swipe-face { transition: transform 180ms ease-out; }
+}

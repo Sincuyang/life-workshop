@@ -16,27 +16,35 @@ let revision = 0;
 // A store snapshot alone can retain an event revoked in another tab. Only
 // intersect the active playback selection with current database rows. Do not
 // widen the caller's scope or keep stale details when a read fails.
+const historical = (row: TimelineEvent, today: string) => eventPolicy(row,today).history;
 export function usePlaybackHistory(scope: TimelineEvent[], today: string, enabled = true) {
-  const [checked, setChecked] = useState<Map<string, TimelineEvent>>();
+  return useCheckedEvents(scope,today,enabled,historical).rows;
+}
+
+export function useCheckedEvents(scope: TimelineEvent[], today: string, enabled: boolean, eligible: typeof historical) {
+  const [checked, setChecked] = useState<{key:string; rows: Map<string, TimelineEvent> | null}>();
   const key = useMemo(() => JSON.stringify(enabled
-    ? scope.filter(e => eventPolicy(e,today).history).map(e => e.id) : []), [scope,today,enabled]);
+    ? scope.filter(e => eligible(e,today)).map(e => e.id) : []), [scope,today,enabled,eligible]);
   useEffect(() => {
     const ids: string[] = JSON.parse(key);
     if (!ids.length) { setChecked(undefined); return; }
     const sub = liveQuery(() => db.events.bulkGet(ids)).subscribe({
       next(rows) {
-        setChecked(new Map(rows.flatMap(e => e && eventPolicy(e,today).history ? [[e.id,e] as const] : [])));
+        setChecked({key,rows:new Map(rows.flatMap(e => e && eligible(e,today) ? [[e.id,e] as const] : []))});
       },
-      error() { setChecked(undefined); },
+      error() { setChecked({key,rows:null}); },
     });
     return () => sub.unsubscribe();
-  }, [key,today]);
-  return useMemo(() => enabled && checked ? scope.filter(row => {
-    const current = checked.get(row.id);
+  }, [key,today,eligible]);
+  const verified = checked?.key===key ? checked.rows : undefined;
+  const rows = useMemo(() => enabled && verified ? scope.filter(row => {
+    const current = verified.get(row.id);
     return current && current.collectionId === row.collectionId && current.workspaceId === row.workspaceId &&
-      current.updatedAt === row.updatedAt && current.date === row.date && eventPolicy(row,today).history &&
-      eventPolicy(current,today).history;
-  }) : [], [checked,scope,enabled,today]);
+      current.updatedAt === row.updatedAt && current.date === row.date &&
+      current.occurrenceStatus === row.occurrenceStatus && current.archivePolicy === row.archivePolicy &&
+      eligible(row,today) && eligible(current,today);
+  }) : [], [verified,scope,enabled,today,eligible]);
+  return { rows, ready:key==="[]" || !!verified, failed:verified===null };
 }
 
 // A different tab may import an original after the store has booted. Re-check

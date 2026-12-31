@@ -1,0 +1,60 @@
+.journal-month-pick {
+  padding: 0 10px;
+  height: 28px;
+  border-radius: 10px;
+  color: hsl(var(--primary));
+  background: hsl(var(--accent));
+  font-size: 12px;
+}
+.journal-day b.journal-date-check {
+  width: 16px;
+  height: 16px;
+  right: 2px;
+  bottom: 2px;
+  border: 1px solid hsl(var(--primary) / .6);
+  color: hsl(var(--primary-foreground));
+}
+.journal-day[aria-pressed=mixed] { box-shadow:inset 0 0 0 2px hsl(var(--primary)) }
+.journal-day[aria-pressed=mixed] img { padding:2px }
+.journal-day:not([aria-pressed=false]) b.journal-date-check {
+  background: hsl(var(--primary));
+  box-shadow: 0 0 0 1px hsl(var(--card));
+}
+.journal-date-check svg { width: 12px; height: 12px; stroke-width: 3 }
+[data-calendar-selection].journal-delete-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(520px, 96vw);
+  max-height: min(88dvh, 760px);
+  padding: 18px;
+}
+.journal-tools { flex-wrap: wrap; row-gap: 0 }
+.journal-tools .age-entry { margin-inline-start: auto }
+.journal-record-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px }
+/* Keep the 44px hit area, with the visible surface matching the 36px age button. */
+.journal-record-buttons button {
+  height: 44px;
+  min-width: 44px;
+  padding: 0 9px;
+  border-block: 4px solid transparent;
+  background-clip: padding-box;
+  border-radius: 12px;
+  gap: 4px;
+  font-size: 12px;
+}
+@media (max-width: 540px) {
+  .journal-tools .journal-modes button { padding-inline: 8px; font-size: 13px }
+  .journal-tools .journal-modes svg { display: none }
+  .journal-tools .age-entry, .journal-record-buttons button { padding-inline: 7px }
+  .journal-record-buttons:has([data-journal-write-today]) { flex: 1 0 auto; justify-content: flex-end }
+}
+@media (max-width: 380px) {
+  .journal-record-buttons [data-calendar-multi] svg, .journal-record-buttons .journal-write-label { display: none }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .journal-tools .age-entry { margin-inline-start: 0 }
+  .journal-record-buttons button { flex: 1 0 auto; padding-inline: 6px }
+  [data-calendar-selection].journal-delete-list { width: min(660px, 94vw); max-height: 94dvh; gap: 6px; padding: 10px 16px }
+  .journal-delete-list [id] { font-size: 14px }
+}

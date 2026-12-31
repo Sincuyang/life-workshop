@@ -1,0 +1,50 @@
+[data-lw-dialog][data-batch-organize] {
+  display:flex; flex-direction:column; max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  width:min(500px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  font-size:14px;
+}
+[data-batch-organize] .bo-heading {padding:16px 58px 12px 16px}
+[data-batch-organize] .bo-sections {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px;
+  background:hsl(var(--muted)); border-radius:14px; margin:0 16px; padding:3px;
+}
+[data-batch-organize] .bo-sections button {
+  display:flex; align-items:center; justify-content:center; gap:5px; border-radius:11px;
+  min-height:44px; font-size:13px; color:hsl(var(--muted-foreground)); font-weight:500;
+}
+[data-batch-organize] .bo-sections [aria-pressed=true] {
+  background:hsl(var(--card)); color:hsl(var(--primary)); box-shadow:0 1px 4px hsl(var(--foreground) / .08);
+}
+[data-batch-organize] .bo-sections span {color:hsl(var(--primary)); font-weight:700; font-variant-numeric:tabular-nums}
+[data-batch-organize] .bo-body {
+  min-height:0; min-width:0; overflow:auto; padding:12px 16px 16px; overscroll-behavior:contain;
+}
+[data-batch-organize] .bo-body p {font-size:13px; color:hsl(var(--muted-foreground)); line-height:1.6; margin-bottom:8px}
+[data-batch-organize] .bo-option {
+  display:flex; align-items:center; min-height:48px; gap:10px; padding:8px 4px;
+  border-bottom:1px solid hsl(var(--border)); cursor:pointer;
+}
+[data-batch-organize] .bo-option strong {font-weight:500; flex:1; min-width:0; overflow-wrap:anywhere}
+[data-batch-organize] .bo-option:has(:checked) strong {color:hsl(var(--primary))}
+[data-batch-organize] .bo-option span {font-size:12px; color:hsl(var(--muted-foreground))}
+[data-batch-organize] input[type=checkbox] {width:19px; height:19px; flex:none}
+[data-batch-organize] .bo-field {display:grid; gap:6px; margin-bottom:8px; font-weight:500}
+[data-batch-organize] .bo-body h3 {font-weight:500; padding-top:8px}
+[data-batch-organize] .bo-body :is(input:not([type=checkbox]),select) {
+  font-size:16px; font-weight:400; min-height:44px; min-width:0; width:100%; padding:8px 12px;
+  background:hsl(var(--background)); border:1px solid hsl(var(--border)); border-radius:12px;
+}
+[data-batch-organize] .bo-error {padding:4px 16px 8px; font-size:13px; color:hsl(var(--destructive))}
+[data-batch-organize] .bo-actions {
+  display:grid; grid-template-columns:1fr 2fr; gap:10px; padding:12px 16px; border-top:1px solid hsl(var(--border));
+}
+[data-batch-organize] .bo-actions button {height:44px}
+[data-batch-organize] > button:last-child {width:44px; height:44px; top:6px; right:6px}
+@media(max-width:365px) { [data-batch-organize] .bo-sections svg {display:none} }
+@media(max-height:500px) {
+  [data-batch-organize] .bo-heading {display:flex; align-items:center; gap:12px; padding-block:8px}
+  [data-batch-organize] .bo-heading p {margin:0; font-size:12px}
+  [data-batch-organize] .bo-actions {padding-block:6px}
+  [data-batch-organize] .bo-body {padding-block:8px}
+  [data-batch-organize] > button:last-child {top:0}
+}

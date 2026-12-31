@@ -305,7 +305,12 @@ async function applyBackup(backup: BackupPackage, mode: "merge" | "replace") {
   });
   const events = payload.events.map((item) => {
     const id = createId("evt"); eventMap.set(item.id, id);
-    return { ...item, id, workspaceId: workspaceMap.get(item.workspaceId ?? "") ?? collections.find((c) => c.id === collectionMap.get(item.collectionId ?? ""))?.workspaceId ?? workspaces[0].id, collectionId: collectionMap.get(item.collectionId ?? "") ?? collections[0].id, createdAt: now, updatedAt: now };
+    const owner = workspaceMap.get(item.workspaceId ?? "");
+    const column = collectionMap.get(item.collectionId ?? "");
+    // Workspace-level legacy events have no column. Keep that scope when
+    // assigning new IDs, even if the first column belongs to another workspace.
+    return { ...item, id, workspaceId: owner ?? collections.find(c => c.id === column)?.workspaceId ?? workspaces[0].id,
+      collectionId: owner && !item.collectionId ? undefined : column ?? collections[0].id, createdAt: now, updatedAt: now };
   });
   const assets = payload.assets.map((item) => {
     const id = createId("asset"); assetMap.set(item.id, id);

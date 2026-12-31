@@ -1,6 +1,10 @@
 import { hiddenEvent } from "../lib/eventPolicy";
+import { useBrowseEntry } from "../lib/useBrowseEntry";
+import { ImportantEventsDialog } from "../components/ImportantEventsDialog";
+import { BACKUP_VERSION } from "../backup";
+import { loadCloudflareSyncBaseline, loadCloudflareSyncConfig, loadLastCloudflareSyncResult } from "../sync/cloudflare";
 import { memo, useDeferredValue, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Archive, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, CalendarClock, CalendarDays, Camera, Check,
   CheckCircle2, CirclePlus, Clock3, Compass, FileText, Film, FolderHeart, Image as ImageIcon,
@@ -138,6 +142,36 @@ function useExploreViewportVariables() {
   }, []);
 }
 
+function extensionStatus() {
+  const scope = loadCloudflareSyncConfig()?.portableScope;
+  if (!scope) return "扩展同步未开启。";
+  const last = loadLastCloudflareSyncResult();
+  if (last?.status === "conflict") return "扩展同步已开启，上次有冲突，云端状态未确认。";
+  if (last?.status === "synced" && Number.isFinite(Date.parse(last.syncedAt))) {
+    const baseline = loadCloudflareSyncBaseline();
+    if (baseline.portableScope === scope && baseline.syncedAt === last.syncedAt) {
+      return `扩展同步已开启，上次成功于 ${new Date(last.syncedAt).toLocaleString()}，后续更改需再同步。`;
+    }
+  }
+  return "扩展同步已开启，服务支持与云端保存状态未确认。";
+}
+
+function ExploreStorageNote() {
+  const [status, setStatus] = useState(extensionStatus);
+  useEffect(() => {
+    const refresh = () => setStatus(extensionStatus());
+    window.addEventListener("storage", refresh);
+    window.addEventListener("life-workshop:sync-status", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("life-workshop:sync-status", refresh);
+    };
+  }, []);
+  return <>整库备份 v{BACKUP_VERSION} 包含主题和关联，v5 及更早版本不含。{status}</>;
+}
+
+const shortLandscape = () => window.matchMedia("(orientation: landscape) and (max-height: 500px) and (max-width: 1000px)").matches;
+
 export function ExplorePage() {
   const workspaceId = useAppStore(state => state.activeWorkspaceId);
   return <ExploreWorkspace key={workspaceId} workspaceId={workspaceId}/>;
@@ -145,6 +179,7 @@ export function ExplorePage() {
 
 function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
   const navigate = useNavigate();
+  const location = useLocation();
   useExploreViewportVariables();
   const [params, setParams] = useSearchParams();
   const events = useAppStore(state => state.events);
@@ -175,6 +210,13 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
   const [view, setView] = useState<ExploreViewId>("overview");
   const [notice, setNotice] = useState("");
   const [shelf, setShelf] = useState<ExploreShelf>("active");
+  const [planId, setPlanId] = useState<string | null>(null);
+  const { scrollRef } = useBrowseEntry("explore:" + workspaceId, { query, sort, shelf, view }, saved => {
+    setQuery(saved.query);
+    setSort(saved.sort);
+    setShelf(saved.shelf);
+    setView(saved.view);
+  }, !loading && !loadError);
   const [editor, setEditor] = useState<{ mode: "create" | "edit"; themeId?: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [purging, setPurging] = useState<string | null>(null);
@@ -378,12 +420,18 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
   });
 
   function openTheme(id: string) {
-    setParams(id ? { theme: id } : {});
+    setParams(id ? { theme: id } : {}, {
+      state: id && !selectedId ? { exploreOrigin: workspaceId, shelf } : null,
+    });
     setView("overview");
     setNotice("");
     setPreviewMedia(null);
   }
+  function startResults() {
+    if (shortLandscape()) scrollRef.current?.scrollTo(0, 0);
+  }
   function changeShelf(next: ExploreShelf) {
+    startResults();
     setShelf(next);
     if (selectedId) setParams({});
     setView("overview"); setQuery(""); setSort("recent"); setNotice("");
@@ -506,13 +554,13 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
       if (member.collectionId && member.collectionId !== activeCollectionId) await setActiveCollection(member.collectionId);
       navigate(`/studio?board=${encodeURIComponent(member.id)}`); return;
     }
-    navigate("/timeline");
+    if (planById.has(member.id)) setPlanId(member.id);
   }
   function memberAction(member: ExploreMember) {
     if (member.kind === "event") return "打开原记录";
     if (member.kind === "asset") return "在资料库查看";
     if (member.kind === "work") return "在 Studio 打开";
-    return "在时间线查看";
+    return "查看计划详情";
   }
 
   function renderCover(item: ExploreTheme, variant: "card" | "detail") {
@@ -568,8 +616,9 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
   </div>;
 
   if (!theme) {
-    return <div className="home-surface explore-page scrollbar-thin" data-explore-page>
+    return <div ref={scrollRef} className="home-surface explore-page scrollbar-thin" data-explore-page>
       <div className="explore-content">
+        <div className="explore-find">
         <section className="explore-hero">
           <div className="explore-hero-copy">
             <div className="explore-kicker"><Compass size={15}/> EXPLORE <span/> 探索空间</div>
@@ -586,17 +635,20 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
             <div className="explore-art-stamp"><Compass size={24}/><small>wander<br/>collect<br/>remember</small></div>
           </div>
         </section>
-        <div className="explore-preview-banner" role="note"><Sparkles size={15}/><span><strong>本地保存</strong> · 主题及成员关系保存在此浏览器，刷新后仍保留；不会改动、复制或删除任何原始内容。云端同步与备份 v6 尚未接入。</span></div>
+        <div className="explore-preview-banner" role="note"><Sparkles size={15}/><span><strong>本地保存</strong> · 主题及关联保存在本机，不会改动、复制或删除原始内容。<ExploreStorageNote/></span></div>
         {notice && <div className="explore-notice" role="status"><CheckCircle2 size={16}/><span>{notice}</span><button type="button" aria-label="关闭提示" onClick={() => setNotice("")}><X size={15}/></button></div>}
         <div className="explore-shelves" role="tablist" aria-label="主题书架">
           {shelfTabs.map(item => <button type="button" role="tab" aria-selected={shelf === item.id} data-explore-shelf={item.id} key={item.id} onClick={() => changeShelf(item.id)}>{item.label}<span>{item.count}</span></button>)}
         </div>
-        {shelfThemes.length > 0 && <>
-          <div className="explore-toolbar">
+        {shelfThemes.length > 0 &&
+          <div className="explore-toolbar" onChangeCapture={startResults}
+            onClickCapture={e => { if ((e.target as Element).closest("button")) startResults(); }}>
             <label className="explore-search"><Search size={18}/><span className="sr-only">搜索主题</span><input type="search" aria-label="搜索主题" value={query} placeholder="搜索主题、描述或其中的内容…" onChange={event => setQuery(event.target.value)}/>{query && <button type="button" aria-label="清空主题搜索" onClick={() => setQuery("")}><X size={15}/></button>}</label>
             <label className="explore-sort"><span className="sr-only">主题排序</span><select aria-label="主题排序" value={sort} onChange={event => setSort(event.target.value as ExploreSort)}><option value="recent">最近整理</option><option value="name">按名称</option><option value="size">内容最多</option></select></label>
             <span className="explore-result-count" aria-live="polite">{deferredQuery ? `${filteredThemes.length} 个匹配主题` : `${shelfThemes.length} 个主题 · ${totalMembers} 次有效关联`}</span>
-          </div>
+          </div>}
+        </div>
+        {shelfThemes.length > 0 && <>
           {filteredThemes.length === 0 ? <EmptyNote icon={<SearchX size={34}/>} title="没有找到相关的主题" action={<Button variant="secondary" onClick={() => setQuery("")}>清空搜索</Button>}>
             没有匹配「{query.trim()}」的主题。可以试试主题名称、一段描述，或其中有效内容的名称。
           </EmptyNote> : <section className="explore-theme-grid" aria-label="我的主题">
@@ -631,10 +683,13 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
   const detailCover = theme.cover ?? uniqueExploreMembers(theme.members).find(member => visualFor(member));
   const detailCoverVisual = detailCover ? visualFor(detailCover) : null;
 
-  return <div className="home-surface explore-page scrollbar-thin" data-explore-page data-explore-theme-open={theme.id} data-explore-state={theme.deletedAt ? "trash" : theme.archivedAt ? "archived" : "active"}>
+  return <div ref={scrollRef} className="home-surface explore-page scrollbar-thin" data-explore-page data-explore-theme-open={theme.id} data-explore-state={theme.deletedAt ? "trash" : theme.archivedAt ? "archived" : "active"}>
     <div className="explore-content explore-detail-content">
       <div className="explore-detail-top">
-        <button type="button" className="explore-back" onClick={() => openTheme("")}><ArrowLeft size={17}/>全部主题</button>
+        <button type="button" className="explore-back" onClick={() => {
+          if (location.state?.exploreOrigin === workspaceId && location.state.shelf === shelf) navigate(-1);
+          else openTheme("");
+        }}><ArrowLeft size={17}/>全部主题</button>
         <div className="explore-detail-actions">
           {themeInTrash ? <>
             <Button data-restore-theme onClick={() => void restoreTheme()}><RotateCcw size={16}/><span>恢复主题</span></Button>
@@ -647,6 +702,7 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
           </>}
         </div>
       </div>
+      <div className="explore-theme-controls">
       <section className={`explore-detail-hero explore-tone-${toneFor(theme.id)}`}>
         <div className="explore-detail-cover">{renderCover(theme, "detail")}</div>
         <div className="explore-detail-shade"/>
@@ -663,11 +719,12 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
       {theme.archivedAt && !themeInTrash && <div className="explore-state-banner is-archived" data-theme-archived-note role="status"><Archive size={18}/><div><strong>这个主题已归档</strong><p>归档只是暂时收起，成员关系和原件都保留。可以在右上角取消归档，继续回到主题大厅查看。</p></div></div>}
       {invalidMembers.length > 0 && <div className="explore-state-banner is-invalid" data-theme-invalid-note role="status"><TriangleAlert size={18}/><div><strong>{invalidMembers.length} 项关联的来源已失效</strong><p>这些引用未计入正常内容数量，不会显示原件标题或图像，也不会自动恢复、重建或删除原始内容。可在下方查看并移出关联；其他有效成员仍正常显示。</p></div></div>}
       <nav className="explore-tabs" aria-label="主题视图" role="tablist">
-        {EXPLORE_VIEWS.map((item, index) => <button type="button" role="tab" aria-selected={view === item.id} key={item.id} data-explore-view={item.id} onClick={() => setView(item.id)}>
+        {EXPLORE_VIEWS.map((item, index) => <button type="button" role="tab" aria-selected={view === item.id} key={item.id} data-explore-view={item.id} onClick={() => { setView(item.id); startResults(); }}>
           {index === 0 ? <LayoutGrid size={16}/> : index === 1 ? <Clock3 size={16}/> : index === 2 ? <Camera size={16}/> : index === 3 ? <FileText size={16}/> : index === 4 ? <CalendarDays size={16}/> : <LayoutGrid size={16}/>}
           {item.label}{tabCounts[item.id] !== undefined && <span>{tabCounts[item.id]}</span>}
         </button>)}
       </nav>
+      </div>
       <div className="explore-detail-layout">
         <main className="explore-view" role="tabpanel" aria-label={`${EXPLORE_VIEWS.find(item => item.id === view)?.label}视图`}>
           {view === "overview" && <>
@@ -733,7 +790,7 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
               <div className="explore-plan-list">{rows.map(row => <article className="explore-plan-row" key={row.key} data-plan-status={row.status}>
                 <time dateTime={row.start}><strong>{formatDate(row.start, "short")}</strong><span>{row.start.slice(0, 4)}{row.end !== row.start ? ` – ${formatDate(row.end, "short")}` : ""}</span></time>
                 <div><small>{row.label}</small><strong>{row.title}</strong><p>{row.description}</p></div>
-                <Button variant="ghost" size="sm" onClick={() => openMember(row.member)} aria-label={`在${memberAction(row.member)}：${row.title}`}>{row.member.kind === "plan" ? "查看" : "打开"}<ArrowUpRight size={14}/></Button>
+                <Button variant="ghost" size="sm" onClick={() => openMember(row.member)} aria-label={`${memberAction(row.member)}：${row.title}`}>{row.member.kind === "plan" ? "查看" : "打开"}<ArrowUpRight size={14}/></Button>
               </article>)}</div>
             </section>; })}</div>)}
           {view === "canvas" && (workRows.length === 0 ? <EmptyNote icon={<LayoutGrid size={34}/>} title={themeInTrash ? "没有可显示的 Studio 作品" : "主题里还没有作品"} action={!themeInTrash ? <Button onClick={() => navigate("/studio")}>去创作空间</Button> : undefined}>{themeInTrash ? "失效或已删除的作品不会显示名称或预览；恢复主题不会重建原作品。" : "在 Studio 完成的作品可以只读地放进主题。打开后仍回到原作品编辑，移动、删除或修改不会在这里发生。"}</EmptyNote> :
@@ -746,7 +803,7 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
             })}</div></>)}
         </main>
         <aside className="explore-archive" aria-label="主题档案与关联">
-          <div className="explore-preview-card"><span><Sparkles size={16}/>本地保存</span><strong>内容仍属于原来的地方。</strong><p>主题与成员关系只保存在此浏览器；不会修改、复制或删除原记录、图片与作品。云端同步与备份 v6 尚未接入，恢复主题也不会重建已删除原件。</p></div>
+          <div className="explore-preview-card"><span><Sparkles size={16}/>本地保存</span><strong>内容仍属于原来的地方。</strong><p>恢复主题不会重建已删除原件。<ExploreStorageNote/></p></div>
           <div className="explore-archive-card"><h3>主题档案</h3><dl><div><dt><BookOpen size={14}/>记录</dt><dd>{liveCounts.event}</dd></div><div><dt><ImageIcon size={14}/>素材</dt><dd>{liveCounts.asset}</dd></div><div><dt><ListChecks size={14}/>计划</dt><dd>{liveCounts.plan}</dd></div><div><dt><LayoutGrid size={14}/>作品</dt><dd>{liveCounts.work}</dd></div></dl><p><span>主题范围</span>{workspace?.name ?? "当前工作空间"}</p>{validMembers.length > 0 && <div className="explore-direct-members"><h4>直接成员 · {validMembers.length}</h4>{validMembers.map(member => renderMemberRow(member, themeInTrash))}</div>}</div>
           {!themeInTrash && <button type="button" className="explore-manage-link" onClick={() => openPicker(theme.id)}><CirclePlus size={16}/>继续添加已有内容<ArrowRight size={15}/></button>}
         </aside>
@@ -756,6 +813,7 @@ function ExploreWorkspace({ workspaceId }: { workspaceId: string }) {
     {deleting && <DeleteThemeDialog theme={themes.find(item => item.id === deleting)} onCancel={() => setDeleting(null)} onConfirm={deleteTheme}/>}
     {purging && <DeleteThemeDialog theme={themes.find(item => item.id === purging)} permanent onCancel={() => setPurging(null)} onConfirm={purgeTheme}/>}
     {pickerTheme && <ContentPicker theme={pickerTheme} candidates={visibleCandidates} allCandidates={pickerCandidates} currentKeys={currentPickKeys} picks={picks} query={pickerQuery} onQuery={setPickerQuery} tab={pickerTab} onTab={setPickerTab} onToggle={togglePick} onCancel={closePicker} onSubmit={submitPicks} busy={pickerBusy} error={pickerError}/>}
+    {planId && planById.has(planId) && <ImportantEventsDialog open initialEventId={planId} onOpenChange={open => { if (!open) setPlanId(null); }}/>}
     {previewMedia && <MediaLightbox media={previewMedia} onClose={() => setPreviewMedia(null)} onOpenOrigin={() => { const member = previewMedia.member; setPreviewMedia(null); void openMember(member); }}/>}
   </div>;
 }
@@ -801,7 +859,7 @@ function ThemeEditor({ mode, theme, coverChoices, onClose, onSave }: {
             {coverChoices.map(choice => <button type="button" disabled={busy} key={exploreMemberKey(choice.member)} data-cover-choice={exploreMemberKey(choice.member)} aria-pressed={coverKey === exploreMemberKey(choice.member)} className="explore-cover-choice" title={`${choice.title}${choice.visual.video ? " · 视频" : ""}`} onClick={() => setCoverKey(exploreMemberKey(choice.member))}>{choice.visual.video ? <><ExploreVideoThumb className="explore-cover-choice-video" src={choice.visual.src}/><span className="explore-cover-choice-type"><Film size={11}/>视频</span></> : <ExploreMediaImage src={choice.visual.src} alt={choice.title} compact/>}{coverKey === exploreMemberKey(choice.member) && <span className="explore-cover-check"><Check size={14}/></span>}</button>)}
           </div>
         </fieldset>
-        <p className="explore-form-note"><Sparkles size={14}/>主题将保存在此浏览器；不会改动原始内容。云端同步与备份 v6 尚未接入。</p>
+        <p className="explore-form-note"><Sparkles size={14}/>主题保存到本机，不改动原件。<ExploreStorageNote/></p>
         <DialogFooter className="explore-dialog-footer"><Button type="button" variant="secondary" disabled={busy} onClick={onClose}>取消</Button><Button type="submit" data-save-theme disabled={busy}>{busy ? "正在保存…" : mode === "create" ? "创建主题" : "保存修改"}</Button></DialogFooter>
       </form>
     </DialogContent>
@@ -823,7 +881,7 @@ function DeleteThemeDialog({ theme, permanent = false, onCancel, onConfirm }: { 
     <DialogContent className="home-surface explore-dialog explore-delete-dialog" data-delete-mode={permanent ? "purge" : "trash"} data-delete-busy={busy ? "true" : "false"}>
       <DialogTitle>{permanent ? "永久删除这个主题？" : "把这个主题移入回收站？"}</DialogTitle>
       <DialogDescription>{permanent ? <>将永久移除「{theme.name}」及其 {counts.total} 条直接成员关系，只留下不可恢复的脱敏墓碑。此操作不能撤销。</> : <>将「{theme.name}」移入回收站，{counts.total} 条直接成员关系随主题保留；恢复主题时，原先有效且未移出的成员会一起回来。</>}</DialogDescription>
-      <div className="explore-delete-safety"><CheckCircle2 size={18}/><div><strong>原始内容不会被删除</strong><p>只改变主题和关联本身。记录、照片、计划与作品留在原位置；已失效的引用不会因恢复主题而重建。</p></div></div>
+      <div className="explore-delete-safety"><CheckCircle2 size={18}/><div><strong>原始内容不会被删除</strong><p>只改变主题和关联本身。记录、照片、计划与作品留在原位置；已失效的引用不会因恢复主题而重建。</p><p><ExploreStorageNote/></p></div></div>
       {error && <p className="explore-dialog-error" role="alert">{error}</p>}
       <DialogFooter className="explore-dialog-footer"><Button variant="secondary" disabled={busy} onClick={onCancel}>保留主题</Button><Button variant="destructive" disabled={busy} data-confirm-delete-theme={!permanent ? "" : undefined} data-confirm-purge-theme={permanent ? "" : undefined} onClick={() => void confirm()}><Trash2 size={15}/>{busy ? "正在处理…" : permanent ? "永久删除" : "移入回收站"}</Button></DialogFooter>
     </DialogContent>
@@ -838,9 +896,10 @@ function ContentPicker({ theme, candidates, allCandidates, currentKeys, picks, q
   const staged = allCandidates.filter(candidate => picks.has(candidate.key));
   const resultCounts = { event: staged.filter(item => item.tab === "event").length, asset: staged.filter(item => item.tab === "asset").length, plan: staged.filter(item => item.tab === "plan").length, work: staged.filter(item => item.tab === "work").length };
   return <Dialog open onOpenChange={open => { if (!open && !busy) onCancel(); }}>
-    <DialogContent className="home-surface explore-dialog explore-picker" data-explore-picker data-picker-busy={busy ? "true" : "false"}>
+    <DialogContent className="home-surface explore-dialog explore-picker" data-explore-picker data-picker-busy={busy ? "true" : "false"}
+      onOpenAutoFocus={event => { if (shortLandscape()) event.preventDefault(); }}>
       <div className="explore-picker-head"><div><DialogTitle>把已有内容放进「{theme.name}」</DialogTitle><DialogDescription>选择后先预览，再确认加入。原件不会被移动或复制；已加入的内容保持唯一。全局素材与全局计划仅在明确选择后加入。</DialogDescription></div></div>
-      <div className="explore-picker-tools"><label className="explore-search"><Search size={17}/><input autoFocus aria-label="查找要加入的内容" value={query} disabled={busy} inputMode="search" enterKeyHint="search" placeholder="查找记录、照片、计划或作品…" onChange={event => onQuery(event.target.value)}/>{query && <button type="button" aria-label="清空内容搜索" disabled={busy} onClick={() => onQuery("")}><X size={15}/></button>}</label><div className="explore-picker-tabs" aria-label="内容类型">{tabs.map(item => <button type="button" disabled={busy} key={item.id} aria-pressed={tab === item.id} onClick={() => onTab(item.id)}>{item.label}<span>{counts[item.id]}</span></button>)}</div></div>
+      <div className="explore-picker-tools"><label className="explore-search"><Search size={17}/><input autoFocus={!shortLandscape()} aria-label="查找要加入的内容" value={query} disabled={busy} inputMode="search" enterKeyHint="search" placeholder="查找记录、照片、计划或作品…" onChange={event => onQuery(event.target.value)}/>{query && <button type="button" aria-label="清空内容搜索" disabled={busy} onClick={() => onQuery("")}><X size={15}/></button>}</label><div className="explore-picker-tabs" aria-label="内容类型">{tabs.map(item => <button type="button" disabled={busy} key={item.id} aria-pressed={tab === item.id} onClick={() => onTab(item.id)}>{item.label}<span>{counts[item.id]}</span></button>)}</div></div>
       <div className="explore-picker-body">
         <div className="explore-picker-list" aria-label="可选择的内容">
           {candidates.length === 0 ? <EmptyNote icon={<SearchX size={28}/>} title="这里没有可选内容">{allCandidates.length === 0 ? "目前还没有已有内容。先在首页、记录、资料库或 Studio 里添加原件，再回来把它们放进主题。" : "换个类型或清空搜索词，看看其他已有内容。"}</EmptyNote> :

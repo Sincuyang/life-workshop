@@ -1,5 +1,9 @@
 # 运行结构与变更影响
 
+## 相机与手势 · 2026-12-29
+
+TimelineCanvas 用手势起始倍率投影固定卡片，收尾时经 store.reprojectEventRects 提交。离散 setCamera(camera, true) 原子更新相机与投影，旧单参数调用只更新相机。viewportCards 只裁剪绘制集，完整事件仍供定位、时间刻度和艺术轴取色。touchGlide 用视觉帧积分，未引入新的持久化字段。
+
 相对路径从 Git 根开始。表关系看 [数据模型](DATA_MODEL.md)，路由清单看 [功能清单](FEATURES.md)。依赖版本以 package-lock.json 为准。
 
 ## 运行链

@@ -1,5 +1,4 @@
 .material-box{inset:10px 10px 10px auto;width:min(342px,96%);overflow:hidden}
-.material-box[data-compact=true]{inset:auto 5px 5px;width:auto;min-height:min(240px,92%)}
 .material-box nav{display:flex;gap:2px;padding:5px;flex:none}
 .material-box nav button,.box-groups button{flex:1;font-size:12px;height:34px;border-radius:9px}
 .material-box nav button[aria-pressed=true],.box-groups button[aria-pressed=true]{color:hsl(var(--primary-foreground));background:hsl(var(--primary));font-weight:600}
@@ -27,8 +26,110 @@
 
 .material-box .box-groups button[data-bond-group]{font-size:11px;line-height:1.2}
 .material-box nav button{white-space:nowrap;font-size:11px}
-.material-box[data-compact=true]:has(.bond-select){min-height:min(355px,96%)}
 
-.material-box nav{overflow-x:auto;scrollbar-width:thin}
+.material-box nav{overflow-x:auto;scrollbar-width:thin;flex:1 1 auto;overscroll-behavior-x:contain}
 .material-box nav button{min-width:40px;flex:1 0 auto}
 .material-box .box-cell small{line-height:1.5}
+
+/* The timeline parent already excludes app navigation. Use its available size. */
+.material-box[data-compact=true] {
+  inset:auto 5px 5px;
+  width:auto;
+  height:54%;
+  min-height:min(310px,calc(100% - 10px));
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+}
+.material-box[data-compact=true][data-shelf-size="88"] {height:88%}
+.material-box[data-compact=true][data-shelf-size="32"] {height:32%;min-height:min(268px,calc(100% - 10px))}
+.material-box[data-compact=true] .shelf-header {gap:1px;padding:2px 5px 2px 11px}
+.material-box[data-compact=true] .shelf-grip {
+  display:flex;align-items:center;gap:4px;min-height:40px;cursor:ns-resize;touch-action:none;user-select:none
+}
+.material-box[data-compact=true] .shelf-grip svg {color:hsl(var(--muted-foreground));flex-shrink:0}
+.material-box[data-compact=true] .shelf-header > :is(button,a) {
+  flex:none;display:grid;place-items:center;min-width:44px;height:44px;padding:0 5px;
+  font-size:13px;border-radius:10px;background-color:transparent;
+}
+.material-box[data-compact=true] .shelf-header > button[aria-pressed=true] {background:hsl(var(--primary))}
+.material-box[data-compact=true] .shelf-filters > :is(button,input) {height:40px;font-size:13px}
+.material-box[data-compact=true] .shelf-filters > input[type=date] {width:125px;min-width:0;flex:none}
+.material-box[data-compact=true] .shelf-filters > button {flex:none}
+.material-box[data-compact=true] .shelf-stickers {flex:none;overflow-x:auto}
+.material-box[data-compact=true] .shelf-stickers > span {min-width:80px}
+.material-box[data-compact=true] .shelf-stickers > button {flex:none;min-width:36px;height:36px}
+.material-box[data-compact=true] nav {scrollbar-width:none;padding:4px;scroll-snap-type:x proximity}
+.material-box[data-compact=true] nav button {
+  height:38px;min-width:46px;flex:0 0 calc((100% - 8px) / 5);padding:0;font-size:13px;scroll-snap-align:center
+}
+.material-box .shelf-jump {
+  position:relative;display:flex;align-items:center;justify-content:center;gap:4px;
+  min-width:64px;height:40px;border-left:1px solid hsl(var(--border));
+  font-size:13px;font-weight:600;color:hsl(var(--primary));
+}
+.material-box .shelf-jump select {position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.material-box .shelf-jump:focus-within {outline:2px solid hsl(var(--ring));outline-offset:-2px}
+.material-box[data-compact=true] .shelf-body {min-height:104px}
+.material-box[data-compact=true] .shelf-body:has(.mp-picker) {min-height:200px}
+.material-box[data-compact=true] .box-groups {width:68px}
+.material-box[data-compact=true] .box-groups button {height:auto;min-height:44px;font-size:13px}
+.material-box[data-compact=true] .box-grid {gap:6px}
+.material-box[data-compact=true] .box-cell > [role=button] {gap:2px;padding:13px 0 4px}
+.material-box[data-compact=true] .box-cell > [role=button] > [data-glyph] {
+  display:grid;place-items:center;min-width:44px;min-height:44px;
+}
+.material-box[data-compact=true] .box-cell b {font-size:12px;line-height:24px}
+.material-box[data-compact=true] .box-cell > button {width:28px;height:28px;font-size:16px}
+.material-box[data-compact=true] .box-cell [data-card-preview] > * {pointer-events:none}
+.material-box[data-compact=true][data-point-mode=true] .box-cell [data-card-preview] {touch-action:pan-y}
+.material-box[data-compact=true] .shelf-actions {padding:1px 6px 1px 10px;gap:2px;font-size:12px}
+.material-box[data-compact=true] .shelf-actions > :is(a,button) {
+  display:grid;place-items:center;min-width:40px;height:40px;font-size:13px;
+}
+.material-box[data-compact=true] .shelf-actions > :is(a,button):not(:disabled) {color:hsl(var(--primary))}
+.material-box[data-compact=true] .shelf-actions[data-has-history=false] {min-height:28px}
+.material-box[data-compact=true] .shelf-actions[data-has-history=false] button:disabled {display:none}
+.shelf-drop-point {
+  position:fixed;left:0;top:0;z-index:89;pointer-events:none;
+  width:28px;height:28px;margin:-14px;border:2px solid hsl(var(--primary));border-radius:50%;
+  box-shadow:0 0 0 2px hsl(var(--card));background:hsl(var(--primary)/.14);
+}
+@media (max-width:360px) {
+  .material-box[data-compact=true] .shelf-filters > button svg {display:none}
+}
+/* Reserve the drawer's column even during a drag, so the date under the
+   pointer cannot move when the drag preview appears. */
+@media (orientation:landscape) {
+  [data-touch-timeline]:has(> .material-box[data-compact=true]) {
+    --shelf-width:clamp(300px,39%,374px);
+    --shelf-end:max(4px,env(safe-area-inset-right));
+    --shelf-space:calc(var(--shelf-width) + var(--shelf-end) + 4px);
+    padding-right:var(--shelf-space);
+  }
+  [data-touch-timeline]:has(> .material-box[data-shelf-size="32"]) {--shelf-width:clamp(282px,32%,312px)}
+  [data-touch-timeline]:has(> .material-box[data-shelf-size="88"]) {--shelf-width:clamp(320px,49%,496px)}
+  .material-box[data-compact=true] .shelf-grip {cursor:ew-resize}
+  .material-box[data-compact=true] {
+    inset:4px var(--shelf-end) 4px auto;
+    width:var(--shelf-width);
+  }
+  .material-box[data-compact=true][data-shelf-size] {height:auto;min-height:0}
+  .material-box[data-compact=true][data-moving=true] {opacity:.45}
+  .material-box[data-compact=true] .shelf-header {padding:0 4px}
+  .material-box[data-compact=true] .shelf-header > :is(button,a) {padding-inline:3px}
+  .material-box[data-compact=true] .shelf-grip {gap:2px;font-size:13px}
+  .material-box[data-compact=true] nav {padding-block:1px}
+}
+@media (orientation:landscape) and (max-width:700px) {
+  .material-box[data-compact=true] .shelf-filters > button svg {display:none}
+}
+@media (orientation:landscape) and (max-height:375px) and (max-width:635px) {
+  [data-touch-timeline]:has(> .material-box[data-shelf-size="32"]) {--shelf-width:250px}
+  [data-touch-timeline]:has(> .material-box[data-shelf-size="54"]) {--shelf-width:270px}
+  [data-touch-timeline]:has(> .material-box[data-shelf-size="88"]) {--shelf-width:292px}
+  .material-box[data-compact=true] .shelf-header > :is(button,a) {padding-inline:1px}
+  .material-box[data-compact=true][data-shelf-size="32"] .shelf-grip svg {display:none}
+  .material-box[data-compact=true] .shelf-filters > button {padding-inline:3px}
+  .material-box[data-compact=true] .shelf-filters > input[type=date] {width:112px}
+}

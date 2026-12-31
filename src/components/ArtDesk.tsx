@@ -75,6 +75,18 @@ export function ArtDesk({events,important,content,close,openItem,source,boardIte
  const art=source ? (boardItems || source.source!==collection ? portableArt(source.art) : source.art) : draft;
  const [viewOnly,read]=useState(!!source),[status,report]=useState(""),[saving,busy]=useState(false);
  const [planId,designPlan]=useState("");
+ const previewOrigin=useRef<string>();
+ function toggleDraftPreview(){
+   play(false);
+   if(!viewOnly)previewOrigin.current=items[index]?.id;
+   else {
+     const original=items.findIndex(item=>item.id===previewOrigin.current);
+     if(original>=0)go(original);
+     previewOrigin.current=undefined;
+   }
+   // Future-node design remains selected in the editor but is never played as history.
+   read(!viewOnly);
+ }
  const editingNodes=!viewOnly&&!playing&&tab===4;
  const plans=useMemo(()=>editingNodes?artPlaybackItems(sources,"futureDesign"):[],[editingNodes,sources]);
  const plan=plans.find(item=>item.id===planId);
@@ -117,7 +129,7 @@ export function ArtDesk({events,important,content,close,openItem,source,boardIte
  useEffect(()=>{
   if(!playbackFrame)return;
   const first=playbackFrame.itemIds[0],i=items.findIndex(item=>item.id===first);
-  if(i>=0&&i!==index)seek(i);
+  if(i>=0&&i!==index&&!playbackFrame.itemIds.includes(items[index]?.id))seek(i);
  },[playbackFrame?.id]);
  useEffect(()=>{
   if(!playing||!playbackPlan.totalMs)return;
@@ -180,10 +192,10 @@ export function ArtDesk({events,important,content,close,openItem,source,boardIte
    <header><DialogTitle style={source?{minWidth:0,overflow:"hidden",textOverflow:"ellipsis"}:undefined}><Palette size={19}/>{source ? source.name : "时间轴设计"}</DialogTitle>
     <DialogDescription className="sr-only">实时预览当前栏目筛选后的事件。保存方案不改变日期和卡片位置。</DialogDescription>
     {source ? <button onClick={close}>返回</button> : <>
-    {!initialArt&&<select aria-label="切换美术方案" value={active} onChange={e=>{const s=lib.list.find(t=>t.id===e.target.value);if(s)choose(s)}}>
+    {!initialArt&&<select disabled={viewOnly} aria-label="切换美术方案" value={active} onChange={e=>{const s=lib.list.find(t=>t.id===e.target.value);if(s)choose(s)}}>
      <option value="" disabled>我的方案 · {lib.list.length}</option>{lib.list.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}
     </select>}
-    <button onClick={()=>{designPlan("");read(!viewOnly)}}>{viewOnly?"继续设计":"沉浸浏览"}</button></>}
+    <button data-art-draft-preview onClick={toggleDraftPreview}>{viewOnly?"返回编辑":"预览草稿"}</button></>}
    </header>
    <div className={"art-main"+(viewOnly?" reading":"")}>
     <section className="art-view">

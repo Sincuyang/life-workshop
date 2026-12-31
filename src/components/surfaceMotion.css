@@ -1,0 +1,44 @@
+/* Only animate surfaces entering the screen. Dismissal, focus changes and
+   pointer capture stay synchronous. No transforms on canvas coordinates. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes lw-switch-dialog {
+    from { opacity: .46; translate: 0 var(--dialog-inset, 6px); }
+  }
+  @keyframes lw-switch-scrim {
+    from { opacity: 0; }
+  }
+  @keyframes lw-switch-shelf {
+    from { opacity: .52; translate: var(--shelf-entry, 12px 0); }
+  }
+  @keyframes lw-switch-section {
+    from { opacity: .54; translate: 0 4px; }
+  }
+  @keyframes lw-switch-glyph {
+    from { translate: 0 2px; }
+    62% { translate: 0 -1px; }
+  }
+
+  [data-lw-scrim][data-state=open],
+  [data-mobile-nav] {
+    animation: lw-switch-scrim 145ms ease-out;
+  }
+  [data-lw-dialog][data-state=open] {
+    animation: lw-switch-dialog 175ms cubic-bezier(.2,.8,.2,1);
+  }
+  [data-mobile-bottom-item][aria-current=page] [data-nav-glyph] {
+    animation: lw-switch-glyph 195ms ease-out;
+  }
+  [data-card-template-library] {
+    animation: lw-switch-shelf 180ms cubic-bezier(.2,.8,.2,1);
+  }
+  [data-mobile-timeline-tools] .timeline-settings-body {
+    animation: lw-switch-section 145ms cubic-bezier(.2,.8,.2,1);
+  }
+
+  @media (orientation: portrait) {
+    [data-card-template-library][data-compact=true] { --shelf-entry: 0 14px; }
+  }
+  @media (max-width: 639px) {
+    [data-lw-dialog]:is(.journal-sheet,.timeline-sheet) { --dialog-inset: 14px; }
+  }
+}

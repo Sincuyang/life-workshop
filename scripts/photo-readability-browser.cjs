@@ -111,13 +111,18 @@ async function run() {
     await wait(()=>js("innerHeight===844 && document.querySelectorAll('[data-presentation-studio]').length===1"),"single restored dialog");
     await click("[data-apply-memory]");
     await find("[data-memory-layout=single][data-rule=even]");
+    await click("[data-timeline-more=showcase]");
+    await find("[data-showcase-scheme]");
     const savedId=await js("document.querySelector('[data-showcase-scheme]').value");
     const after=await snapshot();
     assert.deepEqual(after.builtIn,original.builtIn,"built-in templates unchanged");
     assert.deepEqual(after.custom.filter(id=>!original.custom.includes(id)),[savedId],"one independent copy");
     await send("Page.reload",{ignoreCache:true});
     await find("[data-open-presentation]");
+    await click("[data-timeline-more=showcase]");
     await wait(()=>js("document.querySelector('[data-showcase-scheme]')?.value==="+JSON.stringify(savedId)),"selected scheme");
+    await click("[data-timeline-options=showcase] > button:last-child");
+    await wait(()=>js("!document.querySelector('[data-timeline-options]')"),"closed options");
     await click("[data-open-presentation]");
     await find(options);
     assert.deepEqual(await values(),[120,24]);

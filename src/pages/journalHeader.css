@@ -1,0 +1,30 @@
+/* Mobile navigation shares the switcher's row, including in the landscape side column. */
+.journal-page[data-inline-header] .journal-tools { column-gap: 4px; }
+.journal-mode-group { display: flex; align-items: center; gap: 4px; }
+.journal-mode-group [data-mobile-menu] { width: 44px; height: 44px; }
+.journal-mode-group .journal-modes { flex: 1; gap: 2px; padding-block: 0; }
+.journal-mode-group .journal-modes button {
+  min-width: 44px;
+  height: 44px;
+  border-block: 4px solid transparent;
+  background-clip: padding-box;
+  box-shadow: none;
+}
+.journal-page[data-inline-header] .age-entry {
+  min-height: 44px;
+  min-width: 44px;
+  border-block: 4px solid transparent;
+  background-clip: padding-box;
+}
+@media (max-width: 430px) {
+  .journal-page[data-inline-header] .journal-record-buttons { column-gap: 4px; }
+  .journal-page[data-inline-header] :is(.journal-write-label, [data-calendar-multi] svg) { display: none; }
+}
+@media (max-width: 359px) {
+  .journal-page[data-inline-header] .age-entry svg { display: none; }
+  .journal-page[data-inline-header] :is(.age-entry, .journal-record-buttons button) { padding-inline: 4px; }
+  .journal-mode-group { gap: 0; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .journal-mode-group .journal-modes svg { display: none; }
+}

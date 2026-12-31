@@ -1,4 +1,15 @@
-import type { ImportantEventKind, ImportantEventPriority, ImportantEventRecord } from "./types";
+import type { ImportantEventInput, ImportantEventKind, ImportantEventPriority, ImportantEventRecord } from "./types";
+
+export function planImportantImport(inputs: ImportantEventInput[], existing: ImportantEventInput[]) {
+  const key = (e: ImportantEventInput) => JSON.stringify([e.title.trim(), e.startDate, e.endDate || e.startDate, e.kind]);
+  const seen = new Set(existing.map(key));
+  return inputs.map(input => {
+    const id = key(input);
+    const duplicate = seen.has(id);
+    seen.add(id);
+    return { input, duplicate };
+  });
+}
 
 export const importantKindLabels: Record<ImportantEventKind, string> = {
   exam: "考试",

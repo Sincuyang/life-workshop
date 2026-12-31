@@ -1,0 +1,172 @@
+/* Playback-only surfaces. Keep the editor camera and rope geometry independent. */
+.rp-player[data-replay] header .mp-open {
+  background: transparent;
+  border: none;
+  color: #e6f3ef;
+  font-weight: 500;
+}
+.rp-player[data-replay] header .mp-open:hover,
+.rp-player[data-replay] [data-replay-controls]:hover { background: #ffffff17; }
+.rp-player[data-replay] nav { background: #0a171b96; padding: 3px; }
+.rp-player[data-replay] nav button { color: #c3d4d3; font-weight: 500; }
+.rp-player[data-replay] nav button[aria-pressed=true] {
+  color: var(--rp-accent);
+  background: #244943;
+  font-weight: 650;
+}
+.rp-player[data-replay] [data-replay-play] svg { fill: currentColor; width: 18px; height: 18px; }
+.rp-player[data-replay] .rp-controls button { min-height: 44px; }
+.rp-player[data-replay] [data-replay-controls] svg { width: 21px; height: 21px; }
+.rp-player .rp-scrub input:focus-visible { outline: 2px solid var(--rp-accent); outline-offset: 1px; }
+@supports selector(input::-webkit-slider-thumb) {
+  .rp-player .rp-scrub input {
+    appearance: none;
+    background: linear-gradient(var(--rp-accent),var(--rp-accent)) no-repeat left center;
+  }
+  .rp-player .rp-scrub input::-webkit-slider-runnable-track { height: 3px; background: #ffffff40; border-radius: 4px; }
+  .rp-player .rp-scrub input::-webkit-slider-thumb {
+    appearance: none; width: 13px; height: 13px; margin-top: -5px;
+    border-radius: 50%; background: var(--rp-accent);
+  }
+}
+
+.rp-player .rp-stage:not(.rp-rope) .rp-gallery { border-radius: 14px; box-shadow: none; }
+.rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-frame { gap: 10px; }
+.rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-gallery {
+  flex: 1;
+  width: min(96%, 1380px);
+}
+.rp-player .rp-stage[data-layout=center] .rp-gallery { width: min(94%, 960px); }
+.rp-player .rp-stage:not(.rp-rope) .rp-paper svg { width: 32px; height: 32px; color: #597468; }
+.rp-player .rp-stage:not(.rp-rope) .rp-paper span { max-width: 32em; }
+.rp-player .rp-stage:not(.rp-rope) .rp-copy p:empty { display: none; }
+.rp-player .rp-stage:not(.rp-rope) .rp-read { gap: 2px; }
+.rp-player .rp-stage:not(.rp-rope) .rp-read svg { width: 15px; height: 15px; }
+.rp-player .rp-stage .rp-zoom { border-radius: 12px; padding: 1px; }
+.rp-player[data-card-fit=contain] .rp-tile video { object-fit: contain; }
+.rp-player[data-card-fit=contain] .rp-gallery { background: transparent; }
+.rp-player .rp-rope[data-compact=true] .rp-hanging .rp-copy { width: clamp(116px, 31%, 44%); }
+.rp-player .rp-rope[data-compact=true] .rp-copy .rp-read { gap: 0; }
+.rp-player .rp-rope[data-compact=true] .rp-copy .rp-read svg { width: 14px; }
+
+/* A portrait collage reads top to bottom. Side-by-side crops are too narrow here. */
+@media (orientation: portrait) and (max-aspect-ratio: 4/5) {
+  .rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-gallery[data-tiles="2"] {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: repeat(2,minmax(0,1fr));
+  }
+  .rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-gallery[data-tiles="3"] {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    grid-template-rows: minmax(0,1.4fr) minmax(0,1fr);
+  }
+  .rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-gallery[data-tiles="3"] > :first-child {
+    grid-row: 1; grid-column: 1 / -1;
+  }
+}
+
+/* On a wide screen use one caption row instead of reserving a column of blank space. */
+@media (min-width: 850px) and (min-height: 551px) {
+  .rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-copy {
+    display: flex; align-items: center; justify-content: center; gap: 16px; width: min(96%, 1380px);
+  }
+  .rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-copy :is(time,.rp-read) { flex: none; }
+  .rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-copy h2 { font-size: 22px; }
+  .rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-copy p { max-width: 36%; }
+}
+@media (min-width: 921px) and (max-width: 1160px) {
+  .rp-player[data-replay] header :is(button,select) { padding-inline: 6px; font-size: 13px; }
+  .rp-player[data-replay] header { padding-inline: 12px; }
+}
+@media (max-width: 920px), (max-height: 550px) {
+  .rp-player[data-replay] [data-replay-close] span { display: none; }
+  .rp-player[data-replay] .rp-scrub { margin: 0; }
+  .rp-player[data-replay] footer { padding-block: 0 6px; }
+  .rp-player[data-replay] .rp-controls .rp-options { justify-content: flex-end; }
+}
+@media (max-width: 359px) {
+  .rp-player[data-replay] .rp-controls [data-replay-play] {
+    min-width: 44px; width: 44px; font-size: 0; gap: 0;
+  }
+  .rp-player[data-replay] > header { padding-inline: 4px; }
+}
+@media (max-height: 550px) {
+  .rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-gallery { height: 100%; }
+  .rp-player .rp-stage:is([data-layout=card],[data-layout=bottom]) .rp-copy {
+    width: clamp(126px, 28%, 240px); padding: 0 4px;
+  }
+  .rp-player .rp-stage:not(.rp-rope) .rp-paper { padding: 3%; gap: 4px; line-height: 1.45; }
+  .rp-player .rp-stage:not(.rp-rope) .rp-paper span { -webkit-line-clamp: 3; }
+  .rp-player .rp-stage[data-layout=center] .rp-gallery { width: min(75%, 560px); }
+  .rp-player .rp-stage[data-layout=center] .rp-copy { gap: 5px; width: 99%; }
+  .rp-player .rp-stage[data-layout=center] .rp-copy time { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .rp-player .rp-stage[data-layout=center] .rp-copy .rp-read { flex: none; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .rp-player[data-replay] .rp-controls { gap: 1px; }
+  .rp-player[data-replay] header [data-replay-events] svg { display: none; }
+  .rp-player[data-replay] .rp-controls .rp-options { justify-content: center; }
+  .rp-player[data-replay] .rp-controls > div { gap: 0; }
+  .rp-player[data-replay] .rp-controls [data-replay-play] { padding-inline: 2px; }
+}
+
+/* Collapse in a single layout pass. The stage's ResizeObserver measures once;
+   the transport stays mounted and the playing media is never replaced. */
+.rp-player[data-replay][data-controls=folded] {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  grid-template-rows: auto minmax(0,1fr) auto auto;
+  gap: 0;
+}
+.rp-player[data-replay][data-controls=folded] > header,
+.rp-player[data-replay][data-controls=folded] .rp-controls :is(.rp-jump,[data-replay-prev],[data-replay-next],[data-replay-speed],[data-replay-settings]),
+.rp-player[data-replay][data-controls=folded] .rp-zoom { display: none; }
+.rp-player[data-replay][data-controls=folded] > [data-range-status] { grid-area: 1 / 1 / 2 / -1; }
+.rp-player[data-replay][data-controls=folded] > .rp-stage { grid-area: 2 / 1 / 3 / -1; min-width: 0; }
+.rp-player[data-replay][data-controls=folded] > .mp-omitted { grid-area: 4 / 1 / 5 / -1; }
+.rp-player[data-replay][data-controls=folded] > footer {
+  grid-area: 3 / 1 / 4 / -1; display: flex; align-items: center;
+  gap: 8px; width: min(100%, 1200px); padding: 0 8px; height: 52px; z-index: 1;
+}
+.rp-player[data-replay][data-controls=folded] .rp-scrub {
+  min-width: 0; flex: 1; gap: 8px; margin: 0; font-size: 12px;
+}
+.rp-player[data-replay][data-controls=folded] .rp-controls {
+  flex: none; display: flex; flex-direction: row; width: auto;
+  overflow: visible; background: none; gap: 4px;
+}
+.rp-player[data-replay][data-controls=folded] .rp-controls > div { flex: none; width: auto; flex-direction: row; gap: 0; }
+.rp-player[data-replay][data-controls=folded] .rp-controls :is([data-replay-play],[data-replay-controls]) {
+  width: 44px; height: 44px; min-width: 44px; padding: 0; font-size: 0; gap: 0;
+}
+.rp-player[data-replay][data-controls=folded] .rp-controls [data-replay-play] {
+  background: #244943; color: var(--rp-accent);
+}
+.rp-player[data-replay][data-controls=folded] .rp-controls [data-replay-fit] {
+  width: 48px; min-width: 48px; font-size: 13px; padding: 0;
+}
+
+/* Single card: a full image and a single caption strip with the transport at its end. */
+.rp-player[data-replay=card][data-controls=folded] > .rp-stage { grid-row: 2 / 4; }
+.rp-player[data-replay=card][data-controls=folded] > footer { grid-column: 2; width: auto; height: 60px; }
+.rp-player[data-replay=card][data-controls=folded] .rp-scrub,
+.rp-player[data-replay=card][data-controls=folded] .rp-copy p { display: none; }
+.rp-player[data-replay=card][data-controls=folded] .rp-frame { inset: 0; flex-direction: column; gap: 0; }
+.rp-player[data-replay=card][data-controls=folded] .rp-gallery { width: 100%; height: auto; border-radius: 0; }
+.rp-player[data-replay=card][data-controls=folded] .rp-copy {
+  display: grid; grid-template-columns: minmax(0,1fr) 44px; align-content: center;
+  align-self: flex-start; text-align: left; column-gap: 4px; row-gap: 0;
+  width: calc(100% - 108px); height: 60px; padding: 0 0 0 16px; min-width: 0;
+}
+.rp-player[data-replay=card][data-controls=folded] .rp-frame:not([data-media="0"]) .rp-copy {
+  width: calc(100% - 156px);
+}
+.rp-player[data-replay=card][data-controls=folded] .rp-copy :is(h2,time) {
+  grid-column: 1; margin: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+}
+.rp-player[data-replay=card][data-controls=folded] .rp-copy h2 { font-size: 17px; }
+.rp-player[data-replay=card][data-controls=folded] .rp-copy time { font-size: 12px; }
+.rp-player[data-replay=card][data-controls=folded] .rp-read {
+  grid-column: 2; grid-row: 1 / span 2; align-self: center; margin: 0;
+  font-size: 0; gap: 0; width: 44px; height: 44px; padding: 0;
+}
+.rp-player[data-replay=card][data-controls=folded] .rp-read svg { width: 20px; height: 20px; }

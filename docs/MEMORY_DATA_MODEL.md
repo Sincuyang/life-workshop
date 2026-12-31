@@ -1,88 +1,78 @@
-# 数字记忆数据模型与迁移边界
+# 数字记忆数据模型与兼容策略
 
-[返回系统审计](MEMORY_SYSTEM.md) · P0 设计稿。下文区分现存物理表和拟议逻辑实体。没有执行建表、回填、索引变更或版本升级。
+[系统总览](MEMORY_SYSTEM.md) · P0 复核。下文把当前表、兼容字段与后续建议分开。未执行升级、补值、合并或删除。
 
-## 1. 现有结构与冲突
+## 1. 现行实体
 
-| 当前主区 | 兼容决定 |
-| --- | --- |
-| [types.ts](../src/types.ts) 的 `AssetRecord` 与 `BlobRecord` 以同一 ID 对应，文件存 `blobs.blob`。素材缺少工作空间字段。 | 将 `MediaAsset` 作为既有 `assets` 的领域名称。继续一份原件对应一个 ID，访问维持当前资料库范围，不按工作空间复制。 |
-| `TimelineEvent` 已是事件实体，含 `date`、`collectionId`、`workspaceId`、几何、`coverAssetId`、`tags`、模板和特殊配置。 | 目标 `Event` 映射现有 `events`。需求中的关系 `TimelineEvent` 在实现层取名 `TimelineEventLink`，避免同名冲突和批量重命名。 |
-| `collections` 既有不同栏目类型。`timelineViews` 存类型、分类、标签等筛选条件。`presentations` 有方案、栏目和视图关系。 | 保留归属、筛选和外观。独立 `Timeline` 决定任意成员集合。既有 `view_all`、收藏、最近访问、默认方案和路线不重编号。 |
-| `AssetReference` 有 `eventId`、`role`、可选 `targetType/targetId`，可指向事件、内容节点、素材箱选项。`AssetRecord.eventId` 是旧字段。 | `EventAsset` 是直接事件关系的适配名，优先复用 `assetRefs`。节点附件保留自己的来源；`libraryItem` 可有空 `eventId`，禁止据此判孤儿。 |
-| `contentRelations` 的目标是事件或栏目。`exploreMemberships` 拥有主题、来源范围、唯一 `relationKey` 和移除状态。 | 两者均不承担相册或时间线成员。Explore 主题相册仍是投影，用户可显式把可见素材另存为独立相册，写入 ID 关系。 |
-| `importantEvents`、`activityIntervals`、`contentBlocks`、`eventContentNodes`、模板版本及 Studio 作品有各自所有者。 | 不批量转成新事件。重要事项参与展示需独立开关。Studio 的 `settings` 作品按栏目和作品 ID 联合解析，保留内嵌旧蓝图。 |
+依据 [Dexie 定义](../src/db.ts)、[业务类型](../src/types.ts)、[记忆模型](../src/lib/memory/schema.ts)、[媒体时间](../src/lib/memory/import/metadata.ts) 和 [会话类型](../src/lib/memory/session.ts)。业务表以下均用字符串 `id` 作主键。`[a+b]` 表示复合索引，`&` 表示唯一。外键由 Repository 校验，索引本身不能阻止悬空引用。
 
-[db.ts](../src/db.ts) v11 中 `assets` 只索引 `id, kind, category`，`events` 索引日期、栏目、工作空间、分类及模板版本等，`assetRefs` 各字段为普通索引。当前没有覆盖以下全部关系的唯一索引。唯一关系键和墓碑可参考 [exploreRecords](../src/lib/exploreRecords.ts) 及 [exploreRepository](../src/lib/exploreRepository.ts)。
+| 产品概念与落点 | 关键字段、约束 | 查询与生命周期 |
+| --- | --- | --- |
+| MediaAsset · `assets` | 沿用 `AssetRecord` 的 `kind`、`name`、`type`、`size`、`category`、`tags[]`、`createdAt`、可选 `updatedAt/eventId`。扩展 `contentHash?`、`byteRevision?` 及下述时间信息 | 全局。索引 `kind`、`category`、`[kind+captureDay]`、`[captureDay+id]`、`[createdAt+id]`、`[contentHash+size]`、`[timeSource+id]`。内容索引不唯一。零引用也保留 |
+| 原件 · `blobs` | `{id, blob}`，与素材同 ID。正常入库二者同事务 | 缺件与孤件均需报告。Blob URL、缩略图和临时 File 句柄不代表原件 |
+| Album · `albums` | 容器字段、`coverAssetId?`、`sortMode: manual / capture` | 空间排序与更新时间索引，另有 `coverAssetId`。允许空相册，封面独立纳入引用检查 |
+| Timeline · `timelines` | 容器字段、`defaultViewId?`、`defaultPresentationId?` | 空间排序与更新时间索引。默认视图、方案字段不决定成员。可独立回收 |
+| Event · `events` | 现有 TS 类型名 `TimelineEvent`。`date/title/description/category/tags[]`、`workspaceId?/collectionId?`、`eventType?/specialConfig?`、`coverAssetId?`、模板、排版和旧编辑坐标。可选 `agendaPreference/archivePolicy/occurrenceStatus` | 索引 `date/updatedAt/workspaceId/collectionId/categoryId/templateVersionId`、`[collectionId+date+id]`、`[workspaceId+date+id]`。事件时间由用户决定，不复制拍摄时间作为后续联动字段 |
+| Tag · `tags` | 版本字段、`scopeKey: global`、`displayName`、`normalizedName`、`color?`。名称去两端空白、NFC、转小写 | `&[scopeKey+normalizedName]` 全局唯一。重命名会影响同一 ID 的使用者。移除标签关联不删除目标 |
+| PlaybackSession · 内存中 `SessionRequest → MemorySession` | 输入 `space/asOfDay/sources`、排除项、范围、显示许可、放置方式和顺序。结果 `space/version/asOfDay/sources/members/entries/omitted/empty?` | 按来源类型与 ID 判重，条目和媒体保留来源及版本。无 Dexie 表、持久主键或索引。过期须重验，退出释放会话持有的资源 |
 
-## 2. 拟议实体与字段约定
+相册、时间线与标签共用 `id/createdAt/updatedAt/revision/deletedAt?/purgedAt?`。两类容器再加 `workspaceId/name/description?/sortKey`，索引为 `[workspaceId+sortKey]` 与 `[workspaceId+updatedAt]`。原有事件、素材没有自动获得这套字段。允许出现同名容器，业务身份始终由 ID 决定。
 
-本节只定义逻辑字段与查询要求。`?` 表示可缺省，`[a+b]` 表示复合索引，`&` 表示唯一。持久实体公共字段为 `id`、`createdAt`、`updatedAt`、`revision`。支持回收的实体另带 `deletedAt?`、`purgedAt?`。时间戳用于审计，业务日期使用日历键。旧行缺字段按只读默认值解释。实体名均可重名，只有标签另有归一化约束。
+媒体时间字段均可缺省。`captureDay/captureTime/captureOffset/capturePrecision/captureInstant` 分别表达当地日、时刻、偏移、精度和可确定的瞬时点。`timeSource` 区分 unknown、exif、digitized、video、manual。`orientation/captureRaw/captureOriginal/capturePrevious/captureRevision` 保留方向和修正依据。拍摄时间修订与文件字节修订独立。时间缺失项不能只靠复合日期索引找回。
 
-| 实体与存储 | 专有字段 | 唯一性与查询索引 | 生命周期 |
-| --- | --- | --- | --- |
-| MediaAsset → `assets` + `blobs` | 沿用 `kind,name,type,size,category,tags`；拟加 `contentHash?, byteRevision, captureRaw?, capturedLocal?, offsetMinutes?, captureDay?, timeSource, correction?, width?, height?, durationMs?, availability` | `&id`，`blobs.id=assetId`。缺日期项用明确的 `timeSource=unknown` 配合 `[timeSource+id]` 检索。按 `[kind+captureDay]`、`[captureDay+id]`、`[createdAt+id]` 和 `[contentHash+size]` 查询。旧重复项存在时不对全表骤加唯一哈希 | 回收时保留原件、封面及关系证据。彻底清除见第 5 节。缩略图可重建。 |
-| Album → 拟 `albums` | `workspaceId,name,description?,coverAssetId?,sortMode,sortKey` | `&id`、`[workspaceId+sortKey]`、`[workspaceId+updatedAt]`、`coverAssetId` | 可以为空，无需栏目或时间线。封面只从有效成员选择。删除相册不删除照片。 |
-| Timeline → 拟 `timelines` | `workspaceId,name,description?,sortKey,defaultViewId?,defaultPresentationId?` | `&id`、`[workspaceId+sortKey]`。可选引用必须有效且适用 | 可以为空。删除时间线不删除事件、相册、栏目和方案。 |
-| Event → `events` | 沿用 `date,workspaceId?,collectionId?,title,description,coverAssetId?,eventType?,categoryId?,templateVersionId?,tags` 和原布局等字段。拟加 `startLocal?,offsetMinutes?` | `&id`、保留旧索引；按需增 `[collectionId+date+id]` 和 `[workspaceId+date+id]` | 新事件有业务日和一个归属栏目。可不加入任何自建时间线。保留历史字段填写值。 |
-| Tag → 拟 `tags` | `scopeKey,displayName,normalizedName,color?` | `&id`、`&[scopeKey+normalizedName]`。同范围去首尾空白、Unicode NFC、统一大小写，保留显示名。旧标签不据此自动合并 | 首期沿用资料库全局词表，按目标授权过滤使用数。删除仅停用标签关系。 |
-| PlaybackSession → 内存 | `sessionId,scope,sourceRefs,selectionOrder,filters,asOfDay,revisionMap,layout,schemeRef?,unit,order,gap,rate,cursor,state,excluded` | 会话内 `sessionId` 唯一，按 `kind+id` 查来源，`frameKey` 和累计时长查进度，无 Dexie 索引 | 退出释放租用 URL 和临时状态，不写播放记录、方案或同步。重新进入重新解析。 |
+## 2. 关系图和唯一性
 
-素材内容去重另设拟议的 `contentClaims`，只登记已确认的规范原件。唯一键为 `[digestAlgorithm+contentHash+size]`，值为 `assetId` 和字节版本，覆盖当前同一资料库内的所有入口。历史相同字节多 ID 先作为候选组展示，保护原有引用和元数据。碰撞、替换、回收与并发见[导入方案](MEMORY_IMPORT.md)。
-
-## 3. 关系与唯一约束
-
-```text
-Album     1 ── * AlbumAsset         * ── 1 MediaAsset
-Event     1 ── * EventAsset         * ── 1 MediaAsset
-Timeline  1 ── * TimelineEventLink  * ── 1 Event
-Timeline  1 ── * TimelineAlbum       * ── 1 Album
-Tag       1 ── * TagRelation        * ── 1 有类型的目标
+```mermaid
+erDiagram
+    MediaAsset ||--|| BlobRecord : owns
+    Album ||--o{ AlbumAsset : contains
+    MediaAsset ||--o{ AlbumAsset : reused
+    Event ||--o{ EventAsset : attaches
+    MediaAsset ||--o{ EventAsset : referenced
+    Timeline ||--o{ TimelineEventLink : includes
+    Event ||--o{ TimelineEventLink : appears
+    Timeline ||--o{ TimelineAlbum : links
+    Album ||--o{ TimelineAlbum : linked
+    Tag ||--o{ TagRelation : labels
 ```
 
-新增关系公共字段为 `id,createdAt,updatedAt,revision,removedAt?`，必要时附 `removedReason,purgedAt`。用类型化端点生成稳定关系键，同一对端点重复加入返回原关系或显式恢复，不新建第二条。新表的 ID 与复合唯一索引共同约束。下表的顺序和注释只属于这段关系。
+图中 EventAsset 只画出事件直连子集。标签目标由类型和 ID 一起解释。除旧 `assetRefs` 外，下列连接表使用上述版本字段和 `removedAt?`。被移除的行仍占唯一键，再次添加应恢复或更新原关系。`active` 要求没有删除、永久清除或移除标记，读取还要检查两端存在、有效且有权访问。
 
-| 逻辑关系 | 端点及局部字段 | 唯一性及索引 | 解除后的行为 |
-| --- | --- | --- | --- |
-| AlbumAsset | `albumId,assetId,sortKey,caption?` | `&[albumId+assetId]`、`[albumId+sortKey]`、`assetId` | 仅移除该成员。手动移除封面时清除选择，读取时回退到首个有效成员。 |
-| EventAsset | `eventId,assetId,role,sortKey?,targetType?,targetId?` | 旧 `assetRefs.id` 不改。新直接引用唯一 `directKey=[eventId,assetId]`，按 `eventId,assetId,[eventId+sortKey]` 查。仅对具备规范键的直接引用约束唯一 | 仅解绑对应直接关系。节点附件保留，封面回退。不得调用按事件和素材清掉所有来源的宽泛删除。 |
-| TimelineEvent（实现名 `TimelineEventLink`） | `timelineId,eventId,sortKey,layoutOverride?`，可维护可重建的 `dayKey` 日期投影 | `&[timelineId+eventId]`、`eventId`、`[timelineId+dayKey+eventId]`。日期投影由事件决定，事务更新，有校验和重建途径 | 移出这条线。不得修改事件原日期、原布局或其他线。 |
-| TimelineAlbum | `timelineId,albumId,sortKey,label?` | `&[timelineId+albumId]`、`albumId`、`[timelineId+sortKey]` | 取消浏览入口，无事件增删，也不清除已经手动加入的事件。 |
-| TagRelation | `tagId,targetType,targetId`，类型限 `asset/album/timeline/event` | `&[tagId+targetType+targetId]`、`[targetType+targetId]`、`[tagId+targetType]` | 仅移除标注，不改目标。旧 `tags[]` 由兼容层投影。 |
+| 关联 | 字段及索引 | 解除与冲突 |
+| --- | --- | --- |
+| AlbumAsset · `albumAssets` | `albumId/assetId/sortKey/caption?`，`&[albumId+assetId]`、`[albumId+sortKey]`、`assetId` | 同一图可进多个相册。调整标题与顺序只改当前关系，移出不删图，另查封面 |
+| EventAsset · `assetRefs` | `assetId/eventId/role/createdAt/targetType?/targetId?/sortKey?/directKey?`，单列 `assetId/eventId/targetType/targetId`、`&directKey`、`[eventId+sortKey]` | 直接关联可用数组键 `[eventId,assetId]`。缺键旧行不受该唯一性保护。节点和素材箱选项有独立目标，不可合并成直连。解除时核对封面与节点所有者 |
+| TimelineEvent · `timelineEvents` | TS 类型为 `TimelineEventLink`。`timelineId/eventId/sortKey`，`&[timelineId+eventId]`、`[timelineId+sortKey]`、`eventId` | 只存成员顺序，不存第二份日期或卡片坐标。移除最后一个成员得到空线，不回退到栏目 |
+| TimelineAlbum · `timelineAlbums` | `timelineId/albumId/sortKey/label?`，`&[timelineId+albumId]`、`[timelineId+sortKey]`、`albumId` | 同空间绑定。解除不移除事件或相册成员 |
+| TagRelation · `tagRelations` | `tagId/targetType/targetId`，`&[tagId+targetType+targetId]`、`[targetType+targetId]`、`[tagId+targetType]` | 契约支持 asset、event、timeline、album。`tagRepository.TagTarget` 与 `readShelf` 当前只管理后两种 |
 
-**直接引用归一化。** 旧 `targetType` 缺省且有合法 `eventId` 的行可作为直接引用。显式 `event` 的两端标识冲突时列异常。节点引用按节点保留，不强行填 `directKey`。封面只有 ID 且没有对应直接关系时，先作为只读来源显示，待用户确认修复。既有重复直接引用按 ID 折叠显示，不自动删行。跨端合并只在映射后重建关系键。
+**模型冲突及处理建议**
 
-**范围。** 相册和时间线限定工作空间。时间线可引用同空间不同栏目事件，只有归属栏目拥有原事件的编辑权限。当前全局资料库的素材可被多个空间引用；关系不能反向泄露无权查看的上下文。相册、时间线之间禁止静默跨空间绑定。播放与导出对每个端点重新核对可见性。
+- 保留 `TimelineEvent` 作为原事件类型，业务文档称“事件成员”时指 `TimelineEventLink`。`collections` 是既有栏目，`timelineViews` 是视图。`compatibility.readTimelineEvents` 分别走栏目投影和显式成员。主题、栏目、作品、目录均不自动转为相册。
+- `assets.eventId` 是旧归属线索。读时兼容直接附件、有效内容节点、封面与旧指针，按显示目的去重。写时只为直接关系生成直接键。`libraryItem` 可有空事件号。批量回填不能把不同节点上的同图压成一条。
+- 标签先以名称对照生成只读差异清单，明确大小写碰撞、跨空间改名和现存标签的处理，再由用户确认迁移。旧 `tags[]` 暂时保留读路，不维持两套互相覆盖的主数据。
+- 全局素材 ID 可复用，不授予反查私有事件的权限。`albumRepository.scoped` 校验当前工作空间，`usage.ts` 对不可披露的相册折叠为保护提示。其他对象的名称与数量隔离需专测。
 
-## 4. Repository 及一致性
+## 3. 删除、回收和恢复
 
-- 拟议 `MediaRepository` 提供 `findByContent, importOne, getMetadata, acquirePreview, replaceBytes`。`AlbumRepository` 和 `TimelineRepository` 提供分页、成员增删、排序与范围查询。`EventRepository` 维护事件、封面、附件和事件日期变更。`TagRepository` 统一标注及兼容读。`UsageRepository` 汇总直接、间接、失效、回收、可恢复和不可见引用的数量。
-- 由应用服务在同一 Dexie 事务协调多个 Repository，事务内重读双方、检查 revision 与使用范围、比对唯一键、写入及修正封面。先在事务外完成文件读取、校验、解码与联网。取消或失败不得返回虚假成功。排序相同时用 ID 确定顺序。
-- 正式切换前保留旧 store 对外动作。新 UI、播放器、导入器、备份和同步均经相应 Repository 或同一校验适配层。底层兼容查询只读旧记录，旧调用方不得各自补写关系。每个字段只有一个写入所有者。
-- 旧标签先按字符串读取。新关系启用后由同一事务向旧读者投影兼容字符串，显式移除优先，禁止把旧数组再次当新增导入。模板默认值、历史实例和用户覆盖不随显示名变化而重建。
+| 用户动作 | 现行写入和保护 | 恢复边界 |
+| --- | --- | --- |
+| 移出相册、时间线，解除绑定 | 连接行标记移除，独立实体保留 | 显式重新关联可恢复。恢复容器不能复活已主动移除的关系 |
+| 回收相册、时间线 | 容器 `deletedAt`，正常读取排除。相册回收期间仍保护引用 | 恢复复查目标，跳过或解除无效关系。`purgedAt` 字段不能证明已有全局永久清除 UI |
+| 删除事件或批量删除 | `store.removeEventRows` 清理事件行、所属节点及相关附件，移除相应线成员和标签关系，保留独立原件 | 事件行实际删除，不承诺像相册一样恢复。删除作品或清缓存也不应触发原件回收 |
+| 资料库删除原件 | `photoRemoval.ts` 先列关联卡片，默认解除照片关联，只有明确勾选才整条删。其他受保护使用位置先解除。`usage.removeUnusedOriginal(s)` 在写事务内重扫引用与同步状态 | 通过后物理删除元数据和 Blob。存在本地云配置或基线、查询失败、仍有引用时不能放行。批量中任一项变化应回滚整批 |
 
-## 5. 删除、恢复与清除
+[引用索引](../src/lib/memory/usage.ts) 联合 [设置与主题引用](../src/lib/assetUsage.ts) 检查直接和旧事件关联、封面、节点、素材箱、作品、展示及艺术方案、Explore、相册成员与封面、素材标签。保留未知归属和回收来源的阻断作用。显示层的过滤不能缩小删除复核范围。临时播放没有永久所有权，失效应暂停和释放 URL。
 
-| 动作 | 提议策略 |
-| --- | --- |
-| 从相册、事件、时间线移除 | 只标记对应的关系。其他容器、原件以及其他类型的同源关系保持有效。 |
-| 回收事件、相册或时间线 | 记录实体删除时间，保留成员及顺序。所有经过该来源的间接路径不可用；独立直接路径继续可见。 |
-| 回收素材 | 显示引用影响后确认。保留文件和引用，卡片使用占位或其他有效封面。回收站之外禁止访问原图。 |
-| 恢复 | 沿原 ID 恢复，检查两端均有效、范围未变、关系未主动移除。父容器或原栏目缺失时要求选择或保留待处理，禁止按同名重接。 |
-| 永久清除 | 独立高风险操作。先核查可恢复关系、隐藏引用、作品、艺术轴、方案、Explore、内容节点、其他历史引用及同步状态。不完整或冲突时阻止清除。有依赖先明确解绑。确认所有保护条件、已知设备删除传播及回退策略后，方可清原件和缓存，保留必要墓碑。主区的同步游标与摘要不能证明所有设备已确认删除。在设备确认、墓碑保留和过期设备重新接入机制通过验证前，禁用永久清除和自动清理。 |
+**后续建议。** 事件与素材若进入统一回收站，先引入可恢复的删除记录及关系快照，普通查询过滤、引用保护继续。恢复只还原两端有效且没有更新撤销决定的关系。永久清除需再次确认、复核版本、引用与跨端状态。墓碑保留时限及离线设备确认策略待评审。当前禁止用零引用、缓存过期或到期任务推断用户同意删除。
 
-主区 `store.ts` 的 `deleteEvent` 会删孤立的 `assets/blobs`，`deleteCollection/deleteWorkspace` 还会间接调用。`attachAsset/removePhoto/setCover` 现按事件和素材 ID 判断，未充分区分内容节点与直接引用，`removePhoto` 可能一次解除多个来源。`deleteAsset` 在事务外依赖 store 的关系快照，事务中未重查 `assetRefs` 和仅存于事件的封面。后续须先将全部入口纳入事务内核查。并发编辑或无法扫描的本机引用应阻止永久删除，不能因查不到而视为无人使用。
+## 4. 旧库、备份、迁移和回滚
 
-## 6. 迁移与备份设计（未执行）
+1. **现有 v12。** `db.ts` 在 v11 之上用 `stores` 增加七表及索引，没有借此重写全库。旧图允许缺摘要、拍摄时间和版本。旧事件无发生状态时不补成已发生。无独立成员的旧栏目继续按原入口读取。
+2. **现有 v7。** [备份](../src/backup.ts) 与 [记忆归档](../src/lib/memory/archive.ts) 兼读 v1–v7。v7 保存七表、墓碑、原件与摘要，包含零引用素材。核对端点、唯一关系、直连键、长度与摘要，写前复验。缺失记忆数据的旧包不能覆盖已有记忆表。旧格式能读不等于能还原当时未导出的字段。
+3. **覆盖与追加有不同含义。** 覆盖按包内标识恢复。追加为工作空间、事件、素材、相册、时间线和关系重编号，映射封面、节点、模板、方案、作品和 Explore 等外键。墓碑缺失端点用隔离 ID，重名标签追加恢复后缀，孤立 Blob 不可追加。当前追加会为相同字节再建 ID 与 Blob，正常导入的去重不覆盖这条路径。
+4. **现有云端。** [Cloudflare 适配](../src/sync/cloudflare.ts) 的事件策略兼容检查独立于记忆协议。七表任一非空，包括仅有墓碑，或素材、附件行含未支持的新字段时，暂停同步。只导入一份带新字段的素材也可能触发。应提示导出 v7，不能去掉字段、清空墓碑或把缺少的云集合解释为删除。
+5. **拟议演练。** 先在隔离副本运行 `compatibility.inspectOriginals`，清点缺件、孤件、悬空端点、重复直连、同内容候选和未知日期。记录各表 ID 集、字节摘要、引用图、旧栏目投影和可还原快照。重复追加先生成映射预览，仅在同大小、摘要、原始字节一致且元数据策略无冲突时复用原件。人工时间、标签或归属冲突留待选择，不自动覆盖。单独复查多旧 ID 汇聚后可能冲突的唯一键，所有消费者共用映射。
+6. **确需升级时。** 先发布兼容读，评审新版本号、备份格式与同步能力。批处理按主键分段、事务外解析、事务内比对原版本，保存可续检查点。先解决冲突再加唯一约束。试恢复后比较原件与引用，断电、磁盘满和失败都必须保留上一份可用数据。暂停写入和同步后在新副本验证恢复，禁止重置用户库、强制降级或将旧包直接覆盖新库。
 
-1. **盘点与演练。** 在副本上统计各表 ID、Blob 字节与校验值、外键缺失、同内容多 ID、重复关系、空栏目和旧字段。现有 v5 整库包不含所有本机数据，先验证额外数据的保全途径及独立恢复能力。无可还原副本不得执行。
-2. **先兼容读。** 为旧栏目提供只读的“栏目全部事件”投影，保留旧 `view_all` 与筛选。显式创建的新时间线只读成员表。旧主题、目录、日期分组、标签均不自动转换为相册。旧素材无拍摄时间则留空。
-3. **增量升级。** 按正式接入时最新 Dexie 版本另行分配新版本。新表和可选字段先行，升级回调内不计算整库哈希、不解码、不物理去重。按主键游标、版本和批次保存检查点，回填中断可续，写前比对原 revision。冲突隔离并报告。先消解重复再评审唯一约束。
-4. **备份往返。** 新格式版本与 K69 统一分配，不能沿用会被旧端误读的格式。列出实体、关系、墓碑、原件清单和哈希，一份文件只打包一次。排除缩略图、播放会话、设备令牌和未完成文件句柄。新端兼容旧包，旧包缺表不表示主动清空。覆盖前明确清单差异，无保全路径则禁止覆盖，允许追加。
-5. **合并恢复。** 先生成空间、栏目、事件、素材、相册、时间线和标签的 ID 映射，再处理封面、关系、模板和作品引用。验证相同字节才建议复用原件，保留原本机元数据，不按文件名或旧编号直接合并。特别核对 `backup.ts` 中 `assetRefs` 按事件过滤可能漏掉空事件号的素材箱参考图，及模板字段、版本、`libraryGroupId`、覆盖值和 Studio 设置。失效目标隔离，不得退到首个版本。最后对账，失败整体回退或维持未激活暂存。Dexie 与 localStorage 不能共享同一原子事务。如同时涉及编排和工作流，须记录待应用清单和前值版本，启动时核对操作 ID，继续应用或按版本比较后补偿。遇并发修改则停止并请求核对，不得用旧快照覆盖新内容。
-6. **跨端。** 主区 [createLocalChanges](../src/sync/cloudflare.ts) 会为基线中存在而当前快照缺失的键生成删除操作。部分加载、临时过滤或版本不认识的集合都不能当作完整快照。新实体必须先协商客户端、Worker、备份和删除语义。旧端缺集合不能生成删除。按目标隔离基线，覆盖恢复后暂停自动同步，核实本地与远端差异再确认。新纳入媒体和私人作品的自动首传须先告知范围并获得确认。并发删除和修改保留冲突副本或待处理元数据，禁止静默复活和最后写入覆盖。
-7. **切换与回退。** 只在旧投影与新读结果对齐、引用和文件校验通过后分批开写。失败先停新增写入和同步，在同版本切回兼容读，保留增量和错误日志。降级旧程序直接打开高版本库不可作为回滚。仅在隔离副本中验证还原，再另行批准正式恢复。
-
-## M1 的本地保护范围
-
-事件直接附件与同一事件封面按一个引用对象计，内容节点、素材箱选项、作品卡片、展示位置与主题关系分别核对。解除最后一处引用仍须保留原 ID 和原件。无法完整查询、存在未解决引用或无法确认同步状态时禁止删除。当前仅保留资料库对明确本地、零引用原件的二次确认删除入口。不能把本机查无引用视作其他设备的删除授权。上述跨端永久清除、回收及墓碑规则仍属后续规划。
+验收见 [T01–T06、T11–T12、T19–T22](MEMORY_TESTING.md)。本阶段没有执行上述演练。

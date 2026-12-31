@@ -1,3 +1,6 @@
+import { createTouchGlide } from "../../lib/touchGlide";
+import { createCanvasFrame } from "./canvasMotion";
+import { axisIntent, createAxisPress } from "./axisGesture";
 import { useLibraryCovers } from "../../components/MaterialPicker";
 import type { Target } from "./ArrangementToolbox";
 import { useImperativeHandle, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
@@ -10,27 +13,51 @@ import { useAppStore } from "../../store";
 import type { PresentationRecord } from "../../types";
 import { ArtMark, useArtColors } from "../timeline/PresentationArt";
 import { readEntries } from "../timeline/playbackPlan";
-import { DAY, day, cardSymbols, clamp, clock, contentTrack, distribute, frame, home, iso, place, projection, snapStep, snapTime, ticks,
+import { DAY, day, cardSymbols, clamp, clock, contentTrack, prepareContentTrack, distribute, frame, home, iso, place, projection, snapStep, snapTime, ticks,
   type Member, type Project, type Row } from "./arrangement";
 
 export type Change = { source: Row; member: Member; date?: string };
+import { ShowcasePosition } from "../timeline/ShowcasePosition";
+import { DockTools } from "../timeline/TimelineDock";
+
 type Props = {
+  showPosition?:boolean;
   p:Project; rows:Row[]; appearance:PresentationRecord; readOnly:boolean;
   open:(r:Row)=>void;
+  actions?:(r:Row)=>void;
+  legacyFree?:boolean;
   target?:React.RefObject<Target>;
   reveal?:{id:string};
 } & ({readOnly:true;commit?:never;link?:never;create?:never} |
   {commit:(change:Change)=>void;link:(id:string,offset:number)=>void;create:(date:string)=>void});
 type Point={x:number;y:number};
 type Box=ReturnType<typeof distribute>[number];
-type Motion={origin:Point;camera:typeof home;kind:string;box?:Box;pinch?:number;moved?:boolean};
+type Controller=Pick<ReturnType<typeof projection>,"move"|"scale">;
+type Motion={origin:Point;camera:typeof home;control:Controller;glide?:boolean;caught?:boolean;kind:string;box?:Box;pinch?:number;moved?:boolean};
 type Draft={box:Box;change:Change};
 const middle=(a:Point,b:Point)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 const distance=(a:Point,b:Point)=>Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
-export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,create,target,reveal}:Props) {
+export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,create,target,reveal,showPosition,actions,legacyFree}:Props) {
   const ref=useRef<HTMLDivElement>(null);
   const [{width,height},resize]=useState({width:800,height:480});
-  const [camera,setCamera]=useState(home);
+  const [camera,renderCamera]=useState(home);
+  const liveCamera=useRef(camera);
+  const [cameraFrame]=useState(()=>createCanvasFrame());
+  const [draftFrame]=useState(()=>createCanvasFrame());
+  const [glide]=useState(()=>createTouchGlide());
+  const [press]=useState(()=>createAxisPress());
+  const coasting=useRef(false);
+  const brake=useRef<number>();
+  function setCamera(next:typeof home,continuous=false){
+    const before=liveCamera.current;
+    if(before.zoom===next.zoom&&before.pan===next.pan){
+      if(!continuous)cameraFrame.flush();
+      return;
+    }
+    liveCamera.current=next;
+    if(continuous)cameraFrame.schedule(()=>renderCamera(liveCamera.current));
+    else {cameraFrame.discard();renderCamera(next)}
+  }
   const points=useRef(new Map<number,Point>());
   const gesture=useRef<Motion>();
   const [draft,setDraft]=useState<Draft>();
@@ -42,6 +69,7 @@ export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,c
   const display=appearance.display!;
   const {art,axis,content,card}=display;
   const events=useMemo(()=>rows.flatMap(r=>r.event?[r.event]:[]),[rows]);
+  const eventOrder=useMemo(()=>new Map(events.map((event,i)=>[event.id,i])),[events]);
   const refs=useAppStore(s=>s.assetRefs);
   const cover=useLibraryCovers();
   const gallery=useMemo(()=>{
@@ -58,26 +86,35 @@ export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,c
   const main=(point:Point)=>v?point.y:point.x;
   const other=(point:Point)=>v?point.x:point.y;
   const xy=(u:number,c:number)=>v?{x:c,y:u}:{x:u,y:c};
-  const {rail,boxes,room,gap}=useMemo(()=>frame(p,rows,width,height),[p,rows,width,height]);
-  const view=projection(p,length,camera);
+  const {rail,boxes,room,gap}=useMemo(()=>frame(p,rows,width,height,legacyFree),[p,rows,width,height,legacyFree]);
+  const view=useMemo(()=>projection(p,length,camera),[p,length,camera]);
   const screen=(t:number)=>view.at(clamp(t,view.start,view.end));
-  const trackBoxes=long && draft ? boxes.map(b=>b.row.member.id===draft.box.row.member.id ? draft.box : b) : boxes;
-  const trackFor=(state:typeof home)=>contentTrack(trackBoxes,v,length,p.spacing??24,state);
-  const track=long ? trackFor(camera) : undefined;
+  const trackBoxes=useMemo(()=>long && draft ? boxes.map(b=>b.row.member.id===draft.box.row.member.id ? draft.box : b) : boxes,[long,draft,boxes]);
+  const trackFor=useMemo(()=>long ? prepareContentTrack(trackBoxes,v,length,p.spacing??24) : undefined,
+    [long,trackBoxes,v,length,p.spacing]);
+  const track=useMemo(()=>trackFor?.(camera),[trackFor,camera]);
   const control=track || view;
   const minPan=track?.minPan ?? view.base*(1-camera.zoom);
-  const visible=boxes.filter(b=>{const u=screen(b.row.start);return u>=-850 && u<=length+850});
-  const positioned=track ? track.items.filter(b=>b.anchor>=-600 && b.anchor<=length+600) :
-    distribute(visible,v,screen,camera.pan+7,
-    camera.pan+view.base*(camera.zoom-1)+length-(v?Math.min(58,length*.2):7));
+  const positioned=useMemo(()=>{
+    if(track)return track.slice(-600,length+600);
+    const visible=boxes.filter(b=>{const u=screen(b.row.start);return u>=-850 && u<=length+850});
+    return distribute(visible,v,screen,camera.pan+7,
+      camera.pan+view.base*(camera.zoom-1)+length-(v?Math.min(58,length*.2):7));
+  },[track,boxes,v,view,length,camera]);
+  // Each gesture keeps its original projection. A second pointer must use any
+  // position already sampled since the last React render.
+  function currentControl():Controller{
+    const latest=liveCamera.current;
+    return latest===camera?control:trackFor?trackFor(latest):projection(p,length,latest);
+  }
   const items=long?positioned:positioned.map(b=>draft?.box.row.member.id===b.row.member.id?draft.box:b);
-  const marks=long?[]:ticks(view,length,v);
+  const marks=useMemo(()=>long?[]:ticks(view,length,v),[long,view,length,v]);
   const singleDate=v && long && !!p.side;
   const color=night?"#c2d5ef":"#48655f";
   const thickness=clamp(art?.width || axis.thickness,1,28);
   const ink="url(#"+gradient+")";
   // Only paths that progress monotonically in time can bend the free canvas ruler.
-  const path=art && !long && [1,2,4,5].includes(art.shape) ? pathFor(art) : null;
+  const path=useMemo(()=>art && !long && [1,2,4,5].includes(art.shape) ? pathFor(art) : null,[art,long]);
   const bend=Math.min(v?12:18,cross*.04,length*.04);
   const railAt=(u:number)=>{
     if(!path || !art)return rail;
@@ -100,12 +137,14 @@ export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,c
   wheel.current=e=>{
     if(gesture.current)return;
     const rect=ref.current!.getBoundingClientRect();
+    const live=liveCamera.current, controller=currentControl();
     if(e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY))
-      setCamera(control.move(camera.pan-(e.deltaX||e.deltaY)));
-    else setCamera(control.scale(camera.zoom*Math.exp(-clamp(e.deltaY,-240,240)*.0025),v?e.clientY-rect.top:e.clientX-rect.left));
+      setCamera(controller.move(live.pan-(e.deltaX||e.deltaY)),true);
+    else setCamera(controller.scale(live.zoom*Math.exp(-clamp(e.deltaY,-240,240)*.0025),v?e.clientY-rect.top:e.clientX-rect.left),true);
   };
 
   function cancel() {
+    press.clear();glide.stop();cameraFrame.flush();draftFrame.discard();
     gesture.current=undefined;pending.current=undefined;setDraft(undefined);points.current.clear();
   }
   useLayoutEffect(()=>{
@@ -114,20 +153,35 @@ export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,c
       cancel(); resize({width:element.clientWidth,height:element.clientHeight});
     });
     observer.observe(element);
-    const scroll=(e:WheelEvent)=>{e.preventDefault();wheel.current?.(e)};
-    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape")cancel()};
+    const scroll=(e:WheelEvent)=>{e.preventDefault();if(gesture.current)cancel();wheel.current?.(e)};
+    const escape=(e:KeyboardEvent)=>{glide.stop();if(e.key==="Escape")cancel()};
+    const hidden=()=>{if(document.hidden)cancel()};
+    const interrupt=(e:globalThis.PointerEvent)=>{
+      brake.current=coasting.current?e.pointerId:undefined;
+      glide.stop();
+      press.clear();
+    };
+    window.addEventListener("pointerdown",interrupt,true);
+    window.addEventListener("wheel",glide.stop,{capture:true,passive:true});
+    window.addEventListener("pagehide",cancel);
+    document.addEventListener("visibilitychange",hidden);
     element.addEventListener("wheel",scroll,{passive:false});
     window.addEventListener("keydown",escape);
     window.addEventListener("blur",cancel);
     return ()=>{
+      press.clear();glide.stop();cameraFrame.discard();draftFrame.discard();
+      window.removeEventListener("pointerdown",interrupt,true);
+      window.removeEventListener("wheel",glide.stop,true);
+      window.removeEventListener("pagehide",cancel);
+      document.removeEventListener("visibilitychange",hidden);
       observer.disconnect();element.removeEventListener("wheel",scroll);
       window.removeEventListener("keydown",escape);window.removeEventListener("blur",cancel);
     };
   },[]);
   useEffect(()=>{
-    setCamera(c=>c.pan<minPan?{...c,pan:minPan}:c);
-  },[minPan]);
-  useEffect(()=>{cancel()},[rows,readOnly]);
+    if(liveCamera.current===camera&&camera.pan<minPan)setCamera({...camera,pan:minPan});
+  },[minPan,camera]);
+  useLayoutEffect(()=>{cancel()},[rows,readOnly,p.spacing]);
   function local(e:Point | {clientX:number;clientY:number}) {
     const rect=ref.current!.getBoundingClientRect();
     return "clientX" in e?{x:e.clientX-rect.left,y:e.clientY-rect.top}:e;
@@ -162,37 +216,66 @@ export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,c
   },[reveal,readOnly,width,height,rows,positioned,track,control,camera.pan,v,length]);
   function start(e:PointerEvent<HTMLDivElement>) {
     if(e.button!==0 || points.current.size>=2)return;
+    glide.stop();
+    cameraFrame.flush();
     const point=local(e);
     ref.current!.setPointerCapture(e.pointerId);
     points.current.set(e.pointerId,point);
     const [a,b]=Array.from(points.current.values());
     if(b) {
-      pending.current=undefined;setDraft(undefined);
-      gesture.current={origin:middle(a,b),camera,kind:"pinch",pinch:distance(a,b),moved:true};
+      draftFrame.discard();pending.current=undefined;setDraft(undefined);
+      // A second finger cancels a resize. Anchor to the saved dimensions.
+      const initial=long&&draft?contentTrack(boxes,v,length,p.spacing??24,liveCamera.current):currentControl();
+      gesture.current={origin:middle(a,b),camera:liveCamera.current,control:initial,kind:"pinch",pinch:distance(a,b),moved:true};
       return;
     }
-    const target=e.target as HTMLElement;
-    const id=target.closest<HTMLElement>("[data-arr-card]")?.dataset.arrCard;
+    const element=e.target as HTMLElement;
+    const card=element.closest<HTMLElement>("[data-arr-card]");
+    const id=card?.dataset.arrCard;
     const box=items.find(b=>b.row.member.id===id);
-    const kind=box&&!readOnly?(target.closest<HTMLElement>("[data-handle]")?.dataset.handle || "move"):"pan";
-    gesture.current={origin:a,camera,box,kind};
-    setSelected(id||"");
+    const caught=brake.current===e.pointerId;
+    brake.current=undefined;
+    const kind=box&&!readOnly&&!caught?(element.closest<HTMLElement>("[data-handle]")?.dataset.handle || (long?"card":"move")):"pan";
+    const coast=(kind==="pan"||kind==="card") && e.pointerType==="touch";
+    if(coast)glide.begin(main(point),0);
+    gesture.current={origin:a,camera:liveCamera.current,control:currentControl(),box,kind,glide:coast,caught};
+    if(!caught){
+      setSelected(id||"");
+      if(card&&box&&long&&(kind==="pan"||kind==="card")){
+        press.begin(card,kind==="card"&&actions?()=>{
+          // Stop the gesture before opening the sheet. The remaining pointerup
+          // must not open details, drop the card or start a fling.
+          points.current.clear();gesture.current=undefined;glide.stop();
+          actions(box.row);
+        }:undefined);
+      }
+    }
   }
-  function move(e:PointerEvent<HTMLDivElement>) {
+  function move(e:PointerEvent<HTMLDivElement>,final=false) {
     const g=gesture.current;
     if(!g || !points.current.has(e.pointerId))return;
     const point=local(e);
     points.current.set(e.pointerId,point);
     const [a,b]=Array.from(points.current.values());
-    const initial=long?trackFor(g.camera):projection(p,length,g.camera);
+    const initial=g.control;
     if(b && g.pinch) {
-      setCamera(initial.scale(g.camera.zoom*distance(a,b)/g.pinch,main(g.origin),main(middle(a,b))));
+      setCamera(initial.scale(g.camera.zoom*distance(a,b)/g.pinch,main(g.origin),main(middle(a,b))),true);
       return;
     }
-    if(!g.moved && distance(point,g.origin)<5)return;
-    g.moved=true;
     const du=main(point)-main(g.origin), dc=other(point)-other(g.origin);
-    if(g.kind==="pan") {setCamera(initial.move(g.camera.pan+du));return}
+    if(g.kind==="card"){
+      const intent=axisIntent(du,dc);
+      if(!intent)return;
+      g.kind=intent;
+    }
+    if(!g.moved && distance(point,g.origin)<5)return;
+    if(!g.moved)press.clear();
+    g.moved=true;
+    if(g.kind==="pan") {
+      if(g.glide&&!final)glide.sample(main(point),0);
+      setCamera(initial.move(g.camera.pan+du),true);
+      return;
+    }
     if(!g.box || readOnly)return;
     const {row,offset,w,h}=g.box;
     const adjustable=!long && (!row.event?.eventType || row.event.eventType==="normal");
@@ -231,20 +314,31 @@ export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,c
     const date=iso(start/DAY);
     box.row={...row,start,end,date};
     const result={box,change:{source:row,member,date}};
-    pending.current=result;setDraft(result);
+    pending.current=result;draftFrame.schedule(()=>setDraft(result));
   }
   function finish(e:PointerEvent<HTMLDivElement>) {
     const g=gesture.current;
     if(!g || !points.current.has(e.pointerId))return;
-    if(points.current.size===1 && !g.pinch)move(e);
+    move(e,true);
+    cameraFrame.flush();
     points.current.delete(e.pointerId);
     if(points.current.size) {
-      gesture.current={origin:[...points.current.values()][0],camera,kind:"pan",moved:true};
+      gesture.current={origin:[...points.current.values()][0],camera:liveCamera.current,control:currentControl(),kind:"pan",moved:true};
       return;
     }
     const result=pending.current;
-    cancel();
-    if(!g.moved && g.box)inspect(g.box);
+    draftFrame.discard();pending.current=undefined;gesture.current=undefined;setDraft(undefined);
+    if(!g.moved)press.release();
+    if(g.kind==="pan"&&g.glide&&g.moved){
+      coasting.current=glide.release(dx=>{
+        const last=liveCamera.current;
+        const next=g.control.move(last.pan+dx);
+        if(next.pan===last.pan)return false;
+        setCamera(next);
+        return true;
+      },()=>{coasting.current=false});
+    }else glide.stop();
+    if(!g.caught && !g.moved && g.box)inspect(g.box);
     else if(result && !readOnly)commit?.(result.change);
   }
   const line=(from:number,c1:number,to:number,c2:number)=>{
@@ -252,12 +346,16 @@ export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,c
     return {x1:a.x,y1:a.y,x2:b.x,y2:b.y};
   };
   const labelled:number[]=[];
-  const counts=new Map<string,number>();
-  for(const row of rows)counts.set(row.date,(counts.get(row.date)||0)+1);
-  return <div className="ar-stage" data-look={p.look} data-night={night} data-direction={v?"vertical":"horizontal"} data-layout={p.mode}
+  const counts=useMemo(()=>{
+    const dates=new Map<string,number>();
+    for(const row of rows)dates.set(row.date,(dates.get(row.date)||0)+1);
+    return dates;
+  },[rows]);
+  return <><div className="ar-stage" data-look={p.look} data-night={night} data-direction={v?"vertical":"horizontal"} data-layout={p.mode}
     style={{...presentationBackgroundStyle(appearance,dark,urls),fontFamily:fontFamilies[appearance.fontFamily]}}>
-    <div ref={ref} className="ar-plane" data-zoom={camera.zoom} data-rail={rail}
+    <div ref={ref} className="ar-plane" data-zoom={camera.zoom} data-pan={camera.pan} data-rail={rail}
       onPointerDown={start} onPointerMove={move} onPointerUp={finish}
+      onContextMenu={e=>{if(long && !readOnly && (e.target as Element).closest("[data-arr-card]"))e.preventDefault()}}
       onPointerCancel={cancel} onLostPointerCapture={e=>{if(points.current.has(e.pointerId))cancel()}}
       onDoubleClick={e=>{if(!readOnly && !(e.target as Element).closest("[data-arr-card]"))
         create?.(track ? track.items.reduce((best,item)=>Math.abs(item.anchor-main(local(e)))<Math.abs(best.anchor-main(local(e)))?item:best,
@@ -289,7 +387,7 @@ export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,c
           const dateLabel=singleDate && content.showDate && labelled.every(t=>Math.abs(t-anchor)>52);
           if(dateLabel)labelled.push(anchor);
           const labelX=rail+side*(gap/2+5);
-          const index=events.findIndex(e=>e.id===row.member.id);
+          const index=eventOrder.get(row.member.id)??-1;
           const fill=colors[Math.max(0,index)%colors.length]?.color || appearance.accentColor;
           return <g key={row.member.id} data-arr-node={row.member.id}>
             {!long && row.end>row.start && <line {...line(anchor,track+side*11,screen(row.end),railAt(screen(row.end))+side*11)} stroke={fill} strokeWidth={5} strokeLinecap="round"/>}
@@ -335,7 +433,10 @@ export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,c
         const fit=display.image.fit==="contain"?"contain":"cover";
         return <div key={id} className="ar-card" data-arr-card={id} data-active={active} data-anchor={anchor}
           data-visual={isVisual} data-shadow={card.shadow} role="button" tabIndex={0} aria-label={(content.showDate?row.date+" ":"")+row.title}
-          onKeyDown={e=>{if(e.key==="Enter" || e.key===" "){e.preventDefault();inspect(box)}}}
+          onKeyDown={e=>{
+            if(e.key==="Enter" || e.key===" "){e.preventDefault();inspect(box)}
+            else if(!readOnly&&actions&&(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10")){e.preventDefault();actions(row)}
+          }}
           style={{width:w,height:h,left:point.x-w/2,top:point.y-h/2,borderRadius:card.radius,
             backgroundColor:card.background||undefined,fontSize:clamp(Math.min(w,h)*.14,11,17)}}>
           {!!tiles.length && <div className="ar-mosaic" data-tiles={tiles.length} style={{borderRadius:display.image.radius}}>
@@ -371,13 +472,16 @@ export function ArrangementCanvas({p,rows,appearance,readOnly,open,commit,link,c
       {draft.box.row.end>draft.box.row.start && " — "+iso(draft.box.row.end/DAY)+" "+clock(draft.box.row.end)}</div>}
     {!rows.length && <div className="ar-empty"><strong>这段时间还没有内容</strong>
       <span>{readOnly?"切换日期范围，看看其他时段":"引用已有事件，或新建第一条记录"}</span></div>}
-    <div className="ar-zoom ar-row">
-      <button aria-label="向前浏览" disabled={camera.pan>=0} onClick={()=>setCamera(control.move(camera.pan+length*.6))}><ChevronLeft size={15}/></button>
-      <button aria-label="向后浏览" disabled={camera.pan<=minPan} onClick={()=>setCamera(control.move(camera.pan-length*.6))}><ChevronRight size={15}/></button>
-      <button aria-label="缩小" onClick={()=>setCamera(control.scale(camera.zoom/1.4,length/2))}><Minus size={15}/></button>
+    <DockTools><div className="ar-zoom ar-row">
+      <button aria-label="向前浏览" disabled={camera.pan>=0} onClick={()=>setCamera(currentControl().move(liveCamera.current.pan+length*.6))}><ChevronLeft size={15}/></button>
+      <button aria-label="向后浏览" disabled={camera.pan<=minPan} onClick={()=>setCamera(currentControl().move(liveCamera.current.pan-length*.6))}><ChevronRight size={15}/></button>
+      <button aria-label="缩小" onClick={()=>setCamera(currentControl().scale(liveCamera.current.zoom/1.4,length/2))}><Minus size={15}/></button>
       <span>{Math.round(camera.zoom*100)}%</span>
-      <button aria-label="放大" onClick={()=>setCamera(control.scale(camera.zoom*1.4,length/2))}><Plus size={15}/></button>
+      <button aria-label="放大" onClick={()=>setCamera(currentControl().scale(liveCamera.current.zoom*1.4,length/2))}><Plus size={15}/></button>
       <button aria-label={long?"复位":"全览"} onClick={()=>setCamera(home)}><Maximize size={14}/>{long?"复位":"全览"}</button>
-    </div>
-  </div>;
+    </div></DockTools>
+  </div>
+    {readOnly && showPosition && rows.length>0 && <DockTools><ShowcasePosition start={0} end={-minPan}
+      position={-camera.pan} seek={offset=>setCamera(currentControl().move(-offset))}/></DockTools>}
+  </>;
 }

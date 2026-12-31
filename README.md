@@ -2,9 +2,21 @@
 
 在时间轴和主题画布上记录个人经历，使用素材、照片和结构化模板复用内容。此仓库包含 Web、PWA、Capacitor Android 和可选同步 Worker。
 
-**协作者从 [AGENTS.md](AGENTS.md) 和 [当前状态](docs/CURRENT_STATE.md) 开始。** 文档与七项技能的完整索引在 AGENTS。任何模型都能直接读取 Markdown。若只想运行程序，按下列步骤操作。
+## Android 下载
+
+**[下载 Android 0.4.1 APK（5.84 MiB）](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.1-mobile-debug.apk)** · [SHA-256 校验文件](https://github.com/Sincuyang/life-workshop/releases/download/v0.4.0/LifeWorkshop-0.4.1-mobile-debug.apk.sha256) · [更新说明与历史版本](https://github.com/Sincuyang/life-workshop/releases/tag/v0.4.0)
+
+v0.4.1（4） · 2026-12-30 · Android 6.0 及以上 · Debug 体验包
+
+手机和平板的时间线编辑、展示都使用右侧工具栏。点「导航」切换页面或定位日期，点「全屏」收起全部工具，轻点空白处或按返回键恢复。记录页将菜单与日历、卡片切换放在同一行。
+
+安装时请确认文件名为 `LifeWorkshop-0.4.1-mobile-debug.apk`。此包追加在原 v0.4.0 发布页，Android 系统显示的应用版本为 0.4.1。
+
+覆盖安装前请先备份数据和附件。若系统提示签名冲突，请保留原应用和本地数据。
 
 ## 让不同模型接手
+
+**协作者从 [AGENTS.md](AGENTS.md) 和 [当前状态](docs/CURRENT_STATE.md) 开始。** 文档与七项技能的完整索引在 AGENTS。任何模型都能直接读取 Markdown。若只想运行程序，按下列步骤操作。
 
 在项目根打开新会话。能发现仓库技能的客户端可以点名 $lw-timeline 或 $lw-bugfix。若没有技能选择器，直接给它任务和以下指令。
 

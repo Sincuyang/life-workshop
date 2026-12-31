@@ -1,5 +1,5 @@
-import { createId, db } from "../../../db";
-import { commitMedia, MediaConflict, prepareMedia } from "../mediaRepository";
+import { createId } from "../../../db";
+import { MediaConflict, openMediaBatch } from "../mediaRepository";
 import { ensureThumbnail } from "./thumbnail";
 
 export interface ImportResult {
@@ -87,11 +87,13 @@ export async function importBatch(
     try { localStorage.removeItem(livePrefix+job); } catch { /* Expires on its own. */ }
   };
   renew();
+  const batch = openMediaBatch();
   const timer = setInterval(renew,30_000);
   if (typeof window !== "undefined") window.addEventListener("pagehide",release);
   try {
-    return await runBatch(job,files,onChange,signal);
+    return await runBatch(batch,job,files,onChange,signal);
   } finally {
+    batch.close();
     clearInterval(timer);
     if (typeof window !== "undefined") window.removeEventListener("pagehide",release);
     running.delete(job);
@@ -100,7 +102,7 @@ export async function importBatch(
 }
 
 async function runBatch(
-  job: string, files: File[], onChange?: (items:ImportResult[])=>void, signal?: AbortSignal,
+  batch: ReturnType<typeof openMediaBatch>, job: string, files: File[], onChange?: (items:ImportResult[])=>void, signal?: AbortSignal,
 ): Promise<ImportResult[]> {
   const prior = pendingItems();
   const started = Date.now();
@@ -109,7 +111,18 @@ async function runBatch(
     result:{name:file.name.split(/[\\/]/).pop() || "未命名文件",size:file.size,status:"pending"},
   }));
   const snapshot = () => items.map(item=>({...item.result}));
-  function report() {
+  // Keep per-file durable markers independent of view refreshes. Notify on
+  // the first result, then every 1% (at least 16 files) or 100 ms of work.
+  const stride = Math.max(16,Math.ceil(items.length/100));
+  let reported = 0, reportedAt = started;
+  function report(completed?: number) {
+    if (!onChange) return;
+    if (completed !== undefined) {
+      const now = Date.now();
+      if (reported && completed-reported < stride && now-reportedAt < 100) return;
+      reported = completed;
+      reportedAt = now;
+    }
     try { onChange?.(snapshot()); } catch { /* Rendering is not part of the file transaction. */ }
   }
   items.forEach(save);
@@ -134,15 +147,19 @@ async function runBatch(
     if (signal?.aborted) break;
     try {
       for (let attempt=0;;attempt++) {
-        const [media] = await prepareMedia([files[item.index]]);
-        item.hash = media.hash;
-        save(item);
-        if (signal?.aborted) break;
+        let media;
         try {
-          await db.transaction("rw",db.assets,db.blobs,()=>commitMedia([media]));
+          media = await batch.prepare(files[item.index]);
+          item.hash = media.hash;
+          save(item);
+          if (signal?.aborted) break;
+          await batch.commit(media);
         } catch (error) {
           // Re-read a winning concurrent writer once. Never silently use a stale ID.
-          if (error instanceof MediaConflict && !attempt && !signal?.aborted) continue;
+          if (error instanceof MediaConflict) {
+            batch.invalidate();
+            if (!attempt && !signal?.aborted) continue;
+          }
           throw error;
         }
         result.assetId = media.asset.id;
@@ -150,7 +167,7 @@ async function runBatch(
         if (media.warning) warn(result,media.warning);
         retire(item);
         save(item);
-        report();
+        report(item.index+1);
         if (media.asset.kind === "image" || media.asset.kind === "video") {
           const preview = await ensureThumbnail(media.asset.id,320,signal).catch(()=>undefined);
           if (!preview && !signal?.aborted) warn(result,"原件已保存，预览暂不可用，可稍后重试。");
@@ -171,8 +188,8 @@ async function runBatch(
       }
       result.error = error instanceof Error && error.name === "Error" ? error.message : "无法读取或保存文件，请重新选择后重试。";
       if (save(item)) retire(item);
+      report(item.index+1);
     }
-    report();
   }
   if (signal?.aborted) {
     for (const item of items) if (item.result.status === "pending") {

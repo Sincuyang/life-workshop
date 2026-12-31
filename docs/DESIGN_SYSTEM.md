@@ -4,6 +4,17 @@
 
 ## 现状
 
+触控时间线保留常用操作，次要功能点击「更多」展开。手机竖屏采用底部面板，横屏和平板采用可滚动对话框。展示栏和素材箱头部操作的触控目标至少 44×44 CSS 像素。避免为收起工具增加与画布拖动冲突的手势。
+
+界面过渡由 useViewChange 和 surfaceMotion.css 控制。页面 175ms、时间线布局 160ms、局部内容 135ms。只对弹窗、素材箱等入口使用小幅位移。画布坐标容器仅调整透明度，不加位移、缩放或全局过渡。遵循系统减少动态效果设置。
+
+时间线手机竖屏编辑保留底部三入口。竖屏展示（宽不超过 600 CSS 像素）用 56px 右侧工具列，纵轴滑轨与按钮同列，保留 44px 触控宽度。短横屏（宽不超过 1000、高不超过 500 CSS 像素）编辑和展示共用右侧工具区。两者按需展开导航与定位。全屏时不留悬浮退出按钮。素材箱竖屏靠下、横屏靠右独立占列，标题作为调节手柄，滚动浏览区与操作区分开。触屏横屏经典展示滑轨 3px、滑块 8px，保留 44px 高的拖动区域。
+
+自动回忆使用深色背景和薄荷色主操作。单卡收起后，图像和 60px 的标题控制区各占一行，不把播放按钮盖在照片上。窄竖屏双图上下排、三图上大下小，短横屏展开时保留两侧操作列。收放和播放键保留 44px 触控目标。
+
+- 导航、设置和常用界面控件在 `src/components/interface.css` 限域排版。苹果平台优先系统字体与苹方，其余平台内置 [Inter](https://github.com/google/fonts/tree/main/ofl/inter) 西文数字和 [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 常用界面汉字子集。两种字体均以 WOFF2 存放于 `interfaceFonts/`，保留 400–700 字重、等宽数字，许可见 `public/licenses`。缺字回退到系统，不给画布内容、时间轴卡片或用户日记强制换字体。
+- `NavigationGlyph.tsx` 提供首页、记录、时间线的线框与选中实心图案。侧栏图形 21px，底栏 24px，标签 12px。设置图标用 32px 圆角底，标题 15px，说明 13px。图标大小与操作热区分别定义，不修改模块注册顺序和路由。
+
 - `src/index.css` 定义 :root、.dark、HSL 变量及画布工具条，`tailwind.config.ts` 映射语义色。页面优先 bg-background、bg-card、text-foreground、text-muted-foreground、border 与 primary。SVG 使用 hsl(var(--foreground)) 等。--radius 当前 0.7rem，不代表所有组件统一圆角。
 - 全局为系统无衬线中文回退。`src/components/ui/button.tsx` 和 `dialog.tsx` 提供基础控件；Market、Studio 与 Assistant 有局部 CSS 和专用组件，扩展时保持作用域。图标以 Lucide 为主，活动使用 emoji。应用图标源入口 index.html、AppShell、public/pwa、manifest 和 Android mipmap，缓存名检查 public/service-worker.js。
 - 时间轴日期采用 `RoundDate.tsx` 自绘数字和月日字形，年份和小时仍用文字，不能用该字形绘制通用中文。横轴浅底标签与刻度由 TimelineScaleOverlay 输出，竖向日标题由 VerticalTimeline 输出。文字缩放密度由 adaptiveScale 决定。

@@ -1,81 +1,73 @@
 # LifeWorkshop 统一数字记忆系统
 
-**P0 · 主工作区静态审计与实施路线，待评审**
+**P0 工程复核与实施决策稿 · 2026-12-31**
 
-用户把一张照片放进两个相册、关联一次旅行、拿去做年度回忆，应该始终能找到同一份原件。取消相册关联或删除旅行事件后，原件仍在资料库。**首个上线条件是切断事件删除和原件销毁之间的隐式联系。**
+一张旅行照片可以出现在多个相册、事件和作品里。所有这些位置应指向同一个素材 ID。删掉其中一个故事，用户仍能在资料库找到原件。**现有工程已经支持本地整理和播放。下一步应先解决恢复时重复建原件、新数据不能同步和大库读取成本。**
 
-本次范围为六份设计文档。基线为 `integration/lifeworkshop` 的 `5aef9b9` 及审计时已有的 66 个未提交文件，含未跟踪文件。下文的“已实现”表示在主区找到相应执行路径，未表示本轮实机通过。独立工作树、规划、旧交接与测试脚本均不能单独证明功能上线。未运行应用、迁移、云端操作或业务测试。
+## 1. 范围与证据
 
-| 想确认的问题 | 阅读入口 |
+本次以 `integration/lifeworkshop` 的 `1e14dc0` 和开工时 209 个未提交路径的合并视图为准。单独检出该提交不能复现此现场。仅更新六份设计文档，未改应用、运行迁移或连接用户数据。复核采用三路独立只读审查，主控核对调用点、模型和测试证据后统一写入。
+
+[当前状态](CURRENT_STATE.md) 的「统一数字记忆 5239 → 5173 本地整合」记录了 M1–M6、K69 等已接入主区。[M2](MEMORY_M2.md)、[M3](MEMORY_M3.md)、[M4](MEMORY_M4.md)、[M5](MEMORY_M5.md)、[M6](MEMORY_M6.md) 是各阶段快照。旧 P0 的 v11 / 备份 v5、阶段文档中的待集成、任务池待认领都不能单独用来判断当前功能。现行代码为 Dexie v12、整库备份 v7。任务池状态未改。
+
+| 本次术语 | 证据边界 |
 | --- | --- |
-| 数据放哪里，关系怎么删，旧库怎样过渡 | [数据模型与迁移](MEMORY_DATA_MODEL.md) |
-| 导入、EXIF、重复文件、缩略图、手机权限 | [导入设计](MEMORY_IMPORT.md) |
-| 相册怎样参与时间线，事件怎样分组和缩放 | [时间线设计](MEMORY_TIMELINE.md) |
-| 临时展示怎样切换自动回忆 | [播放设计](MEMORY_PLAYBACK.md) |
-| 每个阶段如何证明安全，哪里需要真机 | [验证计划](MEMORY_TESTING.md) |
+| 已实现 | 当前工作区能追到入口和执行路径。历史验收另列，本轮没有重新运行应用 |
+| 部分实现 | 已有路径，但存在范围限制或不同入口行为不一致 |
+| 未实现 | 本次核查的链路没有目标能力。后文标为建议的内容均未落地 |
+| 待验证 | 静态审查无法确认设备、容量、真实云端或跨版本结果 |
 
-## 1. 现有实现及边界
+阅读顺序为[实体、关系与迁移](MEMORY_DATA_MODEL.md) → [素材导入与手机端](MEMORY_IMPORT.md) → [相册、事件与时间线](MEMORY_TIMELINE.md) → [临时展示与自动回忆](MEMORY_PLAYBACK.md) → [验证计划](MEMORY_TESTING.md)。
 
-| 能力 | 现状 | 证据与缺口 |
+## 2. 现有架构与复用决策
+
+下表路径相对 `src/`。资料库是全局原件的管理入口，相册和独立时间线按工作空间组织。栏目、视图、Explore 主题、作品均有自己的职责。
+
+| 环节与状态 | 入口 → 依赖 | 复用与差距 |
 | --- | --- | --- |
-| 素材先入库 | 已实现 | [AssetLibraryPage](../src/pages/AssetLibraryPage.tsx) 的 `upload` 调 [store](../src/store.ts) 的 `importAssets`，写 `assets/blobs`，可以没有事件。首页也有仅入库入口。 |
-| 一份素材多处使用 | 部分实现 | `attachAsset/setCover` 复用 ID，`assetRefs` 可关联多个事件。多处文件入口分别分配新 ID，重复选同一文件缺少统一去重。`replaceAsset` 原位替换会影响其他使用位置。 |
-| 数据访问 | 部分实现 | React + TypeScript + Zustand + Dexie。[Explore Repository](../src/lib/exploreRepository.ts) 已处理范围、成员和主题生命周期。媒体、事件等仍有大量直接 `db` 读写，不能假定存在统一 Repository。 |
-| 资料库和主题相册 | 部分实现 | [libraryEntries](../src/lib/libraryEntries.ts) 组织全局素材和当前栏目的记录，[ExplorePage](../src/pages/ExplorePage.tsx) 从直接素材和成员事件封面或回退图解析相册，不会展开所有附件。独立相册实体、手动排序、脱离主题的生命周期尚未实现。 |
-| 事件卡片与时间线 | 部分实现 | [TimelineCanvas](../src/features/timeline/TimelineCanvas.tsx) 依栏目、视图、日期、人物、分类和方案筛选。已有卡片、日期刻度、缩放、横纵向和多种展示布局。独立时间线多对多成员、时间线与相册关系尚未实现。 |
-| 标签 | 部分实现 | [types](../src/types.ts) 的事件和素材用字符串数组，视图含标签条件。未见统一标签实体或跨类型关系表。 |
-| 自动回忆 | 已实现 | [MemoryPlayer](../src/features/timeline/MemoryPlayer.tsx) 和 [playbackPlan](../src/features/timeline/playbackPlan.ts) 已支持单卡、居中轴、底部轴、单绳和多绳。艺术轴 [ArtDesk](../src/components/ArtDesk.tsx) 另有逐条和按周时钟，两条路径并存。 |
-| 临时混合选片 | 尚未实现 | 现有方案筛选、播放范围和未放置素材选项可复用。未见一次同时选独立相册、时间线、事件、原件并保持来源的统一会话。 |
-| 采集元数据与衍生图 | 尚未实现 | 业务模型有导入时间和事件日期，未见通用拍摄时间来源、EXIF 修正记录、导入任务与可重建缩略图缓存。原图缩放显示和卡片尺寸计算已存在。 |
-| 删除和恢复 | 部分实现 | [assetUsage](../src/lib/assetUsage.ts) 覆盖部分作品、方案、Explore 引用。主题有回收和墓碑。主区 `deleteEvent` 仍可能清除无其他引用的素材，未见全局原件回收站。 |
-| 保存、备份与同步 | 部分实现 | [db](../src/db.ts) v11，[backup](../src/backup.ts) v5，[Cloudflare](../src/sync/cloudflare.ts) 使用集合清单及独立 Blob 路径。主区备份与同步未覆盖 Explore 两表、localStorage 中的[时间编排](../src/features/arrangement/projects.ts)和[作品模板](../src/lib/creativeRecipes.ts)。 |
+| 本地素材与引用保护 · 已实现 | `pages/AssetLibraryPage.tsx`、`store.ts` → `lib/memory/mediaRepository.ts`、`usage.ts`、`photoRemoval.ts` → `db.ts` | 原件与元数据共用 ID。事件、节点、封面、作品、方案、素材箱、相册与 Explore 需共同参与删除复核。事件及素材仍缺通用回收站 |
+| 导入与时间整理 · 部分实现 | `features/media/ImportPanel.tsx` → `lib/memory/import/`、`mediaRepository.ts` | 选片、批次、EXIF、去重、手动修正、内存缩略图可复用。重启需重选文件，未实现后台续传。移动端权限与格式待实测 |
+| 相册和时间线 · 已实现 | `pages/MemoryLibraryPage.tsx` → `lib/memory/albumRepository.ts`、`timelineRepository.ts` | 可分别建空容器、排序、关联、解绑、回收、恢复，从线创建同名快照相册。绑定不展开成员，不持续同步 |
+| 标签 · 部分实现 | `lib/memory/schema.ts`、`tagRepository.ts`、`types.ts` | 有全局标签词表和四类目标契约。现有统一管理主要面向相册、时间线。事件和素材仍用字符串数组 |
+| 分组和投影 · 已实现 | `features/media/MemoryGroupingPanel.tsx` → `lib/memory/groupingRepository.ts`，`features/timeline/MemoryLineWorkspace.tsx` → `storyProjection.ts` | 确认分组才写事件和关系。严格与均匀投影、横纵布局和视觉聚合可复用。视口裁剪未消除底层全量读取 |
+| 临时展示与播放 · 部分实现 | `features/timeline/MemoryPicker.tsx`、`MemoryPlayer.tsx` → `lib/memory/session.ts`、`features/timeline/playbackPlan.ts` → `PlaybackStage.tsx`、`RopePlayback.tsx` | 混选、单张、事件、日历分组和五布局已有实现。自选范围、默认历史、手动展示仍有不同取数与冻结规则 |
+| 艺术轴 · 已实现独立路径 | `components/ArtDesk.tsx` → `artPlayback.ts`、`lib/memoryPlayback.ts` → `components/ArtScene.tsx` | 保留单条及周拼贴、节点选择和艺术场景。通用播放引擎尚未完全共用 |
+| 备份和云端 · 部分实现 | `backup.ts` → `lib/memory/archive.ts`，`sync/cloudflare.ts` | 本地 v7 备份包含七表和零引用原件。追加恢复会新建 ID。记忆七表或不兼容字段会阻止整轮云同步，未实现这些数据的云端往返 |
 
-**并行边界。** K68 关联图、K69 备份同步等候选不计入上表。K69 与本方案共用备份版本、引用重映射、基线和同步集合决策，由集成人先确定兼容规则。K24 的 Studio 编辑能力不作为相册前置条件。P0 不改旧任务状态，K25–K27 仍按原依赖解锁。
+**未实现的关键能力**包括追加恢复时复用已核实的本地原件、记忆七表完整云端往返、事件与原件的统一回收恢复，以及只为可见内容和邻近项保留原件 URL。相册跟随时间线自动增删也未接入，依照产品决策继续保留手动快照。
 
-## 2. 规划验收场景 · 一次旅行如何流过系统
+**待验证的边界**包括真实历史库升级、跨设备长时间离线后的冲突、手机选片部分授权和中断、真实大图库的冷启动与长期播放。现有模拟结果见[历史样本与验证计划](MEMORY_TESTING.md)。
 
-以下为目标体验，现有工程尚未打通全流程。
-
-1. 从手机选取四个文件，其中一个与库内原件字节相同。导入结果应为三个新增、一个复用。无日期文件可见，时间线事件增加零条。
-2. 将同一张照片放入「长白山」和「摄影练习」。两个相册分别保存排序和封面选择。改摄影练习的顺序不影响旅行相册。
-3. 用户选择两张照片，明确确认「看天池」的事件日期、归属栏目和目标时间线。创建一个事件、两条素材关系和一条时间线成员关系。将相册关联到另一条时间线只提供浏览入口。
-4. 选整条旅行时间线、摄影相册和一张散图进行展示。预览列出重复来源、无日期及失效项。启动自动回忆沿用此次选择，退出不改变原始归属。
-5. 移除相册后事件仍可播放。删除事件后照片仍在库内。回收某张原件后各处显示不可用，恢复时只重新启用两端仍有效且没有主动解除的关系。
-
-## 3. 目标架构（规划）
+## 3. 一次旅行的读写边界
 
 ```text
-文件选择器 → 导入任务 → MediaRepository → assets + blobs（原件）
-                         ↓ 引用同一个 assetId
-              AlbumAsset ← Album
-              EventAsset ← Event ← TimelineEventLink ← Timeline
-                           Album ← TimelineAlbum ← Timeline
-              TagRelation → 上述允许标注的对象
-
-各 Repository 的授权查询 → 来源解析、去重、时间分组 → 只读选择快照
-                                                  ├→ 手动展示
-                                                  └→ 播放计划 → 时钟 → 卡片 / 轴 / 绳
+选片 → 检查原件与时间 → assets + blobs
+                         ├─ 主动收录 → albumAssets → 相册
+                         ├─ 确认分组或关联旧事件 → assetRefs → events → timelineEvents → 时间线
+                         └─ 临时选片 ──────────────────────────────────────────┐
+相册与时间线只通过 timelineAlbums 建立浏览关联                              │
+授权的相册成员、时间线成员、单独事件和重要事项 ──────────────→ 临时会话 ←─────┘
+                                                             ↓
+                                              手动预览 / 自动计划 → 卡片或移动时间轴
 ```
 
-- 用户入口沿用资料库、时间线、Explore 和已有展示入口。相册可放在资料库的独立视图，不增加一级导航。Explore 的主题可同时包含计划、作品等内容，保留现有语义。
-- 组件传命令和 ID，Zustand 持有选中、分页、草稿和加载状态。应用服务控制导入、关联、删除和恢复。新增访问只通过 Repository，既有 store 动作逐项转委托，保持原调用方可用。
-- 实体、关系、Blob、可丢弃缓存与播放会话分层。导入任务先处理文件再开启短事务。读取时按需加载缩略图和原件，播放器不直接查询 Dexie。
-- 复用 Dexie、既有测试方式和组件。不预设新依赖、数据库版本号、Worker 协议、系统权限或独立后端。存储升级、云端合同及专业编辑入口均须另行批准。
+以一张天池照片为例，先单独入库，事件数保持不变。再放入「旅行」与「摄影」两个相册，建立一个旅行事件，分别放进「这一年」和「长白山」。此时应有一份原件、两个相册成员、一个事件、两条时间线成员。混选播放保留各来源路径，同帧照片去重。退出播放不保存成员。删除「旅行」相册不改另一个相册，移除两条线上的成员不删事件。即使最后删除事件，照片仍在库中。备份追加属于单独的重复风险，不能用正常入库的去重结论代替验证。
 
-## 4. 实施顺序与写范围建议
+**建议的职责边界。** React 负责操作和显示。纯 TypeScript 负责归档资格、日期标准化、分组、投影和播放计划。Repository 负责工作空间检查、批量读、引用与事务。适配层连接 Dexie、备份、可选云端和设备选择器。现有 `store.ts` 仍有直接写库，`features/timeline/sessionSource.ts` 直接读事件、Blob 和重要事项。先包住这些操作并建立等价测试，逐入口迁移。保留既有 React、TypeScript、Dexie 和旧栏目读路，无需新增第二套存储或播放器。AI 分类仅作为将来可拒绝的离线主流程之外的建议。
 
-下表为后续任务建议，尚未创建或认领。路径相对仓库根，带“拟”的文件当前无需存在。每行的验收编号见[验证计划](MEMORY_TESTING.md)。公共路径始终只给一位写入者。
+## 4. 下一轮实施计划
 
-| 批次和前置 | 范围及拟修改路径 | 交付与自动化验收 | 风险与并行 |
+产品 P1–P7 是能力方向，项目 M1–M6 是已有交付批次。P1 素材库对应 M1–M3，P2 相册对应 M2–M3，P3 事件关联和 P4 时间线视觉引擎对应 M4，P5 展示和 P6 自动回忆对应 M5。M6 是跨阶段验收，P7 智能扩展暂缓。下表只排剩余工作，未认领或授权开发。验收编号见[测试矩阵](MEMORY_TESTING.md)。路径均为拟写范围，公共接口、备份、数据库和协议归主控。
+
+| 顺序及依赖 | 能力与建议文件 | 自动化和放行条件 | 风险与并行 |
 | --- | --- | --- | --- |
-| M1 接口约定与原件保护，P0 通过后 | `src/lib/memory/usage.ts`、`repositories.ts`（拟），`src/lib/assetUsage.ts`、`src/store.ts` 的 `attachAsset/removePhoto/setCover/deleteAsset/deleteEvent` 及上层删除入口，`scripts/smoke.ps1` | 只读适配旧库、列全引用；先确定新旧删除断言，T01–T03 | 漏扫会误删。引用审计、夹具、播放器纯函数可分开做，store 串行。 |
-| M2 增量存储与恢复，依赖 M1 和 K69 兼容规则定版 | `src/types.ts`、`src/db.ts`、`src/backup.ts`、`src/lib/mergeSettings.ts`、`src/sync/*`，必要时单独评审 `cloudflare-sync/src/index.js` | 新表和只读回退、备份往返、同步能力协商，T04–T06。未通过前禁止新增数据正式写入 | 唯一索引、旧端清空、误上传。模型、版本和合并映射由主控串行发布。 |
-| M3A 媒体，依赖 M2 | `src/lib/memory/import/*`、`src/lib/memory/mediaRepository.ts`（拟），`src/pages/{AssetLibraryPage,DashboardPage,JournalPage}.tsx`、`src/components/EventDialog.tsx`、`src/features/timeline/EventInspector.tsx` | 文件复用、仅入库、时间修正、移动端和可恢复队列，T07–T10 | 配额和并发。队列、时间解析、衍生图可并行，入口切换由一人负责。 |
-| M3B 相册、标签及关联，依赖 M2 | `src/lib/memory/{album,tag,timeline}Repository.ts`、`src/features/albums/*`（拟） | 自由建册、排序、移除、恢复、显式绑定时间线，T11–T12 | 可与 M3A 并行。资料库挂载点归 M3A，M3B 提供子组件。 |
-| M4 时间线，依赖 M3A/B | `src/features/timeline/{TimelineCanvas.tsx,MemoryTimeline.tsx,eventMedia.ts}`，拟在该目录新增 `memoryGrouping.ts` | 按范围取数、时间建议、事件主卡与缩放，T13–T14 | 保留原编辑相机和坐标。分组算法可先用夹具验证。 |
-| M5 临时展示与回忆，依赖 M3A/B 的查询接口，M4 后接入 | `src/lib/memory/session.ts`（拟），`src/features/timeline/{MemoryPlayer.tsx,playbackPlan.ts,PlaybackStage.tsx}`、`src/components/ArtDesk.tsx` | 同源选择和计划、两种播放、五布局、旧艺术轴回归，T15–T17 | 会话解析可与 M4 并行。TimelineCanvas 入口由 M4 所有者串接，艺术轴最后适配。 |
-| M6 发布前验证，依赖全部前置 | `scripts/*memory*`、导入和恢复夹具（拟），既有回归与浏览器脚本 | T01–T18 重跑、真机与大库报告、回退演练 | 未通过只回退读写开关，保留新增数据、故障现场与旧读路。 |
+| 0 · 先锁定现场 | 模型及历史夹具，`scripts/memory-storage-regression.cjs`、`scripts/memory-recovery-browser-smoke.cjs` | T01–T06、T19，副本可还原，各类原件 ID、字节、引用和墓碑可对账 | 历史候选与工作区有差异。独立准备导入、投影、播放夹具 |
+| 1 · 依赖 0 | P1 统一数据访问与恢复预检，`src/lib/memory/mediaRepository.ts`、`usage.ts`、`archive.ts`、`src/backup.ts`、`src/store.ts` | T01–T05、T19，重复追加先预演，等字节按已确认策略复用，所有引用按同一映射恢复，失败零写入 | 错连、覆盖人工时间。恢复和删除事务串行审查，不顺手改表 |
+| 2A · 依赖 1 的读取契约 | P1 批量与移动，`src/lib/memory/import/`、`assetUrls.ts`、`src/features/media/ImportPanel.tsx` | T07–T10、T18，断点重选不重复，批读有界，真机配额与权限可恢复 | 内存、句柄失效。可与 2B、2C 并行 |
+| 2B · 依赖 1 的标识契约 | P2 相册、标签和回收，`src/lib/memory/tagRepository.ts`、`albumRepository.ts`、`src/pages/MemoryLibraryPage.tsx` | T11–T12、T20，旧标签可读，解除不级联，明确支持恢复的对象 | 误合并同名标签。全局回收涉及新存储时单独评审 |
+| 2C · 依赖 1 的读取契约 | P3–P4 事件关联与时间线投影，`src/lib/memory/groupingRepository.ts`、`src/features/timeline/MemoryLineWorkspace.tsx`、`storyProjection.ts` | T13–T14、T18，窗口与全量参照一致，缩放无持久写入 | 漏成员、状态误筛。2B 的公共查询由主控接线 |
+| 3 · 依赖 2A、2C | P5–P6 会话、展示、回忆，`src/lib/memory/playbackShelf.ts`、`session.ts`、`src/features/timeline/sessionSource.ts`、`MemoryPlayer.tsx`、`src/components/artPlayback.ts`、`ArtDesk.tsx`、`ArtScene.tsx` | T15–T17、T21，同范围同资格，隐私开关一致，五布局及旧艺术轴各自通过，退出无业务写入 | 错把计划当回忆、旧艺术轴退化。可先并行写只读适配用例 |
+| 独立协议线 · 1 后设计，2B 契约冻结后联调 | `src/sync/cloudflare.ts`、`cloudflare-sync/src/index.js` 及模拟协议测试。只有单独授权才实施 | T06、T19、T22，旧端不误删，新端可双向校验原件与关系，能力撤回时停写 | 旧端回传、误同步。未通过继续阻断，不能以跳过字段代替成功 |
+| 4 · 上述本地分支联验后 | `scripts/memory-readiness.cjs`、`scripts/memory-scale-browser-smoke.cjs`、`scripts/memory-soak-browser-smoke.cjs` 与原有回归 | T01–T22 按发布范围核验。协议未开放时验安全暂停，真机结果单列 | 先副本、后离线、再模拟双端。P7 智能化留待单独产品评审 |
 
-**优先级。** 先证明原件不会被连删、旧库能安全读取和恢复，再开放新写入。可先用内存夹具并行验证相册、分组与播放。迁移、全局组件、数据库、协议和部署均不在本次范围内。
-
-**建议评审时先确认三条产品边界。** 资料库维持全局，独立相册和时间线限定工作空间。绑定相册只提供浏览入口，选片后由用户确认建事件。首次开放回收时默认不允许永久清除，待跨设备保护机制验证后再开放。
+**回退条件。** 原件丢失、错误引用、隐藏内容泄露、版本误判或未确认的破坏性写入均阻止放行。保留可读旧路径和完整快照，停用受影响的新写入，先在副本验证恢复。不得清库或让旧客户端直接降级打开新版库。

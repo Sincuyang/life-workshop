@@ -88,10 +88,11 @@ async function main() {
       await sleep(250);
     };
     const explorer="[data-material-explorer]";
+    const localCount=async()=>js("(async()=>{const {recipeShelf}=await import('/src/lib/creativeRecipes.ts');return recipeShelf(state().activeCollectionId).rows.length})()");
     const eventTemplate=await js("state().eventTemplates.find(t=>t.name==='摄影计划'&&t.publishedVersionId)");
     await goto("/materials",explorer);
     await noOverflow();
-    await check("one('[data-creative-recipes]')&&one('[data-manager-tab=browse]').getAttribute('aria-pressed')==='true'");
+    await check("!one('[data-creative-recipes]')&&one('[data-manager-tab=browse]').getAttribute('aria-pressed')==='true'");
     await shot("desktop");
     await click("[data-material-filter=option]");
     const groupId=await js("state().contentLibraryItems.find(t=>t.name==='摄影计划'&&t.kind==='group').id");
@@ -101,13 +102,14 @@ async function main() {
     await setVal("[data-material-search]","没有这个名字__");
     await check("one('.mx-empty')&&!one('[data-material-entry]')");
     await click("[data-material-reset]");
-    await check("one('[data-material-search]').value===''&&!!one('[data-creative-recipes]')");
+    await check("one('[data-material-search]').value===''&&!one('[data-creative-recipes]')&&!!one('[data-material-entry]')");
     await open("浅色衬衫","option",first);
     await click("[data-material-to=timeline]");
     await click("[data-material-preview] button[type=button][data-ui-button=secondary]");
     await close();
     await check("JSON.stringify(state().events)==="+JSON.stringify(initial));
     await check("!one('[data-material-preview]')&&!one('[data-recipe-origin=local]')");
+    assert.equal(await localCount(),0);
     results.cancel=true;
     await open("浅色衬衫","option",first);
     await click("[data-material-to=studio]");
@@ -122,7 +124,7 @@ async function main() {
     await size(820,1080);
     await goto("/materials",explorer);
     await noOverflow();
-    await check("document.querySelectorAll('[data-recipe-origin=local]').length===1");
+    assert.equal(await localCount(),1);
     await open("浅色衬衫","option",first);
     await check("one('a[data-material-to=arrangement]')&&one('[data-material-preview]').innerText.includes('复用')");
     await shot("tablet");
@@ -133,7 +135,7 @@ async function main() {
     await wait("!!book()&&proj().members.some(m=>m.note?.materialIds?.includes("+JSON.stringify(first)+"))","arrangement retains option ID");
     results.arrangement=true;
     await goto("/materials",explorer);
-    await check("document.querySelectorAll('[data-recipe-origin=local]').length===1");
+    assert.equal(await localCount(),1);
     await open("摄影计划","template",eventTemplate.id);
     await check("one('[data-material-preview]').innerText.includes('服装准备')");
     await click("[data-material-to=studio]");
@@ -154,7 +156,9 @@ async function main() {
     await touch('[data-material-entry="option:'+first+'"]');
     await wait("!!one('[data-material-preview]')","mobile touch preview");
     await touch("[data-material-to=timeline]");
+    const today=await js("one('[data-material-date]').value");
     await setVal("[data-material-date]","2025-07-12");
+    await check("!!one('[data-material-review]')");
     await check("!one('[data-material-preview]').innerText.includes('复用本机工作流')");
     await check("one('[data-material-preview]').scrollWidth<=one('[data-material-preview]').clientWidth+1");
     await noOverflow();
@@ -164,7 +168,19 @@ async function main() {
     const count=await js("state().events.length");
     await touch("[data-material-confirm]");
     await wait("location.pathname==='/timeline'&&state().events.length==="+(count+1),"create single linked event");
-    await check("state().events.some(e=>e.id===state().selectedEventId&&e.title==='浅色衬衫'&&e.date==='2025-07-12')");
+    // New past events require confirmation. Keep the original date and option,
+    // test day-of selection separately, and never force the archived item onto the axis.
+    await wait("state().selectedEventId===null","past pending selection cleared");
+    const pastId=await js("state().events.find(e=>e.title==='浅色衬衫'&&e.date==='2025-07-12'&&e.occurrenceStatus==='pending')?.id");
+    assert.ok(pastId);
+    await check("state().eventContentNodes.some(n=>n.eventId==="+JSON.stringify(pastId)+"&&n.selections.some(s=>s.libraryItemId==="+JSON.stringify(first)+"))");
+    await goto("/materials",explorer);
+    await open("浅色衬衫","option",first);
+    await touch("[data-material-to=timeline]");
+    await check("!one('[data-material-review]')&&one('[data-material-date]').value==="+JSON.stringify(today));
+    await touch("[data-material-confirm]");
+    await wait("location.pathname==='/timeline'&&state().events.length==="+(count+2),"create current linked event");
+    await check("state().events.some(e=>e.id===state().selectedEventId&&e.title==='浅色衬衫'&&e.date==="+JSON.stringify(today)+")");
     await check("state().eventContentNodes.some(n=>n.eventId===state().selectedEventId&&n.selections.some(s=>s.libraryItemId==="+JSON.stringify(first)+"))");
     results.timeline=true;
     await send("Emulation.setTouchEmulationEnabled",{enabled:false});
@@ -173,12 +189,17 @@ async function main() {
     await open("摄影计划","template",eventTemplate.id);
     await click("[data-material-to=timeline]");
     await click("[data-material-confirm]");
-    await wait("location.pathname==='/timeline'&&state().events.length==="+(count+2),"create template event");
+    await wait("location.pathname==='/timeline'&&state().events.length==="+(count+3),"create template event");
     await check("state().eventContentNodes.some(n=>n.eventId===state().selectedEventId)");
     await goto("/content-library","[data-content-library-page]");
     await check("location.search.includes('tab=library')");
     await goto("/materials?tab=workflows","[data-creative-recipes]");
     await check("document.querySelectorAll('[data-recipe-origin=local]').length===1");
+    await check("!one('[data-material-explorer]')&&document.querySelectorAll('[data-creative-recipes]').length===1");
+    await click("[data-manager-tab=browse]");
+    await check("one('[data-material-explorer]')&&!one('[data-creative-recipes]')&&one('[data-use-box]').pathname==='/timeline'");
+    await click("[data-manager-tab=workflows]");
+    await check("one('[data-creative-recipes]')&&!one('[data-material-explorer]')");
     results.compatibility=true;
     assert.deepEqual(errors,[]);
     fs.writeFileSync(path.join(dir,"browser-result.json"),JSON.stringify({passed:true,results,errors},null,2));

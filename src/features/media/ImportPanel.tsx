@@ -11,12 +11,14 @@ import { dismissPendingImports, readPendingImports, type ImportResult } from "..
 import { ensureThumbnail } from "../../lib/memory/import/thumbnail";
 import type { MediaAsset } from "../../lib/memory/schema";
 import { CaptureEditor } from "./CaptureEditor";
+import { ImportGroups, SelectionGrid } from "./ImportGroups";
+import { BatchOrganize } from "./BatchOrganize";
 
 const states = { added:"已新增", reused:"已复用", cancelled:"已取消", pending:"等待处理", failed:"未导入" };
 const field = "h-11 w-full min-w-0 rounded-xl border bg-background px-3 text-base";
 const visual = (a:MediaAsset) => a.kind==="image" || a.kind==="video";
 
-function Tile({asset,selected,toggle}:{asset:MediaAsset;selected:boolean;toggle:()=>void}) {
+function Tile({asset,selected,toggle}:{asset:MediaAsset;selected:boolean;toggle:(shift:boolean)=>void}) {
   const [url,setURL] = useState("");
   useEffect(()=>{
     if (!visual(asset)) return;
@@ -30,10 +32,10 @@ function Tile({asset,selected,toggle}:{asset:MediaAsset;selected:boolean;toggle:
     }).catch(()=>{ /* Originals remain downloadable in the Library. */ });
     return ()=>{controller.abort();if(src) URL.revokeObjectURL(src);};
   },[asset.id,asset.byteRevision,asset.kind,asset.updatedAt]);
-  return <button type="button" data-organize-asset={asset.id} aria-pressed={selected} onClick={toggle}
+  return <button type="button" data-organize-asset={asset.id} aria-pressed={selected} onClick={e=>toggle(e.shiftKey)}
     className={`group relative flex min-w-0 flex-col rounded-2xl border p-1 text-left transition-colors ${selected?"border-primary bg-accent ring-1 ring-primary":"border-border bg-card hover:border-primary"}`}>
     <span className="relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-xl bg-muted">
-      {url ? <img alt="" className="absolute inset-0 h-full w-full object-cover" src={url}/> : <FileText className="text-muted-foreground" size={26}/>}
+      {url ? <img alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" src={url}/> : <FileText className="text-muted-foreground" size={26}/>}
       <span className={`absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full border-2 border-white shadow-sm ${selected?"bg-primary text-primary-foreground":"bg-black/20"}`}>
         {selected && <Check size={15}/>}
       </span>
@@ -103,6 +105,7 @@ function RecordAction({ids,close,done}:{ids:string[];close:()=>void;done:(messag
 }
 
 function ImportSummary({items,busy}:{items:ImportResult[];busy:boolean}) {
+  const [limit,more] = useState(24);
   const count = (s: ImportResult["status"]) => items.filter(r=>r.status===s).length;
   const waiting = items.length-count("added")-count("reused");
   return <details className="mt-4 rounded-xl border bg-card px-4 py-3 text-sm" open={!busy&&waiting>0}>
@@ -110,10 +113,11 @@ function ImportSummary({items,busy}:{items:ImportResult[];busy:boolean}) {
       {busy ? "导入中" : "最近一次导入"}　新增 {count("added")} · 复用 {count("reused")} · 未完成 {waiting}
     </summary>
     <ul className="mt-2 max-h-48 divide-y overflow-auto">
-      {items.map((r,i)=><li key={i} className="flex flex-wrap justify-between gap-1 py-2 text-xs">
+      {items.slice(0,limit).map((r,i)=><li key={i} className="flex flex-wrap justify-between gap-1 py-2 text-xs">
         <span className="min-w-0 flex-1 truncate">{r.name}</span><span>{states[r.status]}</span>
         {(r.error||r.warning)&&<span className="w-full text-muted-foreground">{r.error||r.warning}</span>}
       </li>)}
+      {items.length>limit && <li><button className="min-h-11 text-primary" onClick={()=>more(limit+50)}>查看更多结果</button></li>}
     </ul>
   </details>;
 }
@@ -125,7 +129,15 @@ export function ImportPanel({onAlbum,onReminderChange}:{onAlbum:(ids:string[])=>
   const [unknown,setUnknown]=useState(false);
   const [limit,setLimit]=useState(24);
   const [selected,setSelected]=useState<string[]>([]);
-  const [dialog,setDialog]=useState<"time"|"event"|null>(null);
+  const [dialog,setDialog]=useState<"time"|"event"|"organize"|null>(null);
+  const [range,setRange]=useState(false);
+  const [group,setGroup]=useState<Set<string>|null>(null);
+  const gridStart=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(group) gridStart.current?.scrollIntoView({block:"start"});
+  },[group]);
+  const anchor=useRef("");
+  const selectedSet=useMemo(()=>new Set(selected),[selected]);
   const [notice,setNotice]=useState("");
   const [error,setError]=useState("");
   const input=useRef<HTMLInputElement>(null);
@@ -141,19 +153,46 @@ export function ImportPanel({onAlbum,onReminderChange}:{onAlbum:(ids:string[])=>
   }
   const recent=useMemo(()=>new Set(importProgress.flatMap(r=>r.assetId?[r.assetId]:[])),[importProgress]);
   const sorted=useMemo(()=>[...(assets as MediaAsset[])].sort((a,b)=>Number(recent.has(b.id))-Number(recent.has(a.id))
+    || (recent.has(a.id) ? (b.captureDay||"").localeCompare(a.captureDay||"") : 0)
     || (b.createdAt||"").localeCompare(a.createdAt||"")),[assets,recent]);
-  const filtered=sorted.filter(a=>(!unknown || (visual(a)&&!a.captureDay)) &&
-    [a.name,a.captureDay].join(" ").toLowerCase().includes(q.trim().toLowerCase()));
+  const filtered=useMemo(()=>{
+    const term=q.trim().toLowerCase();
+    return sorted.filter(a=>(!group || group.has(a.id)) && (!unknown || (visual(a)&&!a.captureDay)) &&
+      (!term || [a.name,a.captureDay,a.category,...(Array.isArray(a.tags)?a.tags:[])].join(" ").toLowerCase().includes(term)));
+  },[sorted,unknown,q,group]);
   const available = useMemo(()=>new Map(sorted.map(asset=>[asset.id,asset])),[sorted]);
   const picked = selected.flatMap(id=>available.get(id)??[]);
   const ids = picked.map(a=>a.id);
   const waiting=sorted.filter(a=>visual(a)&&!a.captureDay).length;
-  const chooseBatch=()=>{ setUnknown(false);setQ("");setLimit(Math.max(24,recent.size));setSelected([...recent]); };
-  const toggle=(id:string)=>setSelected(prev=>prev.includes(id)?prev.filter(s=>s!==id):[...prev,id]);
+  function chooseBatch(batch:string[],focus=false){
+    setGroup(focus?new Set(batch):null);
+    setUnknown(false);setQ("");setLimit(24);setRange(false);anchor.current="";
+    setSelected(batch);
+    setNotice("");
+  }
+  function addSelection(batch:string[]){
+    setSelected(prev=>[...new Set([...prev,...batch])]);
+    setRange(false);setNotice("");anchor.current="";
+  }
+  function toggle(id:string,shift:boolean){
+    const from=filtered.findIndex(a=>a.id===anchor.current);
+    const to=filtered.findIndex(a=>a.id===id);
+    if ((shift||range) && from>=0 && to>=0) {
+      addSelection(filtered.slice(Math.min(from,to),Math.max(from,to)+1).map(a=>a.id));
+    } else if (range) {
+      anchor.current=id;
+      setSelected(prev=>prev.includes(id)?[...prev]:[...prev,id]);
+    } else {
+      setSelected(prev=>prev.includes(id)?prev.filter(s=>s!==id):[...prev,id]);
+      anchor.current=selectedSet.has(id)?"":id;
+    }
+    setNotice("");
+  }
   async function upload(files:File[]){
     if(!files.length){setNotice("未选择文件");return;}
     if(importing||picking.current)return;
     picking.current=true;setNotice(""); setError(""); setStorageWarn("");setRetry([]);
+    setGroup(null);setUnknown(false);setQ("");setRange(false);anchor.current="";
     try {
       const total=files.reduce((n,f)=>n+f.size,0);
       const estimate=await navigator.storage?.estimate?.().catch(()=>undefined);
@@ -181,6 +220,7 @@ export function ImportPanel({onAlbum,onReminderChange}:{onAlbum:(ids:string[])=>
         {storageWarn&&<p role="status" className="mt-2 text-sm text-amber-700">{storageWarn}</p>}
         {importing && <progress className="mt-3 w-full accent-primary" aria-label="导入进度" max={importProgress.length || 1} value={importProgress.filter(item=>item.status!=="pending").length}/>}
         {importProgress.length>0 && <ImportSummary items={importProgress} busy={importing}/>}
+        {!importing && <ImportGroups recent={recent} assets={available} choose={ids=>chooseBatch(ids,true)}/>}
         {pending.length>0 && <details className="mt-3 rounded-xl border border-amber-500/40 bg-card px-4 py-3 text-sm" open>
           <summary className="cursor-pointer">有 {pending.length} 项等待重选</summary>
           <p className="my-2 max-h-24 overflow-auto break-all text-xs text-muted-foreground">{pending.map(r=>r.name).join("、")}</p>
@@ -192,24 +232,35 @@ export function ImportPanel({onAlbum,onReminderChange}:{onAlbum:(ids:string[])=>
         </details>}
         {error&&<p className="mt-3 text-sm text-destructive" role="alert">{error}</p>}
         {notice&&<p className="mt-3 text-sm text-primary" role="status">{notice}</p>}
-        <div className="mt-6 flex flex-wrap items-center gap-2">
+        <div ref={gridStart} className="mt-4 flex scroll-mt-2 flex-wrap items-center gap-2">
           <label className="relative min-w-0 grow basis-52"><Search size={16} className="absolute left-3 top-3.5 text-muted-foreground"/>
-            <input type="search" className={field+" pl-9"} value={q} onChange={e=>setQ(e.target.value)} placeholder="搜索文件名或拍摄日期" aria-label="搜索文件名或拍摄日期"/></label>
-          <Button variant={unknown?"default":"secondary"} data-capture-filter aria-pressed={unknown} onClick={()=>setUnknown(!unknown)}><Clock3 size={15}/>待补日期 {waiting}</Button>
-          {!!recent.size&&<Button disabled={importing} variant="secondary" data-pick-recent onClick={chooseBatch}>选中本批</Button>}
+            <input type="search" className={field+" pl-9"} value={q} onChange={e=>setQ(e.target.value)} placeholder="搜索名称、日期、标签" aria-label="搜索文件名、拍摄日期、标签或分类"/></label>
+          {group && <Button data-clear-group variant="secondary" onClick={()=>setGroup(null)}>查看全部素材<X size={14}/></Button>}
+          <Button variant={unknown?"default":"secondary"} data-capture-filter aria-pressed={unknown} onClick={()=>{setGroup(null);setUnknown(!unknown);}}><Clock3 size={15}/>待补日期 {waiting}</Button>
+          {!!recent.size&&<Button disabled={importing} variant="secondary" data-pick-recent onClick={()=>chooseBatch([...recent].filter(id=>available.has(id)))}>选中本批</Button>}
         </div>
+        {!!filtered.length&&<div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm">
+          <span className="text-muted-foreground">{filtered.length} 份</span>
+          <button className="min-h-11 px-1 text-primary" data-select-filtered onClick={()=>addSelection(filtered.map(a=>a.id))}>全选结果</button>
+          <button className="min-h-11 px-1 text-primary" aria-pressed={range} data-select-range onClick={()=>{
+            anchor.current="";setRange(!range);
+          }}>{range?"取消连选":"连续选择"}</button>
+          <span className={range?"text-primary":"hidden text-xs text-muted-foreground md:inline"}>
+            {range?(anchor.current?"再点最后一份":"点选第一份和最后一份"):"可拖动框选，或按住 Shift 连选"}</span>
+        </div>}
         {!filtered.length?<div className="my-8 grid place-items-center gap-3 rounded-2xl border border-dashed py-16 text-muted-foreground">
           <ImagePlus size={32}/><p className="text-sm">{!assets.length?"选择第一批照片，开始整理":"没有符合条件的素材"}</p>
-        </div>:<div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {filtered.slice(0,limit).map(a=><Tile key={a.id} asset={a} selected={selected.includes(a.id)} toggle={()=>toggle(a.id)}/>)}
-        </div>}
+        </div>:<SelectionGrid onBox={addSelection}>
+          {filtered.slice(0,limit).map(a=><Tile key={a.id} asset={a} selected={selectedSet.has(a.id)} toggle={shift=>toggle(a.id,shift)}/>)}
+        </SelectionGrid>}
         {filtered.length>limit&&<Button className="mt-4 w-full" variant="secondary" onClick={()=>setLimit(limit+24)}>查看更多</Button>}
       </div>
     </div>
     {!ids.length&&<div className="border-t bg-card p-2 sm:hidden"><Button className="h-11 w-full" disabled={importing} onClick={()=>input.current?.click()}><ImagePlus size={18}/>从本机选择</Button></div>}
     {!!ids.length&&<div className="border-t bg-card px-3 pt-3" style={{paddingBottom:"max(12px, env(safe-area-inset-bottom))"}}>
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2">
-        <button className="mr-auto flex items-center gap-2 py-1 text-sm" onClick={()=>setSelected([])}><X size={16}/>已选 {ids.length} 份</button>
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-1">
+        <button className="mr-auto flex min-h-11 items-center gap-1 text-sm" aria-label="取消选择" onClick={()=>{setSelected([]);setRange(false);setNotice("");anchor.current="";}}><X size={16}/>已选 {ids.length} 份</button>
+        <Button data-open-batch-organize className="h-11 px-2 text-xs sm:text-sm" disabled={importing} onClick={()=>setDialog("organize")}>批量整理</Button>
         <Button data-organize-groups className="h-11 px-3 text-xs sm:text-sm" disabled={importing}
           onClick={()=>navigate("/timeline?memory=1",{state:{selection:ids}})}>按拍摄日分组</Button>
         <div className="flex w-full flex-wrap gap-1.5 sm:w-auto">
@@ -219,6 +270,10 @@ export function ImportPanel({onAlbum,onReminderChange}:{onAlbum:(ids:string[])=>
         </div>
       </div>
     </div>}
+    {dialog==="organize"&&<BatchOrganize ids={ids} close={()=>setDialog(null)} done={message=>{
+      setDialog(null);setNotice(message);setSelected([]);setGroup(null);setRange(false);anchor.current="";
+      void refreshMarket().catch(()=>setError("整理已保存，请刷新资料库。"));
+    }}/>}
     {dialog==="time"&&<CaptureEditor assetIds={ids} onClose={()=>setDialog(null)} onChanged={async()=>{await refreshMarket();setUnknown(false);setNotice("拍摄时间已更新，事件日期保持不变。");}}/>}
     {dialog==="event"&&<RecordAction ids={ids} close={()=>setDialog(null)} done={text=>{setDialog(null);setNotice(text);setSelected([]);}}/>}
   </section>;

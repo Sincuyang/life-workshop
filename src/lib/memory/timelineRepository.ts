@@ -2,8 +2,7 @@ import { hiddenEvent } from "../eventPolicy";
 import { db } from "../../db";
 import { active, type Timeline, type TimelineEventLink } from "./schema";
 import { after, byOrder, insertAlbum, named, reorder, requireCurrent, retireMissingTags, revise, stamp, valid, writeShelf,
-  type Info, type Shelf } from "./albumRepository";
-import { directReference } from "./usage";
+  type Info, type Shelf, mediaByEvent } from "./albumRepository";
 
 export function timelineItems(data: Shelf, timeline: Timeline) {
   const events = new Map(data.events.map(e => [e.id, e]));
@@ -108,20 +107,8 @@ export const restoreTimeline = (space: string, timeline: Timeline) => writeShelf
 export const snapshotAlbum = (space: string, timeline: Timeline) => writeShelf(space, async data => {
   const line = requireCurrent(data.timelines,timeline);
   const events = timelineItems(data,line).map(item => item.event).filter(e=>!hiddenEvent(e));
-  const eventIds = events.map(event => event.id);
-  const [refs, nodes] = await Promise.all([
-    db.assetRefs.where("eventId").anyOf(eventIds).toArray(),
-    db.eventContentNodes.where("eventId").anyOf(eventIds).toArray(),
-  ]);
-  const owners = new Map(nodes.filter(valid).map(n => [n.id,n.eventId]));
+  const assigned = await mediaByEvent(events,data.originals);
   const available = new Set(data.originals.map(a => a.id));
-  const assigned = new Map(events.map(e => [e.id, new Set<string>()]));
-  for (const event of events) if (event.coverAssetId) assigned.get(event.id)?.add(event.coverAssetId);
-  for (const ref of refs.filter(valid)) {
-    if (directReference(ref) || (ref.targetType === "contentNode" && ref.targetId && owners.get(ref.targetId) === ref.eventId))
-      assigned.get(ref.eventId)?.add(ref.assetId);
-  }
-  for (const asset of data.originals) if (asset.eventId) assigned.get(asset.eventId)?.add(asset.id);
   const ids = new Set([...assigned.values()].flatMap(items => [...items]).filter(id => available.has(id)));
   return insertAlbum(data, {name:line.name}, [...ids]);
 }, true);

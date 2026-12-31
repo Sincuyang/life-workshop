@@ -71,9 +71,8 @@ export function nearest(items: MemoryItem[], center: number, strict: boolean) {
 export function pack(items: MemoryItem[], strict: boolean, lanes: number, minDistance: number) {
   const ends = Array<number>(lanes).fill(-Infinity);
   const stacks: Stack[] = [];
-  items.forEach((item, index) => {
-    const u = strict ? item.u! : index;
-    const previous = stacks[stacks.length-1];
+  for (let index=0; index<items.length; index++) {
+    const u = strict ? items[index].u! : index;
     let lane = index % lanes;
     if (strict) {
       lane = -1;
@@ -81,15 +80,38 @@ export function pack(items: MemoryItem[], strict: boolean, lanes: number, minDis
         const n = (index+j) % lanes;
         if (u - ends[n] >= minDistance) { lane = n; break; }
       }
-      if (lane < 0 || previous && items[previous.end].u === u) {
-        previous.end = index;
-        return;
+      if (lane < 0 || index>0 && items[index-1].u === u) {
+        // Sorted dates: while even the earliest lane is full, the whole
+        // range joins the same stack. Keep absolute indices for lane parity.
+        const earliest = Math.min(...ends);
+        let lo=index+1, hi=items.length;
+        if (lo<hi && (items[lo].u===u || items[lo].u!-earliest<minDistance)) {
+          while (lo<hi) {
+            const mid=(lo+hi)>>>1;
+            const next=items[mid].u!;
+            if(next===u || next-earliest<minDistance) lo=mid+1;
+            else hi=mid;
+          }
+          index=lo-1;
+        }
+        stacks[stacks.length-1].end = index;
+        continue;
       }
     }
     ends[lane] = u;
     stacks.push({ u, start:index, end:index, lane });
-  });
+  }
   return stacks;
+}
+
+// In even mode grouping is independent of date, density and zoom. Compute
+// just the slots intersecting the padded viewport, including tilted edges.
+export function visibleEven(count:number, lanes:number, lens:Lens, width:number, margin:number): Stack[] {
+  const first=Math.max(0,Math.ceil(inverse(-margin,lens,width)));
+  const last=Math.min(count-1,Math.floor(inverse(width+margin,lens,width)));
+  const result:Stack[]=[];
+  for(let i=first;i<=last;i++) result.push({start:i,end:i,u:i,lane:i%lanes});
+  return result;
 }
 
 export function visibleStacks(stacks: Stack[], lens: Lens, width: number, margin: number) {

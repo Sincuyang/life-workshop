@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CalendarRange, ChevronRight, LocateFixed } from "lucide-react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CalendarRange, Check, ChevronRight, LocateFixed, Minus } from "lucide-react";
 import { recordedMonths } from "./recordedMonths";
+import { DayPeek, useDayPeek } from "./DayPeek";
+import "./calendarDates.css";
 import type { TimelineEvent } from "../../types";
 import {
   CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, calendarMonthAtScroll, calendarMonthLabel,
@@ -17,7 +19,51 @@ interface Props {
   images: Map<string, string[]>;
   studioPhotos: Map<string, StudioPhoto[]>;
   onSelectDate: (date: string) => void;
+  batch?: { selected: ReadonlyMap<string, TimelineEvent>; toggle: (events: TimelineEvent[]) => void };
 }
+
+const CalendarMonth = memo(function CalendarMonth({ index, month, today, selectedDate, days, images, studioPhotos, onSelectDate, batch }:
+  Props & { index: number; month: string }) {
+  const todayMonth = today.slice(0, 7);
+  const cells = monthCells(month);
+  const records = batch ? cells.flatMap(date => days.get(date) ?? []) : [];
+  const all = batch && records.length > 0 && records.every(record=>batch.selected.has(record.id));
+  return <section data-month={month} data-month-index={index} aria-label={calendarMonthLabel(month)} className="journal-calendar-month" style={{ top: index * CALENDAR_MONTH_HEIGHT, height: CALENDAR_MONTH_HEIGHT }}>
+    <div className="journal-calendar-month-heading" data-month-heading={month}>
+      <time className="journal-month-label" dateTime={month}>{Number(month.slice(5))}<span>月</span></time>
+      <span className="h-px min-w-4 flex-1 bg-border"/>
+      {batch && records.length > 0 ? <button type="button" className="journal-month-pick" data-calendar-month-select={month}
+        onClick={()=>batch.toggle(records)} aria-pressed={all} aria-label={calendarMonthLabel(month)+(all?"取消全选":"全选")+"，"+records.length+" 条记录"}>
+        {all?"取消全选":"全选此月"} · {records.length}
+      </button> : month === todayMonth && <small className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium text-accent-foreground">本月</small>}
+    </div>
+    {/* Keep a stable virtual month height, but give all of its space to actual weeks. */}
+    <div className="journal-month journal-calendar-grid" style={{gridTemplateRows:`repeat(${cells.length / 7},minmax(0,1fr))`}}>
+      {cells.map((key, position) => {
+        if (!key) return <span key={month + "-pad-" + position} aria-hidden="true"/>;
+        const list = days.get(key) ?? [];
+        const count = batch ? list.reduce((n,e)=>n+Number(batch.selected.has(e.id)),0) : 0;
+        const picked = count === 0 ? false : count === list.length ? true : "mixed";
+        const photo = list.find(event => event.contentType !== "text" && images.has(event.id));
+        const mood = list.find(event => event.mood)?.mood;
+        const symbol = list.find(event => event.specialConfig?.glyph)?.specialConfig?.glyph ?? (list.some(event => event.eventType === "place") ? "📍" : "");
+        return <button type="button" key={key} data-day={key} aria-label={key + "，" + list.length + " 条记录" + (batch ? "，已选 "+count+" 条" : mood ? "，" + mood.label : "")}
+          disabled={!!batch && !list.length}
+          className="journal-day select-none [&>img]:pointer-events-none" style={{ WebkitTouchCallout: "none" }}
+          aria-current={key === today ? "date" : undefined} aria-pressed={batch ? picked : key === selectedDate}
+          onClick={() => batch ? batch.toggle(list) : onSelectDate(key)}>
+          {photo ? <img src={images.get(photo.id)?.[0]} alt="" loading="lazy" decoding="async"/> : studioPhotos.has(key) && <img data-studio-photo src={studioPhotos.get(key)?.[0].url} alt="主题画布照片" loading="lazy" decoding="async"/>}
+          {list.length || studioPhotos.has(key)
+            ? <time className="journal-record-date" dateTime={key}>{Number(key.slice(-2))}</time>
+            : <span>{Number(key.slice(-2))}</span>}
+          {list.length > 1 && <small>{list.length}</small>}
+          {batch ? list.length > 0 && <b className="journal-date-check">{picked==="mixed"?<Minus/>:picked&&<Check/>}</b>
+            : mood || symbol ? <b>{mood?.emoji || symbol}</b> : list.length > 0 && <i/>}
+        </button>;
+      })}
+    </div>
+  </section>;
+});
 
 const padMonth = (value: number) => String(value).padStart(2, "0");
 /**
@@ -26,11 +72,23 @@ const padMonth = (value: number) => String(value).padStart(2, "0");
  * dragging, inertia and touch gestures stay native while cross-year jumps
  * never require loading all 101 years of day buttons.
  */
-export function JournalCalendar({ today, selectedDate, days, images, studioPhotos, onSelectDate }: Props) {
+export const JournalCalendar = memo(function JournalCalendar({ today, selectedDate, days, images, studioPhotos, onSelectDate, batch }: Props) {
   const todayMonth = today.slice(0, 7);
-  const initialIndex = Math.max(0, monthIndex(todayMonth));
+  const initialIndex = Math.max(0, monthIndex(selectedDate.slice(0, 7)));
   const scrollRef = useRef<HTMLDivElement>(null);
+  const peekDate = useDayPeek(scrollRef);
   const frameRef = useRef<number | null>(null);
+  const revealFrame = useRef<number | null>(null);
+  function cancelReveal() {
+    if (revealFrame.current !== null) cancelAnimationFrame(revealFrame.current);
+    revealFrame.current = null;
+  }
+  function scheduleReveal(index: number, date: string) {
+    revealFrame.current = requestAnimationFrame(() => {
+      revealFrame.current = null;
+      revealDateInMonth(index, date);
+    });
+  }
   const [viewIndex, setViewIndex] = useState(initialIndex);
   const [range, setRange] = useState(() => ({ start: Math.max(0, initialIndex - 1), end: Math.min(CALENDAR_TOTAL_MONTHS, initialIndex + 3) }));
   const [trailingHeight, setTrailingHeight] = useState(0);
@@ -82,7 +140,8 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
     setViewIndex(index);
     setRange(calendarVisibleWindow(top, element.clientHeight || 600, CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, 1));
     setTrailingHeight(Math.max(0, element.clientHeight - CALENDAR_MONTH_HEIGHT));
-    if (revealDate) requestAnimationFrame(() => revealDateInMonth(index, revealDate));
+    cancelReveal();
+    if (revealDate) scheduleReveal(index, revealDate);
   }
   function openJump() {
     setLimit(4);
@@ -97,13 +156,17 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
-    const index = Math.max(0, monthIndex(today.slice(0, 7)));
+    const index = initialIndex;
     const top = index * CALENDAR_MONTH_HEIGHT;
     element.scrollTop = top;
     setViewIndex(index);
     setRange(calendarVisibleWindow(top, element.clientHeight || 600, CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, 1));
-    requestAnimationFrame(() => revealDateInMonth(index, today));
-    return () => { if (frameRef.current !== null) cancelAnimationFrame(frameRef.current); };
+    scheduleReveal(index, selectedDate);
+    return () => {
+      cancelReveal();
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    };
     // One-time native initial position; later today ticks must not yank a reader away from the month they browse.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -111,8 +174,6 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
     const element = scrollRef.current;
     if (!element) return;
     const observer = new ResizeObserver(() => {
-      const next = calendarVisibleWindow(element.scrollTop, element.clientHeight, CALENDAR_MONTH_HEIGHT, CALENDAR_TOTAL_MONTHS, 1);
-      setRange(previous => previous.start === next.start && previous.end === next.end ? previous : next);
       setTrailingHeight(Math.max(0, element.clientHeight - CALENDAR_MONTH_HEIGHT));
       syncFromScroll();
     });
@@ -122,43 +183,23 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
 
   return <div className="journal-calendar" data-journal-calendar>
     <div className="journal-calendar-toolbar">
-      <div className="min-w-0">
-        <span className="block text-[10px] font-medium tracking-wide text-muted-foreground">正在浏览</span>
-        <h2 data-calendar-current-month aria-live="polite" className="truncate text-lg font-semibold tracking-tight">{calendarMonthLabel(currentMonth)}</h2>
-      </div>
+      <h2 data-calendar-current-month={currentMonth} className="journal-year" aria-live="polite"
+        aria-label={calendarMonthLabel(currentMonth)}>{currentMonth.slice(0,4)}<span>年</span></h2>
       <div className="flex shrink-0 items-center gap-1.5">
         <button type="button" data-calendar-today className="flex h-10 items-center gap-1.5 rounded-xl border bg-background px-3 text-xs font-medium text-primary hover:bg-secondary" onClick={() => goToMonth(todayMonth, today)}><LocateFixed size={15}/>今天</button>
         <button type="button" data-calendar-jump-open className="flex h-10 items-center gap-1.5 rounded-xl border bg-background px-3 text-xs font-medium hover:bg-secondary" onClick={openJump}><CalendarRange size={15}/>年月跳转</button>
       </div>
     </div>
     <div className="journal-calendar-weekdays" aria-hidden="true">{["日", "一", "二", "三", "四", "五", "六"].map(day => <span key={day}>周{day}</span>)}</div>
-    <div ref={scrollRef} data-calendar-scroll role="region" aria-label="纵向连续月历" tabIndex={0} onScroll={handleScroll} className="journal-calendar-scroll">
+    <div ref={scrollRef} data-calendar-scroll role="region" aria-label="纵向连续月历" tabIndex={0} onScroll={handleScroll} onPointerDownCapture={cancelReveal} onWheelCapture={cancelReveal} onKeyDownCapture={cancelReveal} className="journal-calendar-scroll">
       <div data-calendar-spacer className="relative" style={{ height: CALENDAR_TOTAL_MONTHS * CALENDAR_MONTH_HEIGHT + trailingHeight }}>
-        {months.map(({ index, month }) => {
-          const cells = monthCells(month);
-          const padded = cells.length === 42 ? cells : [...cells, ...Array.from({ length: 42 - cells.length }, () => "")];
-          return <section key={month} data-month={month} data-month-index={index} aria-label={calendarMonthLabel(month)} className="journal-calendar-month" style={{ top: index * CALENDAR_MONTH_HEIGHT, height: CALENDAR_MONTH_HEIGHT }}>
-            <div className="journal-calendar-month-heading" data-month-heading={month}><span>{calendarMonthLabel(month)}</span><span className="h-px min-w-4 flex-1 bg-border"/>{month === todayMonth && <small className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium text-accent-foreground">本月</small>}</div>
-            <div className="journal-month journal-calendar-grid">
-              {padded.map((key, position) => {
-                if (!key) return <span key={month + "-pad-" + position} aria-hidden="true"/>;
-                const list = days.get(key) ?? [];
-                const photo = list.find(event => event.contentType !== "text" && images.has(event.id));
-                const mood = list.find(event => event.mood)?.mood;
-                const symbol = list.find(event => event.specialConfig?.glyph)?.specialConfig?.glyph ?? (list.some(event => event.eventType === "place") ? "📍" : "");
-                return <button type="button" key={key} data-day={key} aria-label={key + "，" + list.length + " 条记录" + (mood ? "，" + mood.label : "")}
-                  className="journal-day" aria-current={key === today ? "date" : undefined} aria-pressed={key === selectedDate} onClick={() => onSelectDate(key)}>
-                  {photo ? <img src={images.get(photo.id)?.[0]} alt="" loading="lazy"/> : studioPhotos.has(key) && <img data-studio-photo src={studioPhotos.get(key)?.[0].url} alt="主题画布照片" loading="lazy"/>}
-                  <span>{Number(key.slice(-2))}</span>
-                  {list.length > 1 && <small>{list.length}</small>}
-                  {mood || symbol ? <b>{mood?.emoji || symbol}</b> : list.length > 0 && <i/>}
-                </button>;
-              })}
-            </div>
-          </section>;
-        })}
+        {months.map(({ index, month }) => <CalendarMonth key={month} index={index} month={month}
+          today={today} selectedDate={selectedDate} days={days} images={images} studioPhotos={studioPhotos}
+          batch={batch} onSelectDate={onSelectDate}/>)}
       </div>
     </div>
+    {peekDate && <DayPeek key={peekDate} date={peekDate} events={days.get(peekDate) ?? []}
+      images={images} studio={studioPhotos.get(peekDate) ?? []}/>}
     <Dialog open={jumpOpen} onOpenChange={setJumpOpen}>
       <DialogContent data-calendar-jump className="max-h-[calc(100dvh-24px)] w-[min(380px,calc(100vw-24px))] overflow-y-auto overscroll-contain">
         <DialogHeader>
@@ -193,4 +234,4 @@ export function JournalCalendar({ today, selectedDate, days, images, studioPhoto
       </DialogContent>
     </Dialog>
   </div>;
-}
+});

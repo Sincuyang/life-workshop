@@ -19,6 +19,6 @@ export function openTimelineRecord(id:string, navigate:NavigateFunction, studio=
     navigate("/timeline?studioCard="+encodeURIComponent(id));
   } else {
     app.selectEvent(id);
-    navigate("/timeline");
+    navigate("/timeline", { state: { locateRecord: id } });
   }
 }

@@ -92,6 +92,7 @@ function Preview({row,collection,existing,cover,close}:{
               <label>事件标题<input required value={title} onChange={e=>setTitle(e.target.value)}/></label>
               <label>事件日期<input data-material-date required type="date" min="0001-01-01" max="9999-12-31" value={date} onChange={e=>setDate(e.target.value)}/></label>
             </div>
+            {date&&date<localDateValue()&&<p data-material-review>过去的事件会进入待确认，确认已发生后才在日常时间轴显示。</p>}
           </>:<p>先将「{row.name}」保存为当前栏目的单步工作流，再前往{places[action]}填写。模板仅保存在本机，之后可重复使用。</p>}
           {error&&<p role="alert" className="text-destructive">{error}</p>}
           <div className="mx-choices">
@@ -106,7 +107,7 @@ function Preview({row,collection,existing,cover,close}:{
   </Dialog>;
 }
 
-export function MaterialExplorer({builtins,children}:{builtins:CreativeRecipe[];children:React.ReactNode}){
+export function MaterialExplorer({builtins}:{builtins:CreativeRecipe[]}){
   const collection=useAppStore(s=>s.activeCollectionId);
   const categories=useAppStore(s=>s.eventCategories);
   const templates=useAppStore(s=>s.eventTemplates);
@@ -158,7 +159,7 @@ export function MaterialExplorer({builtins,children}:{builtins:CreativeRecipe[];
       </div>
       {shelf.error&&<p role="alert" className="text-destructive">{shelf.error}</p>}
       <div className="mx-count"><span role="status">共 {result.length} 项</span>
-        <Link to="/materials?tab=exchange">导入素材与模板</Link>
+        <Link to="/materials?tab=exchange">导入素材与事件模板</Link>
       </div>
       {result.length?<div className="mx-grid">{result.slice(0,limit).map(row=>
         <button type="button" key={row.key} data-material-entry={row.key} onClick={()=>show(row.key)}>
@@ -168,7 +169,6 @@ export function MaterialExplorer({builtins,children}:{builtins:CreativeRecipe[];
         </button>)}</div>:<div className="mx-empty">没有匹配的内容，请换个关键词或清除筛选。</div>}
       {result.length>limit&&<Button data-material-more variant="secondary" onClick={()=>more(n=>n+24)}>查看更多（还有 {result.length-limit} 项）</Button>}
     </section>
-    <div className="mx-recipes" hidden={filtered}>{children}</div>
     {preview&&<Preview key={key} row={preview} collection={collection} cover={preview.item?cover(preview.id):undefined}
       existing={preview.item?singleOptionRecipe(shelf.rows,preview.id):undefined} close={()=>show("")}/>}
   </div>;

@@ -61,17 +61,17 @@
       "id": "backup",
       "route": "/backup",
       "title": "备份与恢复",
-      "subtitle": "完整导出、校验、恢复与独立保存",
+      "subtitle": "导出完整备份，校验文件或恢复数据",
       "icon": "DatabaseBackup",
-      "nav": { "label": "备份与恢复", "mobileOrder": 11 }
+      "settingsGroup": "data"
     },
     {
       "id": "sync",
       "route": "/sync",
       "title": "云同步",
-      "subtitle": "Cloudflare Workers、D1、KV 多设备增量同步",
+      "subtitle": "在多台设备之间同步记录，管理同步范围",
       "icon": "Cloud",
-      "nav": { "label": "云同步", "mobileOrder": 12 }
+      "settingsGroup": "data"
     },
     {
       "id": "studio",
@@ -100,9 +100,17 @@
       "id": "download",
       "route": "/download",
       "title": "下载应用",
-      "subtitle": "Web/PWA 安装、平台状态、源代码与正式发布包",
+      "subtitle": "查看各平台版本和安装方式",
       "icon": "Download",
-      "nav": { "label": "下载应用", "mobileOrder": 13 }
+      "settingsGroup": "app"
+    },
+    {
+      "id": "settings",
+      "route": "/settings",
+      "title": "设置",
+      "subtitle": "管理数据、外观和应用安装",
+      "icon": "Settings",
+      "nav": { "label": "设置", "mobileOrder": 11 }
     },
     {
       "id": "event-content",

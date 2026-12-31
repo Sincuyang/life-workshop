@@ -2,12 +2,14 @@ import { checkEventVersion, decideEvents, reschedule, notifyEventChange } from "
 import { newEventPolicy, validateDecision, type EventPolicyFields } from "./lib/eventPolicy";
 import { localDateKey as policyDate } from "./importantEvents";
 import { prepareMedia, commitMedia, prepareReplacement, replaceMedia } from "./lib/memory/mediaRepository";
+import { readAssetUrls, retireAssetUrls } from "./lib/memory/assetUrls";
 import { importBatch, type ImportResult } from "./lib/memory/import/queue";
 import { directAttachment, addTargetFile, attachExisting, detachMemoryEvents, deleteLineDefault } from "./lib/memory/lifecycle";
 import {localWorkUses,usedInWork} from "./lib/sharedMaterials";
 import {importedPhoto} from "./features/timeline/photoSize";
 import { create } from "zustand";
 import { createId, db, DEFAULT_CATEGORY_ID, DEFAULT_COLLECTION_ID, DEFAULT_WORKSPACE_ID, ensureSeeded } from "./db";
+import { planImportantImport } from "./importantEvents";
 import type {
   ActivityIntervalRecord,
   AssetRecord,
@@ -42,11 +44,14 @@ import type {
   TimelineOrientation,
   WorkspaceRecord,
 } from "./types";
-import { AXIS, FIXED_CARD_SCREEN_SCALE, dateToAxisX } from "./features/timeline/coords";
+import { AXIS, FIXED_CARD_SCREEN_SCALE, dateToAxisX, projectFixedCard } from "./features/timeline/coords";
 import { randomCardTint } from "./features/timeline/cardTints";
 import { buildDuplicateEvent, findStudioSummaryConflict, STUDIO_SUMMARY_CONFLICT_MESSAGE } from "./lib/studioLinks";
 import type { MediaAsset } from "./lib/memory/schema";
-import { bindUsageWorkspace, directReference, removeUnusedOriginal, queryAssetUsage, withConfirmedUsage } from "./lib/memory/usage";
+import { valid as validMedia } from "./lib/memory/albumRepository";
+import { reviewPhotoRemoval, reviewLibraryRemoval, type LibraryRemovalPlan, type PhotoRemovalPlan } from "./lib/memory/photoRemoval";
+import { removeUnusedOriginals } from "./lib/memory/usage";
+import { usageTables, bindUsageWorkspace, directReference, removeUnusedOriginal, queryAssetUsage, withConfirmedUsage } from "./lib/memory/usage";
 import { collectionSettingKeys } from "./lib/collectionSettings";
 
 interface EventPatch extends EventPolicyFields {
@@ -121,7 +126,7 @@ interface AppState {
   linkStudioEvent: (eventId:string,boardId:string,detach?:boolean) => Promise<TimelineEvent>;
   setEventPolicy: (ids: string[], patch: EventPolicyFields) => Promise<() => Promise<void>>;
   editEvent: (id: string, input: EventPatch) => Promise<void>;
-  addAssets: (eventId: string, files: File[], patch?: EventPatch) => Promise<void>;
+  addAssets: (eventId: string, files: File[], patch?: EventPatch, existingAssetIds?: string[]) => Promise<void>;
   importAssets: (files: File[]) => Promise<ImportResult[]>;
   importProgress: ImportResult[];
   importing: boolean;
@@ -131,6 +136,8 @@ interface AppState {
   removePhoto: (eventId: string, assetId: string) => Promise<void>;
   replaceAsset: (assetId: string, file: File) => Promise<void>;
   downloadAsset: (assetId: string) => Promise<void>;
+  deleteReviewedPhoto: (plan: PhotoRemovalPlan, deleteIds: string[]) => Promise<void>;
+  deleteLibrarySelection: (plan: LibraryRemovalPlan, extraCards: string[]) => Promise<void>;
   deleteAsset: (assetId: string) => Promise<boolean>;
   updateAssetMetadata: (assetId: string, patch: Pick<AssetRecord, "name" | "category" | "tags">) => Promise<void>;
   setCover: (eventId: string, assetId: string) => Promise<void>;
@@ -142,7 +149,7 @@ interface AppState {
   persistEventRects: () => Promise<void>;
   updateEventFields: (id: string, patch: Partial<Pick<TimelineEvent, "title" | "description" | "date" | "category" | "categoryId" | "tags" | "contentType" | "eventType" | "specialConfig" | "typography" | "mood" | "mediaMode" | "focusScore">>) => void;
   persistEventFields: (id: string) => Promise<void>;
-  setCamera: (camera: CameraState) => void;
+  setCamera: (camera: CameraState, projectCards?: boolean) => void;
   persistCamera: () => Promise<void>;
   setAxisThickness: (thickness: number) => Promise<void>;
   selectPresentation: (id: string) => Promise<void>;
@@ -210,6 +217,7 @@ interface AppState {
   uploadAssetToLibraryItem: (itemId: string, file: File) => Promise<void>;
   removeContentAssetReference: (refId: string) => Promise<void>;
   createImportantEvent: (input: ImportantEventInput) => Promise<ImportantEventRecord>;
+  importImportantEvents: (inputs: ImportantEventInput[]) => Promise<number>;
   updateImportantEvent: (id: string, patch: Partial<ImportantEventInput>) => Promise<void>;
   deleteImportantEvent: (id: string) => Promise<void>;
   setCountdownMode: (mode: "rail" | "anchored" | "off") => Promise<void>;
@@ -234,8 +242,20 @@ function isVisualAssetKind(kind: AssetRecord["kind"]): kind is "image" | "video"
   return kind === "image" || kind === "video";
 }
 
-function revokeUrls(urls: Record<string, string>) {
-  Object.values(urls).forEach(URL.revokeObjectURL);
+// Runs inside the event write transaction. A stale selection must not leave
+// behind a partial edit, a dangling reference or a newly imported file.
+async function checkedAttachments(ids: string[], snapshot: (AssetRecord | undefined)[]) {
+  if (!ids.length) return [];
+  const originals = await db.blobs.bulkGet(ids);
+  const current = await db.assets.bulkGet(ids);
+  return current.map((asset, i) => {
+    const expected = snapshot[i];
+    if (!validMedia(asset) || !expected || !originals[i]?.blob?.size ||
+        asset.kind !== expected.kind || asset.updatedAt !== expected.updatedAt) {
+      throw Error("素材已发生变化，请重新选择。");
+    }
+    return asset;
+  });
 }
 
 const nodeKindLabels: Record<TemplateNodeKind, string> = {
@@ -325,6 +345,25 @@ function descendantIds(nodes: Array<{ id: string; parentId: string | null }>, ro
 
 // One transaction for a single event or a whole collection. There is deliberately
 // no blobs table in this write set: removing a parent never owns the original.
+async function unlinkEventPhoto(eventId: string, assetId: string) {
+  const event = await db.events.get(eventId);
+  if (!event) return;
+  const refs = (await db.assetRefs.where("eventId").equals(eventId).toArray()).filter(directReference);
+  await db.assetRefs.bulkDelete(refs.filter(ref => ref.assetId === assetId).map(ref => ref.id));
+  if ((await db.assets.get(assetId))?.eventId === eventId)
+    await db.assets.update(assetId, { eventId: undefined });
+  if (event.coverAssetId === assetId) {
+    const remaining = await db.assets.bulkGet(refs.filter(ref => ref.assetId !== assetId).map(ref => ref.assetId));
+    const nextVisual = remaining.find(item => item && isVisualAssetKind(item.kind));
+    await db.events.update(eventId, {
+      coverAssetId: nextVisual?.id,
+      mediaMode: nextVisual?.kind === "video" ? (event.mediaMode ?? "video") : undefined,
+      mockImage: undefined,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+}
+
 const eventDeletionTables = [db.events, db.assets, db.assetRefs, db.contentRelations,
   db.contentBlocks, db.eventContentNodes, db.activityIntervals, db.timelineEvents, db.tagRelations];
 async function removeEventRows(ids: string[]) {
@@ -351,6 +390,16 @@ async function removeCollectionRows(collectionIds: string[]) {
   await db.collections.bulkDelete(collectionIds);
 }
 
+function importantRecord(input: ImportantEventInput): ImportantEventRecord {
+  const now = new Date().toISOString();
+  return {
+    id: createId("important"), title: input.title.trim(), description: input.description.trim(),
+    kind: input.kind, priority: input.priority, startDate: input.startDate,
+    endDate: input.endDate && input.endDate > input.startDate ? input.endDate : undefined,
+    builtIn: false, createdAt: now, updatedAt: now,
+  };
+}
+
 export const useAppStore = create<AppState>((set, get) => {
   bindUsageWorkspace(() => get()?.activeWorkspaceId);
   let importController: AbortController | undefined;
@@ -369,10 +418,39 @@ export const useAppStore = create<AppState>((set, get) => {
     set({ favorites: next });
   }
 
-  async function refreshFromDb() {
-    const [events, assets, assetRefs, presentations, workspaces, collections, contentRelations, eventCategories, contentBlocks, eventTemplates, templateVersions, templateNodes, contentLibraryItems, eventContentNodes, importantEvents, timelineViews, activityIntervals, blobs] = await Promise.all([
+  // Coalesce waiting refreshes. A write during a read always gets a subsequent
+  // snapshot, never an older result that retires the new URLs.
+  let tail = Promise.resolve();
+  let queued: Promise<void> | undefined;
+  let forceReload = false;
+  // StrictMode mounts the app twice in development. A second cold snapshot
+  // must not replace the first one's reprojected rectangles mid-persistence.
+  function shareColdOpen(load: () => Promise<void>) {
+    let opening: Promise<void> | undefined;
+    return () => {
+      if (get().ready) return load(); // explicit reload after restore or sync
+      return opening ??= load().finally(() => { opening = undefined; });
+    };
+  }
+  function refreshFromDb(reload = false) {
+    forceReload ||= reload;
+    if (queued) return queued;
+    queued = tail.then(() => {
+      const force = forceReload;
+      forceReload = false;
+      queued = undefined;
+      return readSnapshot(force).catch(error => {
+        // A failed cold open or restore still needs a full reload on retry.
+        forceReload ||= force;
+        throw error;
+      });
+    });
+    tail = queued.catch(() => {});
+    return queued;
+  }
+  async function readSnapshot(reload: boolean) {
+    const [events, assetRefs, presentations, workspaces, collections, contentRelations, eventCategories, contentBlocks, eventTemplates, templateVersions, templateNodes, contentLibraryItems, eventContentNodes, importantEvents, timelineViews, activityIntervals] = await Promise.all([
       db.events.toArray(),
-      db.assets.toArray(),
       db.assetRefs.toArray(),
       db.presentations.toArray(),
       db.workspaces.toArray(),
@@ -388,17 +466,10 @@ export const useAppStore = create<AppState>((set, get) => {
       db.importantEvents.toArray(),
       db.timelineViews.toArray(),
       db.activityIntervals.toArray(),
-      db.blobs.toArray(),
     ]);
-    const blobMap = new Map(blobs.map((item) => [item.id, item.blob]));
-    const nextUrls: Record<string, string> = {};
-    assets.forEach((asset) => {
-      const blob = blobMap.get(asset.id);
-      if (blob) nextUrls[asset.id] = URL.createObjectURL(blob);
-    });
-    set((state) => {
-      revokeUrls(state.assetUrls);
-      return {
+    const previous = get();
+    const { assets, urls } = await readAssetUrls(previous, reload);
+    set({
         events: events.sort((a, b) => a.date.localeCompare(b.date)),
         assets,
         assetRefs,
@@ -416,9 +487,9 @@ export const useAppStore = create<AppState>((set, get) => {
         importantEvents: importantEvents.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.priority.localeCompare(b.priority)),
         timelineViews: timelineViews.sort((a, b) => Number(Boolean(b.builtIn)) - Number(Boolean(a.builtIn)) || a.sortOrder - b.sortOrder),
         activityIntervals: activityIntervals.sort((a, b) => a.startTime.localeCompare(b.startTime)),
-        assetUrls: nextUrls,
-      };
+        assetUrls: urls,
     });
+    retireAssetUrls(previous.assetUrls, urls);
   }
 
   return {
@@ -461,11 +532,11 @@ export const useAppStore = create<AppState>((set, get) => {
     draftPhotos: [],
     editingEventId: null,
 
-    refreshMarket: refreshFromDb,
+    refreshMarket: () => refreshFromDb(),
     importing: false,
     importProgress: [],
     cancelImport: () => importController?.abort(),
-    initialize: async () => {
+    initialize: shareColdOpen(async () => {
       try {
         await ensureSeeded();
         const [theme, camera, thickness, activePresentation, activeWorkspace, activeCollection, recentVisits, favorites, importantLayers, importantLayersVersion, fixedCards, alignmentVersion, activeTimelineView, orientationSetting, verticalScroll, presentationDefaults] = await Promise.all([
@@ -517,7 +588,7 @@ export const useAppStore = create<AppState>((set, get) => {
             { key: "importantLayerVisibilityVersion", value: 2 },
           ]);
         }
-        await refreshFromDb();
+        await refreshFromDb(true);
         if (fixedCardsEnabled) {
           const loadedEvents = get().events;
           const legacyProjection = loadedEvents.some((event) => {
@@ -547,7 +618,7 @@ export const useAppStore = create<AppState>((set, get) => {
       } catch (error) {
         set({ error: error instanceof Error ? error.message : "无法初始化本地数据库" });
       }
-    },
+    }),
 
     moveTravelPin: async(event,travelPin)=>{
       await db.transaction("rw",db.events,async()=>{
@@ -729,12 +800,7 @@ export const useAppStore = create<AppState>((set, get) => {
         const previous = input.requestId ? await db.events.get(id) : undefined;
         if (previous) return previous;
         if ((await db.collections.get(collectionId))?.workspaceId !== workspaceId) throw Error("当前栏目已变动，请重新选择。");
-        if (requested.length) {
-          const originals = await db.blobs.bulkGet(requested);
-          const current = await db.assets.bulkGet(requested);
-          if (originals.some((f,i) => !f || !current[i] || current[i]?.updatedAt !== prior[i]?.updatedAt))
-            throw Error("素材已发生变化，请重新选择。");
-        }
+        await checkedAttachments(requested, prior);
         if (prepared.length) await commitMedia(prepared);
         if(input.libraryItemId){
           const item=await db.contentLibraryItems.get(input.libraryItemId);
@@ -782,9 +848,12 @@ export const useAppStore = create<AppState>((set, get) => {
       await refreshFromDb();
     },
 
-    addAssets: async (eventId, files, patch) => {
+    addAssets: async (eventId, files, patch, existingAssetIds = []) => {
       const now = new Date().toISOString();
       const expected = get().events.find(e=>e.id===eventId);
+      const requested = [...new Set(existingAssetIds)];
+      const index = requested.length ? new Map(get().assets.map(asset => [asset.id, asset])) : undefined;
+      const prior = requested.map(id => index?.get(id));
       const prepared = await prepareMedia(files);
       await db.transaction("rw", db.events, db.assets, db.assetRefs, db.blobs, async () => {
         const event = await db.events.get(eventId);
@@ -793,10 +862,13 @@ export const useAppStore = create<AppState>((set, get) => {
           validateDecision({...event,...patch},policyDate());
         }
         if (!event) throw Error("这条记录已不存在，请重新打开。");
+        const existing = await checkedAttachments(requested, prior);
         await commitMedia(prepared);
         const linked = await db.assetRefs.where("eventId").equals(eventId).toArray();
         const direct = new Set(linked.filter(directReference).map(r => r.assetId));
-        const incoming = prepared.map(p => p.asset);
+        const byId = new Map(prepared.map(p => [p.asset.id, p.asset]));
+        for (const asset of existing) byId.set(asset.id, asset);
+        const incoming = [...byId.values()];
         const refs = incoming.filter(a => !direct.has(a.id)).map(a => directAttachment(a,eventId,now));
         const existingVisualRef = linked.some(r => isVisualAssetKind(r.role));
         const firstNewVisual = incoming.find(a => isVisualAssetKind(a.kind));
@@ -843,22 +915,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
     removePhoto: async (eventId, assetId) => {
       await db.transaction("rw", db.assets, db.events, db.assetRefs, async () => {
-        const event = await db.events.get(eventId);
-        if (!event) return;
-        const refs = (await db.assetRefs.where("eventId").equals(eventId).toArray()).filter(directReference);
-        await db.assetRefs.bulkDelete(refs.filter(ref => ref.assetId === assetId).map(ref => ref.id));
-        if ((await db.assets.get(assetId))?.eventId === eventId)
-          await db.assets.update(assetId, { eventId: undefined });
-        if (event.coverAssetId === assetId) {
-          const remaining = await db.assets.bulkGet(refs.filter(ref => ref.assetId !== assetId).map(ref => ref.assetId));
-          const nextVisual = remaining.find(item => item && isVisualAssetKind(item.kind));
-          await db.events.update(eventId, {
-            coverAssetId: nextVisual?.id,
-            mediaMode: nextVisual?.kind === "video" ? (event.mediaMode ?? "video") : undefined,
-            mockImage: undefined,
-            updatedAt: new Date().toISOString(),
-          });
-        }
+        await unlinkEventPhoto(eventId, assetId);
       });
       await refreshFromDb();
     },
@@ -924,6 +981,55 @@ export const useAppStore = create<AppState>((set, get) => {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+
+    deleteReviewedPhoto: async (plan, deleteIds) => {
+      const tables = [...new Set([...usageTables, ...eventDeletionTables, db.blobs, db.collections])];
+      const deleting = new Set(deleteIds);
+      await db.transaction("rw", tables, async () => {
+        const current = await reviewPhotoRemoval(plan.assetId, get().activeWorkspaceId);
+        if (current.fingerprint !== plan.fingerprint || deleteIds.some(id => !current.cards.some(card => card.id === id)))
+          throw Error("照片或关联卡片已变化，请重新核对。");
+        await removeEventRows([...deleting]);
+        for (const { id } of current.cards) {
+          if (!deleting.has(id)) await unlinkEventPhoto(id, plan.assetId);
+        }
+        // Remove node attachments too, without deleting the node or its text.
+        await db.assetRefs.where("assetId").equals(plan.assetId).filter(ref => ref.targetType === "contentNode").delete();
+        if (!await removeUnusedOriginal(plan.assetId)) throw Error("仍有引用或同步状态已变化，本次删除已撤销。");
+      });
+      await refreshFromDb();
+      if (deleting.has(get().selectedEventId ?? "")) set({ selectedEventId: null });
+    },
+
+    deleteLibrarySelection: async (plan, extraCards) => {
+      const tables = [...new Set([...usageTables, ...eventDeletionTables, db.blobs, db.collections])];
+      const result = await db.transaction("rw", tables, async () => {
+        const current = await reviewLibraryRemoval(plan.keys, get().activeWorkspaceId, get().activeCollectionId);
+        const candidates = new Set(current.optional.map(card=>card.id));
+        if (current.fingerprint!==plan.fingerprint || extraCards.some(id=>!candidates.has(id)))
+          throw Error("内容或关联已变化，未删除。请重新核对。");
+        const deleting = new Set([...current.events.map(e=>e.id), ...extraCards]);
+        const files = current.files.map(file=>file.id);
+        if (!files.length && !deleting.size) throw Error("没有可删除的内容。");
+        await removeEventRows([...deleting]);
+        for (const link of current.links) {
+          for (const card of link.cards) {
+            if (!deleting.has(card.id)) await unlinkEventPhoto(card.id,link.assetId);
+          }
+        }
+        if (current.links.length) await db.assetRefs.where("assetId").anyOf(current.links.map(link=>link.assetId))
+          .filter(ref=>ref.targetType==="contentNode").delete();
+        await removeUnusedOriginals(files);
+        const gone = new Set([...files.map(id=>"asset:"+id), ...Array.from(deleting,id=>"event:"+id)]);
+        const saved = (await db.settings.get("favorites"))?.value;
+        const favorites = Array.isArray(saved) ? saved.filter(key=>!gone.has(key)) : undefined;
+        if (favorites && Array.isArray(saved) && favorites.length!==saved.length) await db.settings.put({key:"favorites",value:favorites});
+        return {deleting,favorites};
+      });
+      await refreshFromDb();
+      set(state=>({favorites:result.favorites??state.favorites,
+        selectedEventId:result.deleting.has(state.selectedEventId??"")?null:state.selectedEventId}));
     },
 
     deleteAsset: async (assetId) => {
@@ -1021,17 +1127,8 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     reprojectEventRects: (from, to) => {
-      if (from.zoom === to.zoom && from.panX === to.panX && from.panY === to.panY) return;
-      set((state) => ({
-        events: state.events.map((event) => {
-          const dateX = dateToAxisX(event.date);
-          return {
-            ...event,
-            x: dateX + (event.x - dateX) * from.zoom / to.zoom,
-            y: AXIS.y + (event.y - AXIS.y) * from.zoom / to.zoom,
-          };
-        }),
-      }));
+      if (from.zoom === to.zoom) return;
+      set(state => ({ events: state.events.map(event => projectFixedCard(event, from.zoom, to.zoom)) }));
     },
 
     persistEventRects: async () => {
@@ -1073,7 +1170,12 @@ export const useAppStore = create<AppState>((set, get) => {
       }
     },
 
-    setCamera: (camera) => set({ camera }),
+    setCamera: (camera, projectCards = false) => set(state => {
+      const from = state.camera;
+      if (from.zoom === camera.zoom && from.panX === camera.panX && from.panY === camera.panY) return state;
+      if (!projectCards || from.zoom === camera.zoom) return { camera };
+      return { camera, events: state.events.map(event => projectFixedCard(event, from.zoom, camera.zoom)) };
+    }),
 
     persistCamera: async () => {
       await db.settings.put({ key: "timelineCameraV3", value: get().camera });
@@ -1859,23 +1961,21 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     createImportantEvent: async (input) => {
-      const now = new Date().toISOString();
-      const endDate = input.endDate && input.endDate !== input.startDate && input.endDate >= input.startDate ? input.endDate : undefined;
-      const record: ImportantEventRecord = {
-        id: createId("important"),
-        title: input.title.trim(),
-        description: input.description.trim(),
-        kind: input.kind,
-        priority: input.priority,
-        startDate: input.startDate,
-        endDate,
-        builtIn: false,
-        createdAt: now,
-        updatedAt: now,
-      };
+      const record = importantRecord(input);
       await db.importantEvents.put(record);
       await refreshFromDb();
       return record;
+    },
+
+    importImportantEvents: async (inputs) => {
+      const count = await db.transaction("rw", db.importantEvents, async () => {
+        const plan = planImportantImport(inputs, await db.importantEvents.toArray());
+        const records = plan.filter(row => !row.duplicate).map(row => importantRecord(row.input));
+        if (records.length) await db.importantEvents.bulkAdd(records);
+        return records.length;
+      });
+      await refreshFromDb();
+      return count;
     },
 
     updateImportantEvent: async (id, patch) => {

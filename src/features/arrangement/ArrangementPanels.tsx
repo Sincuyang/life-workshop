@@ -8,9 +8,9 @@ import type { TimelineEvent } from "../../types";
 import { resolveEventMedia } from "../timeline/eventMedia";
 import { DAY, clock, day, iso, earliest, latest, validEventDate, periods, rangeOf, valid, type Member, type Project, type Range, type Row } from "./arrangement";
 
-export function Sheet({title,hint,children,close}:{title:string;hint:string;children:ReactNode;close:()=>void}) {
+export function Sheet({title,hint,children,close,quick}:{title:string;hint:string;children:ReactNode;close:()=>void;quick?:boolean}) {
   return <Dialog open onOpenChange={open=>{if(!open)close()}}>
-    <DialogContent className="ar-sheet max-h-[88dvh] overflow-y-auto p-5">
+    <DialogContent className={"ar-sheet max-h-[88dvh] overflow-y-auto p-5"+(quick?" ar-quick":"")}>
       <DialogTitle className="pr-8 text-lg font-semibold">{title}</DialogTitle>
       <DialogDescription className="mb-4 mt-1 text-xs text-muted-foreground">{hint}</DialogDescription>
       {children}
@@ -53,7 +53,7 @@ export function Sources({p,events,rows,add,open,create,remove,newProject,workflo
     </select>
     <div className="ar-row">
       <button className="ar-grow" data-arrange-workflow onClick={workflow}>套用工作流</button>
-      <button className="ar-grow" data-arrange-save-workflow disabled={!p.members.length} onClick={saveTemplate}>存为工作流</button>
+      <button className="ar-grow" data-arrange-save-workflow disabled={!p.members.length} onClick={saveTemplate}>另存为工作流</button>
     </div>
     <div className="ar-row ar-create">
       <button data-new-event className="ar-primary ar-grow" onClick={()=>create(false)}><Plus size={16}/>新建事件</button>

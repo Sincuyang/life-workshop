@@ -1,5 +1,4 @@
 .mx-root {height:100%;overflow:auto;overscroll-behavior:contain;container-type:inline-size;font-size:14px}
-.mx-root>.mx-recipes>.creative-recipes {height:auto;overflow:visible;border-top:1px solid hsl(var(--border))}
 .mx-library {display:grid;gap:16px;width:min(100%,1160px);margin:auto;padding:24px}
 .mx-library>header,.mx-filters,.mx-count,.mx-filters>div,.mx-search,.mx-choices,.mx-manage {display:flex;align-items:center;gap:8px}
 .mx-library>header,.mx-filters,.mx-count {justify-content:space-between;flex-wrap:wrap}

@@ -87,7 +87,7 @@ const common = { "../../db": { db, DEFAULT_CATEGORY_ID: "default", createId: p =
 const usage = load("usage", { ...common, "../assetUsage": {} });
 const coords = load("../../features/timeline/coords");
 const { readStoryShelf, commitGrouping } = load("groupingRepository", {
-  ...common, "./albumRepository": load("albumRepository", common), "./usage": usage,
+  ...common, "./albumRepository": load("albumRepository", {...common,"../eventPolicy":load("../eventPolicy"),"./usage":usage}), "./usage": usage,
   "./lifecycle": load("lifecycle", { ...common, "./usage": usage, "./mediaRepository": {} }),
   "../../importantEvents": {localDateKey:()=>"2026-12-26"}, "../eventPolicy":load("../eventPolicy"),
   "../../features/timeline/coords": coords,

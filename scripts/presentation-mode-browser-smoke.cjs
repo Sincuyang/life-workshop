@@ -22,10 +22,17 @@ async function run() {
   const setVal = async (selector, value, kind = "input") => js(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw Error("missing ${selector.replace(/"/g, "'")}");const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event(${JSON.stringify(kind)},{bubbles:true}));})()`).then(() => sleep(140));
   const snap = () => js(`(async()=>{const s=(await import('/src/store.ts')).useAppStore.getState();return {presentations:s.presentations,active:s.activePresentationId,defaults:s.presentationDefaults,collection:s.activeCollectionId,view:s.activeTimelineViewId,orientation:s.timelineOrientation,eventCount:s.events.length}})()`);
   const saved = async id => (await snap()).presentations.find(item => item.id === id);
+  const reload = async () => {
+    // CDP acknowledges Page.reload before the old document necessarily disappears.
+    const previous = await js("performance.timeOrigin");
+    await send("Page.reload", { ignoreCache: true });
+    await until(() => js(`performance.timeOrigin !== ${previous} && document.readyState === "complete" && !!document.querySelector('[data-showcase]')`), "fresh showcase document");
+  };
   const shot = async name => { const result = await send("Page.captureScreenshot", { format: "png" }); fs.mkdirSync("artifacts/visual", { recursive: true }); fs.writeFileSync("artifacts/visual/" + name, Buffer.from(result.data, "base64")); };
   const rawEqual = () => js(`(async()=>{const s=(await import('/src/store.ts')).useAppStore.getState();const now=s.events.map(e=>({id:e.id,title:e.title,description:e.description,date:e.date,categoryId:e.categoryId,x:e.x,y:e.y,width:e.width,height:e.height,coverAssetId:e.coverAssetId}));const value=JSON.stringify(now);const old=JSON.parse(window.__lwRawSnapshot||'[]');const diffs=[];for(const before of old){const after=now.find(e=>e.id===before.id);if(!after){diffs.push({id:before.id,deleted:true});continue}for(const key of Object.keys(before))if(before[key]!==after[key])diffs.push({id:before.id,key,before:before[key],after:after[key]})}return {same:value===window.__lwRawSnapshot,count:s.events.length,diffs:diffs.slice(0,12)}})()`);
   try {
     await send("Runtime.enable"); await send("Page.bringToFront");
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Shanghai" });
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: appOrigin + "/timeline" });
@@ -222,7 +229,7 @@ async function run() {
     assert.equal((await rawEqual()).same, true, "all scheme management preserves raw event fields");
 
     // Reload preserves saved schemes, defaults, active selection and query-driven mode.
-    await send("Page.reload", { ignoreCache: true });
+    await reload();
     await until(() => js(`(async()=>{const s=(await import('/src/store.ts')).useAppStore.getState();return !!(s.ready&&document.querySelector('[data-showcase]'))})()`), "reload showcase");
     await sleep(800);
     await js(`(async()=>{const s=(await import('/src/store.ts')).useAppStore.getState();window.__lwRawSnapshot=JSON.stringify(s.events.map(e=>({id:e.id,title:e.title,description:e.description,date:e.date,categoryId:e.categoryId,x:e.x,y:e.y,width:e.width,height:e.height,coverAssetId:e.coverAssetId})));})()`);
@@ -244,16 +251,22 @@ async function run() {
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await sleep(650);
     await until(() => js(`!!document.querySelector('[data-showcase-bar]') && !!document.querySelector('[data-vertical-timeline]')`), "mobile showcase");
-    const mobile = await js(`(()=>{const bar=document.querySelector('[data-showcase-bar]');const b=bar.getBoundingClientRect();const sizes=[...bar.querySelectorAll('button[data-exit-showcase],button[data-open-presentation],button[data-showcase-zoom],select[data-showcase-scheme]')].map(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height}});return {rect:b.toJSON(),sizes,noMobileEdit:!document.querySelector('[data-mobile-timeline-toolbar]'),cards:document.querySelectorAll('[data-vertical-timeline] [data-event-card]').length,scrollable:bar.scrollWidth>=bar.clientWidth}})()`);
+    const mobile = await js(`(()=>{const bar=document.querySelector('[data-showcase-bar]');const b=bar.getBoundingClientRect();const sizes=[...bar.querySelectorAll('button[data-exit-showcase],button[data-open-presentation],button[data-showcase-zoom],select[data-showcase-scheme],select[data-memory-layout-select],button[data-open-replay],button[data-timeline-more=showcase]')].map(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height}});return {rect:b.toJSON(),sizes,noMobileEdit:!document.querySelector('[data-mobile-timeline-toolbar]'),cards:document.querySelectorAll('[data-vertical-timeline] [data-event-card]').length,fits:bar.scrollWidth<=bar.clientWidth+1}})()`);
     assert.ok(mobile.rect.left >= -1 && mobile.rect.right <= 391, "showcase bar stays inside mobile viewport");
-    assert.ok(mobile.sizes.every(size => size.w > 20 && size.h >= 43.5), "mobile showcase buttons/select are touch-sized");
-    assert.equal(mobile.noMobileEdit, true); assert.equal(mobile.cards, 2); assert.equal(mobile.scrollable, true);
+    assert.ok(mobile.sizes.length >= 5, "expected return, layout, playback, configuration and more");
+    assert.ok(mobile.sizes.every(size => size.w >= 43.5 && size.h >= 43.5), "mobile showcase buttons/select are touch-sized: " + JSON.stringify(mobile.sizes));
+    assert.equal(mobile.noMobileEdit, true); assert.equal(mobile.cards, 2); assert.equal(mobile.fits, true);
     await shot("presentation-showcase-mobile.png");
+    await click('[data-timeline-more=showcase]', 250);
+    assert.ok(await js("(()=>{const s=document.querySelector('[data-timeline-options] [data-showcase-scheme]');return s.offsetWidth>=44 && s.offsetHeight>=44 && s.value==="+JSON.stringify(BId)+"})()"), "selected scheme is touch accessible in More");
+    await click('[data-timeline-options] > button:last-child', 250);
     await click('[data-open-presentation]', 350);
     const mobileDialog = await js(`(()=>{const d=document.querySelector('[data-presentation-studio]');if(!d)return null;const r=d.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,viewport:innerWidth,scrollOverflow:d.scrollWidth-d.clientWidth,hasSave:!!d.querySelector('[data-save-presentation]'),hasAs:!!d.querySelector('[data-save-as-presentation]'),hasName:!!d.querySelector('[data-presentation-name]')}})()`);
     assert.ok(mobileDialog && mobileDialog.left >= 0 && mobileDialog.right <= 391 && mobileDialog.width <= 390);
     assert.ok(mobileDialog.scrollOverflow <= 1, "presentation studio does not overflow horizontally on mobile");
     assert.ok(mobileDialog.hasSave && mobileDialog.hasAs && mobileDialog.hasName);
+    await setVal('[data-design-jump]', 'image', 'change');
+    assert.ok(await js("(()=>{const group=document.querySelector('[data-presentation-group=image]').getBoundingClientRect();return group.top>0 && group.top<innerHeight-80})()"), "mobile image section reached");
     await js(`([...document.querySelectorAll('[role="dialog"] button')].find(b=>b.textContent.includes('完成并返回画布'))).click()`); await sleep(200);
 
     // Return to edit mode: toolbar/inspector return, mobile editing controls restored, no schema-side effects.
@@ -267,6 +280,8 @@ async function run() {
     await send("Page.navigate", { url: appOrigin + "/timeline?mode=showcase" });
     await until(() => js("!!document.querySelector('[data-open-presentation]')"), "art showcase");
     await sleep(600);
+    // The legacy demo cards have no occurrence status. Art playback needs a confirmed memory.
+    await js("(async()=>{const s=(await import('/src/store.ts')).useAppStore.getState();await s.createEvent({title:'艺术轴回忆',description:'已确认的播放样本',date:'2025-11-09',category:'未分类',tags:[],files:[],occurrenceStatus:'occurred',archivePolicy:'memory'})})()");
     const original = await js("(async()=>JSON.stringify((await import('/src/store.ts')).useAppStore.getState().events))()");
     const closeStudio = () => click('[data-presentation-studio]>button:last-child', 300);
     await click('[data-open-presentation]');
@@ -304,20 +319,28 @@ async function run() {
     assert.deepEqual(await saved(river.id), river);
     await click('[data-default-presentation]', 400);
     await closeStudio();
+    // Touch stays enabled for the large-screen art tests, including after a reload.
+    const showOptions = () => click('[data-timeline-more=showcase]',250);
+    const hideOptions = () => click('[data-timeline-options=showcase] > button:last-child',250);
+    await showOptions();
     await setVal('[data-showcase-scheme]', river.id, 'change');
     await until(() => js("!!document.querySelector('[data-screen-axis][data-art-axis]')"), "horizontal art");
     await click('[data-art-play]');
     assert.ok(await js("!!document.querySelector('.art-desk [data-art-scene]')"));
     await click('.art-desk>button:last-child');
+    await showOptions();
     await setVal('[data-showcase-scheme]', 'preset_rainbow', 'change');
     assert.equal(await js("!!document.querySelector('[data-art-axis],[data-art-play]')"), false);
-    await send("Page.reload", {ignoreCache:true});
+    await hideOptions();
+    await reload();
     await until(() => js("!!document.querySelector('[data-vertical-timeline] [data-art-axis]')"), "art default reload");
     assert.equal((await snap()).active, copyId);
     assert.deepEqual(await saved(river.id), river);
     assert.equal(await js("(async()=>JSON.stringify((await import('/src/store.ts')).useAppStore.getState().events))()"), original);
     // The primary action must commit the preview even without a separate Save click.
+    await showOptions();
     await setVal('[data-showcase-scheme]', 'preset_rainbow', 'change');
+    await hideOptions();
     const builtInBefore = await saved('preset_rainbow');
     const countBefore = (await snap()).presentations.length;
     await click('[data-open-presentation]');
@@ -329,7 +352,9 @@ async function run() {
     assert.deepEqual(await saved('preset_rainbow'), builtInBefore);
     assert.equal((await saved(applied.active)).display.art.theme, 2);
     assert.equal(await js("document.querySelector('[data-art-axis]')?.dataset.artAxis"), "2");
+    await showOptions();
     assert.equal(await js("document.querySelector('[data-showcase-scheme]').value"), applied.active);
+    await hideOptions();
     await click('[data-open-presentation]');
     await setVal('[data-art-theme]', '6', 'change');
     await click('[data-apply-art]', 450);
@@ -342,7 +367,9 @@ async function run() {
     assert.equal(await js("document.querySelector('[data-art-axis]')?.dataset.artAxis"), "6");
     assert.equal(await js("(async()=>JSON.stringify((await import('/src/store.ts')).useAppStore.getState().events))()"), original);
     console.log("Art variants, native axes, immersive playback, switch, isolation, default and reload passed");
+    await showOptions();
     await setVal('[data-showcase-scheme]', 'preset_rainbow', 'change');
+    await hideOptions();
     const baseline = await js("(async()=>JSON.stringify((await import('/src/store.ts')).useAppStore.getState().events))()");
     const layout = mode => setVal('[data-memory-layout-select]',mode,'change');
     const rule = () => js("document.querySelector('.mw')?.dataset.rule");
@@ -395,7 +422,7 @@ async function run() {
     await click('[data-open-presentation]');
     await click('[data-default-presentation]');
     await closeStudio();
-    await send('Page.reload',{ignoreCache:true});
+    await reload();
     await until(()=>js("document.querySelector('.mw')?.dataset.memoryLayout==='wall'"),"wall restored");
     await resize(820,1024);
     await resize(390,844);

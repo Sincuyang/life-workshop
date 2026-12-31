@@ -4,6 +4,10 @@ import { BrowserRouter } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import App from "./App";
 import "./index.css";
+import "./compactLandscape.css";
+import "./pages/libraryLandscape.css";
+import "./pages/findLandscape.css";
+import "./pages/studioLandscape.css";
 import { initializePwaInstallPrompt } from "./pwa";
 
 initializePwaInstallPrompt();

@@ -14,15 +14,20 @@ for (const module of modules) {
     if (module.nav.count) assert.ok(["events", "assets"].includes(module.nav.count));
   }
 }
-const expectedDesktop = ["/", "/journal", "/timeline", "/explore", "/insights", "/library", "/search", "/backup", "/sync", "/studio", "/materials", "/download"];
+const expectedDesktop = ["/", "/journal", "/timeline", "/explore", "/insights", "/library", "/search", "/studio", "/materials", "/settings"];
 const nav = modules.filter((module) => module.nav);
 assert.deepEqual(nav.map((module) => module.route), expectedDesktop, "desktop navigation order/labels contract changed");
-assert.deepEqual(nav.map((module) => module.nav.label), ["首页", "记录", "时间线", "探索", "自我洞察", "资料库", "搜索", "备份与恢复", "云同步", "创作空间", "人生素材箱", "下载应用"]);
+assert.deepEqual(nav.map((module) => module.nav.label), ["首页", "记录", "时间线", "探索", "自我洞察", "资料库", "搜索", "创作空间", "人生素材箱", "设置"]);
+const settings = modules.filter(module => module.settingsGroup);
+assert.deepEqual(settings.map(m => [m.route, m.title, m.settingsGroup]), [
+  ["/backup", "备份与恢复", "data"], ["/sync", "云同步", "data"], ["/download", "下载应用", "app"]
+]);
+assert.ok(settings.every(item => !item.nav), "settings children retain routes without duplicate navigation");
 const mobile = [...nav].sort((a, b) => a.nav.mobileOrder - b.nav.mobileOrder);
-assert.deepEqual(mobile.map((module) => module.route), ["/", "/journal", "/timeline", "/insights", "/library", "/explore", "/studio", "/materials", "/search", "/backup", "/sync", "/download"]);
-assert.deepEqual(mobile.map((module) => module.nav.mobileLabel ?? module.nav.label), ["首页", "记录", "时间线", "自我洞察", "资料库", "探索", "创作空间", "人生素材箱", "全局搜索", "备份与恢复", "云同步", "下载应用"]);
-assert.deepEqual(nav.map((module) => module.nav.mobileOrder), [1, 2, 3, 6, 4, 5, 10, 11, 12, 7, 8, 13]);
-assert.deepEqual(nav.filter((module) => module.nav.primary).map((module) => module.route), ["/", "/journal", "/timeline", "/library"], "mobile bottom nav must keep four primary entries plus workspace");
+assert.deepEqual(mobile.map((module) => module.route), ["/", "/journal", "/timeline", "/insights", "/library", "/explore", "/studio", "/materials", "/search", "/settings"]);
+assert.deepEqual(mobile.map((module) => module.nav.mobileLabel ?? module.nav.label), ["首页", "记录", "时间线", "自我洞察", "资料库", "探索", "创作空间", "人生素材箱", "全局搜索", "设置"]);
+assert.deepEqual(nav.map((module) => module.nav.mobileOrder), [1, 2, 3, 6, 4, 5, 10, 7, 8, 11]);
+assert.deepEqual(nav.filter((module) => module.nav.primary).map((module) => module.route), ["/", "/journal", "/timeline", "/library"], "mobile bottom nav must keep four primary entries");
 assert.equal(nav.find((module) => module.id === "timeline").nav.count, "events");
 assert.equal(nav.find((module) => module.id === "library").nav.count, "assets");
 assert.equal(modules.find((module) => module.id === "event-content").route, "events/:eventId");
@@ -37,4 +42,4 @@ assert.ok(!app.includes('from "./pages/'), "App must not duplicate page imports 
 for (const token of ["NAV_MODULES.map", "PRIMARY_NAV_MODULES.map", "MOBILE_NAV_MODULES.map", "moduleForPath"]) assert.ok(shell.includes(token), "AppShell missing registry use " + token);
 assert.ok(!shell.includes("const titles"), "title metadata must not be duplicated in AppShell");
 assert.ok(!shell.includes("desktopLinks = ["), "desktop links must not be hardcoded in AppShell");
-console.log("Module registry contract: 14 modules, unique routes, desktop/mobile order, labels, primary tabs and single composition root passed");
+console.log("Module registry contract: 15 modules, unique routes, desktop/mobile order, labels, primary tabs and single composition root passed");

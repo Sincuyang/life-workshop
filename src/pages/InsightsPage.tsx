@@ -40,13 +40,19 @@ export function InsightsPage() {
     : null;
 
   return <div className="scrollbar-thin h-full overflow-auto" data-insights-page>
-    <div className="mx-auto grid w-full max-w-[1120px] grid-cols-1 gap-6 px-5 py-7 lg:px-8">
-      <section className="flex flex-col justify-between gap-4 border-b pb-6 sm:flex-row sm:items-end">
+    <div className="mx-auto grid w-full max-w-[1120px] grid-cols-1 gap-4 px-3 py-4 sm:gap-6 sm:px-5 sm:py-7 lg:px-8">
+      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div><div className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><Brain className="h-3.5 w-3.5"/>自我洞察 · 描述性分析</div><h2 className="text-xl font-semibold">时间、心情与专注模式</h2><p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">所有分析只在本机计算。它帮助你观察自己的记录规律，不对效率、价值或心理状态作评判。</p></div>
-        <div className="grid grid-cols-4 rounded-lg border bg-card p-1 sm:flex" data-insights-range>{([["30", "近 30 天"], ["90", "近 90 天"], ["365", "近一年"], ["all", "全部"]] as Array<[AnalysisRange, string]>).map(([value, label]) => <button key={value} type="button" data-insights-range-option={value} aria-pressed={range === value} onClick={() => setRange(value)} className={`h-9 rounded-md px-1 text-xs sm:px-3 font-medium ${range === value ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}>{label}</button>)}</div>
       </section>
 
-      <div className="rounded-xl border border-primary/20 bg-accent/45 px-4 py-3 text-xs leading-5 text-accent-foreground"><div className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0"/><span>统计截至今天（{today}），跨界时段只计入所选日期内的部分。在事件编辑面板添加“时间区间”后即可统计时长、时段和碎片化。</span></div></div>
+      <div className="sticky top-0 z-10 -mx-1 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b bg-background px-1 py-2" data-insight-period>
+        <span className="text-xs font-medium tabular-nums text-muted-foreground" aria-live="polite">
+          {range === "all" ? "全部记录 · 截至 " : mood.points[0]?.date + " 至 "}{today}
+        </span>
+        <div className="grid w-full grid-cols-4 sm:w-auto rounded-lg border bg-card p-1 sm:flex" role="group" aria-label="统计范围" data-insights-range>{([["30", "近 30 天"], ["90", "近 90 天"], ["365", "近一年"], ["all", "全部"]] as Array<[AnalysisRange, string]>).map(([value, label]) => <button key={value} type="button" data-insights-range-option={value} aria-pressed={range === value} onClick={() => setRange(value)} className={`h-11 rounded-md px-1 text-xs sm:px-3 font-medium ${range === value ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}>{label}</button>)}</div>
+      </div>
+
+      <div className="rounded-xl border border-primary/20 bg-accent/45 px-4 py-3 text-xs leading-5 text-accent-foreground"><div className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0"/><span>按本地日期统计，含首尾两天，排除隐藏事件。时长只计算「时间区间」与所选日期重合的部分，心情按事件日期统计。</span></div></div>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         {[
@@ -81,6 +87,7 @@ export function InsightsPage() {
 
         <section className="rounded-xl border bg-card p-5" data-insights-mood>
           <h3 className="flex items-center gap-2 text-sm font-semibold"><HeartPulse className="h-4 w-4 text-primary"/>心情滚动趋势</h3>
+          {range === "all" && <p className="mt-1 text-xs text-muted-foreground">趋势图最多展示最近 3660 天，分类汇总仍覆盖全部日期。</p>}
           <p className="mt-1 text-xs text-muted-foreground">每日事件心情映射到愉悦度 −1 到 1，再计算 7 个有记录日的滚动平均。</p>
           <div className="mt-4 overflow-hidden rounded-lg border bg-background p-2"><svg viewBox="0 0 600 180" className="h-44 w-full" role="img" aria-label="心情滚动趋势"><line x1="22" y1="90" x2="578" y2="90" stroke="hsl(var(--border))" strokeDasharray="4 4"/><line x1="22" y1="22" x2="578" y2="22" stroke="hsl(var(--border))" strokeOpacity=".45"/><line x1="22" y1="158" x2="578" y2="158" stroke="hsl(var(--border))" strokeOpacity=".45"/>{polyline && <polyline data-mood-trend-line points={polyline} fill="none" stroke="hsl(var(--primary))" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>}{rollingPoints.slice(-1).map((point) => <circle key="latest" cx={point.x} cy={point.y} r="5" fill="hsl(var(--primary))" stroke="hsl(var(--card))" strokeWidth="3"/>)}<text x="6" y="25" fontSize="9" fill="hsl(var(--muted-foreground))">+1</text><text x="12" y="93" fontSize="9" fill="hsl(var(--muted-foreground))">0</text><text x="6" y="160" fontSize="9" fill="hsl(var(--muted-foreground))">−1</text></svg></div>
           {rollingPoints.length === 0 && <p className="mt-2 text-center text-xs text-muted-foreground">为事件选择心情后，这里会生成趋势线。</p>}

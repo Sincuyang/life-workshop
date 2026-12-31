@@ -34,9 +34,39 @@ function packDates(rows: Entry[], spacing: number) {
   return groups;
 }
 
+// Coordinates are immutable for a given event and date. Weak keys let old
+// records and their cached positions leave with the corresponding data.
+const positions = new WeakMap<TimelineEvent, { date: string; x: number }>();
+function eventX(event: TimelineEvent) {
+  const saved = positions.get(event);
+  if (saved && saved.date === event.date) return saved.x;
+  const x = dateToAxisX(event.date);
+  positions.set(event, {date:event.date, x});
+  return x;
+}
+
+// A positive zoom preserves chronological order. Keep dates sorted between
+// camera frames, but never cache the mutable rectangles or viewport state.
+type SourceEntry = Entry & { id: string; date: string; clock?: string };
+const orders = new WeakMap<TimelineEvent[], { source: SourceEntry[]; ordered: Entry[] }>();
+function dateOrder(events: TimelineEvent[]) {
+  const saved = orders.get(events);
+  if (saved && saved.source.length === events.length && saved.source.every((r, i) =>
+    r.event === events[i] && r.date === r.event.date && r.id === r.event.id &&
+    r.clock === r.event.specialConfig?.clock)) return saved.ordered;
+  const source = events.map(event => ({
+    event, x: eventX(event), id: event.id, date: event.date, clock: event.specialConfig?.clock
+  }));
+  const ordered = source.filter(row => Number.isFinite(row.x)).sort(chronological);
+  orders.set(events, { source, ordered });
+  return ordered;
+}
+
 function stackRows(groups: ReturnType<typeof packDates>, zoom: number, twoSides: boolean) {
   if (twoSides) return groups;
-  return packDates(groups.flatMap(g => g.items.map(event => ({event, x: dateToAxisX(event.date) * zoom}))), pitch);
+  const rows: Entry[] = [];
+  for (const group of groups) for (const event of group.items) rows.push({event, x: eventX(event) * zoom});
+  return packDates(rows, pitch);
 }
 
 // Decide which side has room before calculating card heights. A single side
@@ -53,9 +83,9 @@ export function stackLayout(groups: ReturnType<typeof packDates>, zoom: number, 
   });
 }
 
-export function activityGroups(events: TimelineEvent[], zoom: number, enabled: boolean) {
+export function activityGroups(events: TimelineEvent[], zoom: number, enabled: boolean, cardZoom = zoom) {
   if (!enabled || !Number.isFinite(zoom) || zoom <= 0) return {singles: events, groups: []};
-  const rows = events.map(event => ({event, x: dateToAxisX(event.date) * zoom})).filter(r => Number.isFinite(r.x)).sort(chronological);
+  const rows = dateOrder(events).map(row => ({event:row.event, x:row.x * zoom}));
   const compact = new Set<TimelineEvent>();
   if (zoom < 95) {
     for (const bin of packDates(rows.filter(r => r.event.eventType === "activity"), 104)) {
@@ -65,7 +95,8 @@ export function activityGroups(events: TimelineEvent[], zoom: number, enabled: b
 
   // Only measured cards have a layout. Keep imported, incomplete rows out
   // of collision detection. The canvas subscribes to both camera and mode.
-  const measured = rows.filter(({event:e}) => [e.x,e.y,e.width,e.height].every(Number.isFinite));
+  const measured = rows.filter(({event:e}) => Number.isFinite(e.x) && Number.isFinite(e.y)
+    && Number.isFinite(e.width) && Number.isFinite(e.height));
   if (measured.length) {
     const {fixedCardZoom, camera} = useAppStore.getState();
     const scale = cardVisualScale(zoom, fixedCardZoom) * zoom;
@@ -74,7 +105,8 @@ export function activityGroups(events: TimelineEvent[], zoom: number, enabled: b
     const heightLimit = viewport?.clientHeight || Infinity;
     const boxes = measured.map(({event:e,x}) => {
       const width = e.width * scale, height = e.height * scale;
-      const left = e.x * zoom, top = (e.y - AXIS.y) * zoom;
+      const left = cardZoom === zoom ? e.x * zoom : x + (e.x - eventX(e)) * cardZoom;
+      const top = (e.y - AXIS.y) * cardZoom;
       const bottom = top + height;
       const detached = Math.abs(left + width / 2 - x) > Math.max(84, width * .65)
         || top < -285 || bottom > 285 || axisY + top < 4 || axisY + bottom > heightLimit - 4;
@@ -88,14 +120,18 @@ export function activityGroups(events: TimelineEvent[], zoom: number, enabled: b
     let i = 0;
     while (i < boxes.length) {
       const start = i;
-      let right = -Infinity, crowded = false;
+      let right = -Infinity, crowded = false, first = start;
       for (; i < boxes.length; i++) {
         const b = boxes[i];
         const l = b.start;
         if (i > start && l >= right) break;
         right = Math.max(right, b.x + pitch / 2, b.right + gap / 2);
         crowded ||= compact.has(b.e);
-        for (let j = start; !crowded && j < i; j++) {
+        // A long chain of adjacent days can share one run without colliding.
+        // Starts are monotone. Once both a date and its card are clear of this
+        // start they cannot collide again, but still belong to the same run.
+        while (!crowded && first < i && boxes[first].x + pitch / 2 < l && boxes[first].right + gap < l) first++;
+        for (let j = first; !crowded && j < i; j++) {
           const a = boxes[j];
           crowded = (Math.abs(b.x - a.x) < 24 && a.e.date !== b.e.date)
             || (a.left < b.right + gap && a.right + gap > b.left &&

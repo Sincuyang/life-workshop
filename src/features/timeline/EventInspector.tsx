@@ -1,3 +1,5 @@
+import { useShallow } from "zustand/react/shallow";
+import { DeleteRecordButton } from "../../components/RecordRemoval";
 import { ArtPicker } from "./CardArt";
 import { localDateValue } from "../../lib/localDate";
 import { useEffect, useRef, useState } from "react";
@@ -30,7 +32,17 @@ function kindOf(asset: AssetRecord): AssetRecord["kind"] {
 
 export function EventInspector({ mobileOpen = false, onClose }: { mobileOpen?: boolean; onClose?: () => void }) {
   const navigate = useNavigate();
-  const { events, assets, assetRefs, eventCategories, eventContentNodes, activityIntervals, assetUrls, selectedEventId, openEditEvent, deleteEvent, duplicateEvent, addAssets, removePhoto, replaceAsset, downloadAsset, setCover, camera, setCamera, persistCamera, updateEventFields, persistEventFields, addActivityInterval, deleteActivityInterval } = useAppStore();
+  const [
+    events, assets, assetRefs, eventCategories, eventContentNodes, activityIntervals, assetUrls,
+    selectedEventId, openEditEvent, duplicateEvent, addAssets, removePhoto, replaceAsset,
+    downloadAsset, setCover, setCamera, persistCamera, updateEventFields, persistEventFields,
+    addActivityInterval, deleteActivityInterval,
+  ] = useAppStore(useShallow(s => [
+    s.events, s.assets, s.assetRefs, s.eventCategories, s.eventContentNodes, s.activityIntervals,
+    s.assetUrls, s.selectedEventId, s.openEditEvent, s.duplicateEvent, s.addAssets, s.removePhoto,
+    s.replaceAsset, s.downloadAsset, s.setCover, s.setCamera, s.persistCamera,
+    s.updateEventFields, s.persistEventFields, s.addActivityInterval, s.deleteActivityInterval,
+  ] as const));
   const fileRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<AssetRecord | null>(null);
@@ -82,6 +94,7 @@ export function EventInspector({ mobileOpen = false, onClose }: { mobileOpen?: b
     const rect = document.querySelector("[data-timeline-viewport]")?.getBoundingClientRect();
     const width = rect?.width ?? window.innerWidth - 540;
     const height = rect?.height ?? window.innerHeight - 112;
+    const camera = useAppStore.getState().camera;
     setCamera({ ...camera, panX: width / 2 - (event!.x + event!.width / 2) * camera.zoom, panY: height / 2 - (event!.y + event!.height / 2) * camera.zoom });
     void persistCamera();
   }
@@ -141,7 +154,7 @@ export function EventInspector({ mobileOpen = false, onClose }: { mobileOpen?: b
           <div className="grid grid-cols-2 gap-2 text-xs"><div className="rounded-lg border bg-background p-2.5"><CalendarDays className="mb-1 h-3.5 w-3.5 text-muted-foreground" /><span className="block text-[10px] text-muted-foreground">画布位置</span><strong className="mt-0.5 block font-medium">{Math.round(event.x)}, {Math.round(event.y)}</strong></div><div className="rounded-lg border bg-background p-2.5"><MapPin className="mb-1 h-3.5 w-3.5 text-muted-foreground" /><span className="block text-[10px] text-muted-foreground">卡片尺寸</span><strong className="mt-0.5 block font-medium">{Math.round(event.width)} × {Math.round(event.height)}</strong></div></div>
           <Button size="sm" variant="secondary" className="w-full" onClick={focusSelected}><Camera className="h-3.5 w-3.5" />定位到卡片</Button>
         </div>
-        <div className="grid grid-cols-3 gap-1.5 border-t bg-muted/40 p-3"><Button size="sm" variant="secondary" className="px-2" onClick={() => openEditEvent(event.id)}><Edit3 className="h-3.5 w-3.5" />编辑</Button><Button size="sm" variant="secondary" className="px-2" onClick={() => void duplicateEvent(event.id)}><Copy className="h-3.5 w-3.5" />复制</Button><Button size="sm" variant="destructive" className="px-2" onClick={() => { if (window.confirm(`删除“${event.title}”？删除后将解除与此事件的关联，素材原件仍保留在资料库中。`)) void deleteEvent(event.id); }}><Trash2 className="h-3.5 w-3.5" />删除</Button></div>
+        <div className="grid shrink-0 grid-cols-3 gap-1.5 border-t bg-muted/40 p-3 pb-[max(12px,env(safe-area-inset-bottom))]"><Button size="sm" variant="secondary" className="px-2" onClick={() => openEditEvent(event.id)}><Edit3 className="h-3.5 w-3.5" />编辑</Button><Button size="sm" variant="secondary" className="px-2" onClick={() => void duplicateEvent(event.id)}><Copy className="h-3.5 w-3.5" />复制</Button><DeleteRecordButton record={event} className="px-2" onDeleted={onClose}/></div>
       </aside>
       <Dialog open={Boolean(previewAsset)} onOpenChange={(open) => !open && setPreviewAsset(null)}>
         <DialogContent className="w-[min(880px,calc(100vw-32px))]">

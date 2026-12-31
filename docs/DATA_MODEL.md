@@ -1,5 +1,13 @@
 # 数据合同与迁移检查
 
+## 2026-12-31 · 资料库与相册增强
+
+沿用现有 Dexie 表、原件 ID 和 v7 备份。无 `Album.rule` 是普通相册。`smart` 按媒体类型、拍摄日起止、素材标签及分类筛选，`timeline` 指向同空间时间线。自动成员只在读时计算，`automatic` 不得写入备份。手动固定用已有成员；`removedAt + excluded` 表示该相册排除，`ruleOnly` 标识从未授权访问的规则记录。恢复跟随清除排除标记，由规则重新判断。读取回忆仍核对工作空间和事件权限。
+
+追加恢复只对跟随来源补时间线 ID 映射，工作空间明确但无栏目的旧事件保持无栏目。批量整理复核选择快照并在同一事务内更新资产元数据、相册及成员，不复制 Blob。没有新增数据库版本或云协议。
+
+本机提醒使用 localStorage 的 lifeWorkshop.deviceReminders.v1，按 important 或 event 前缀、原 ID 和创建时间识别来源，保存时间、提前分钟和启用时间。lifeWorkshop.reminderDelivery.v1 用于短时去重。仅跟踪已开启提醒的记录，读取失败不能当作删除。Android 原生队列放入 noBackupFilesDir。设备提醒偏好不随整库备份和云同步迁移，截止事项原有 specialConfig.reminderMinutes 仍保留，0 代表不提醒。
+
 K71 隔离候选为 **Dexie v12**（库名 life-workshop，src/db.ts）和 **备份 v7**（src/backup.ts）。K69 联验版以 portableWorkspace 包含工作流、时间编排和 Explore，支持读取 v1–6。v12 增量表与 v7 恢复规则见 [M2](MEMORY_M2.md)，新增记忆数据仅限本地。K38 的 v5 说明为历史状态，扩展云同步默认关闭。下列为关系摘要，字段可选性以 src/types.ts 为准。两套版本号和蓝图版本独立。
 
 | 数据域 | 记录与关联 |

@@ -45,7 +45,7 @@
 .ar-work .ar-box small {color:var(--ar-dim);line-height:16px;font-size:11px}
 .ar-box-ghost {
   pointer-events:none;position:fixed;z-index:55;display:grid;gap:2px;
-  transform:translate(-50%,calc(-100% - 12px));background:var(--ar-card);
+  left:0;top:0;background:var(--ar-card);
   border:1px dashed var(--ar-line);max-width:160px;border-radius:12px;padding:8px 14px;
   box-shadow:0 8px 22px #162e2821;text-align:center;
 }

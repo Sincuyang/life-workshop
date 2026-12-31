@@ -1,0 +1,126 @@
+/* UI subsets of Inter and Noto Sans SC. Licences are in public/licenses.
+   Leave card type, canvas measurements and the user's writing styles alone. */
+@font-face {
+  font-family: "Workshop Text";
+  src: url("./interfaceFonts/Inter-ui.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00B7, U+2013-2014, U+2026;
+}
+@font-face {
+  font-family: "Workshop Han";
+  src: url("./interfaceFonts/NotoSansSC-ui.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+4E00-9FFF, U+FF00-FFEF;
+}
+
+.app-shell, [data-event-entry], [data-mobile-timeline-tools], [data-reminder-field], [data-due-reminder] {
+  --interface-type: -apple-system, BlinkMacSystemFont, "PingFang SC", "Workshop Text",
+    "Workshop Han", "Noto Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+}
+.app-shell :is([data-desktop-sidebar], [data-mobile-nav], [data-mobile-bottom-nav],
+  [data-settings-page], .journal-tools, .journal-calendar, .home-heading, .home-schedule,
+  .home-caption, .home-content h2, .home-content button, .material-actions nav,
+  [data-memory-section], [data-library-story], [data-mobile-timeline-toolbar]),
+.app-shell [data-showcase-bar] > :is(button, select, span),
+[data-mobile-timeline-tools] :is(button, h2),
+[data-event-entry] :is(h2, legend, button),
+[data-reminder-field], [data-due-reminder],
+.app-shell > div > header {
+  font-family: var(--interface-type);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell > div > header h1,
+.home-heading h1, .home-schedule h2, [data-settings-page] h2 {
+  letter-spacing: -.018em;
+  font-weight: 650;
+}
+.app-shell > div > header h1 { line-height: 1.35; }
+[data-home] .home-caption h2 { letter-spacing: -.02em; line-height: 1.32; }
+[data-home] .home-caption p { line-height: 1.6; }
+[data-home] .home-day b { font-weight: 660; }
+[data-home] .home-plan-details strong { font-weight: 550; }
+[data-home] .home-actions svg { stroke-width: 1.9; }
+@container (min-width: 375px) and (max-width: 639px) {
+  [data-home] .home-actions :is([data-add-photos], [data-write-record]) svg { display: block; }
+  [data-home] .home-actions [data-ui-button] { gap: 5px; }
+}
+.journal-calendar .journal-calendar-weekdays { font-size: .75rem; font-weight: 500; }
+.journal-calendar .journal-day { font-weight: 540; }
+.journal-tools :is(.journal-record-buttons,.journal-modes) button { font-weight: 550; }
+
+/* Larger glyphs within the existing tap targets. Only the selected destination is solid. */
+.app-shell [data-nav-glyph] {
+  display: block;
+  flex: none;
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.85;
+}
+.app-shell [data-mobile-bottom-item] { gap: 2px; font-weight: 500; }
+.app-shell [data-mobile-bottom-item] [data-nav-glyph] { width: 24px; height: 24px; }
+.app-shell [data-mobile-bottom-item][aria-current=page] { font-weight: 640; }
+.app-shell [aria-current=page] [data-nav-glyph]:not(.lucide) {
+  fill: currentColor;
+  stroke-width: 1.8;
+}
+.app-shell [data-nav-glyph] :is(.glyph-detail, .glyph-rule, .glyph-binding) { fill: none; }
+.app-shell [aria-current=page] [data-nav-glyph] .glyph-detail { stroke: hsl(var(--card)); }
+.app-shell [aria-current=page] [data-nav-glyph] .glyph-binding { stroke-width: 2.25; }
+.app-shell [data-nav-glyph] .glyph-rule { stroke-width: 1.7; }
+.app-shell [data-mobile-nav] aside nav a,
+.app-shell [data-desktop-sidebar] nav a {
+  border-radius: 12px;
+  gap: 12px;
+  color: hsl(var(--foreground));
+}
+.app-shell [data-desktop-sidebar][data-collapsed=true] nav a { gap: 0; }
+.app-shell [data-mobile-nav] aside nav a { font-size: .9375rem; line-height: 1.4; }
+.app-shell :is([data-mobile-nav],[data-desktop-sidebar]) nav a[aria-current=page] {
+  color: hsl(var(--accent-foreground));
+  font-weight: 620;
+}
+.app-shell :is([data-mobile-nav],[data-desktop-sidebar]) nav [data-nav-glyph] {
+  color: hsl(var(--primary));
+}
+.app-shell nav [data-nav-glyph="journal"] { --symbol-hue: 169; }
+.app-shell nav [data-nav-glyph="insights"] { --symbol-hue: 266; }
+.app-shell nav [data-nav-glyph="library"] { --symbol-hue: 344; }
+.app-shell nav [data-nav-glyph="explore"] { --symbol-hue: 194; }
+.app-shell nav [data-nav-glyph="studio"] { --symbol-hue: 25; }
+.app-shell nav [data-nav-glyph="materials"] { --symbol-hue: 249; }
+.app-shell :is([data-mobile-nav],[data-desktop-sidebar]) nav a:not([aria-current]) [data-nav-glyph] {
+  color: hsl(var(--symbol-hue, 216) 67% 40%);
+}
+.dark .app-shell :is([data-mobile-nav],[data-desktop-sidebar]) nav a:not([aria-current]) [data-nav-glyph] {
+  color: hsl(var(--symbol-hue, 216) 75% 74%);
+}
+.app-shell .mobile-nav-shortcuts svg { width: 19px; height: 19px; }
+.app-shell .mobile-nav-shortcuts button { font-weight: 550; font-size: .875rem; }
+
+[data-settings-page] .settings-symbol {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: hsl(var(--symbol-hue, 213) 70% 46%);
+  color: white;
+}
+[data-settings-page] [data-symbol="backup"] { --symbol-hue: 164; background-color: hsl(var(--symbol-hue) 72% 33%); }
+[data-settings-page] [data-symbol="download"] { --symbol-hue: 249; }
+[data-settings-page] [data-symbol="appearance"] { background: hsl(221 15% 37%); }
+[data-settings-page] .settings-symbol svg { stroke-width: 2; }
+[data-settings-page] [data-setting] .font-medium,
+[data-settings-page] .settings-appearance { font-size: .9375rem; font-weight: 550; }
+[data-settings-page] [data-setting] .text-xs { font-size: .8125rem; line-height: 1.55; }
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .app-shell [data-mobile-nav] aside nav a { gap: 6px; font-size: .8125rem; }
+  .app-shell [data-mobile-nav] aside nav [data-nav-glyph] { width: 18px; height: 18px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-mobile-bottom-item] [data-nav-glyph] { transition: transform .14s ease-out; }
+  [data-mobile-bottom-item]:active [data-nav-glyph] { transform: scale(.9); }
+}

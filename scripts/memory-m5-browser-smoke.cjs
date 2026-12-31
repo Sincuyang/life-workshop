@@ -563,6 +563,12 @@ async function test({ send, js, tabId }) {
     await exit(before);
     await click('[data-story-card="m5-b"]');
     await present('[data-story-detail="m5-b"]');
+    // getBoundingClientRect includes the temporary press/release scale. Sample the
+    // resting layout on both sides of replay and keep the exact camera/card checks.
+    await wait(() => {
+      const card = m5.q('[data-story-card="m5-b"]');
+      return !!card && !card.hasAttribute("data-lw-press") && ["none","1"].includes(getComputedStyle(card).scale);
+    }, "selected card returned to its resting scale");
     const focused = await view();
     await click("[data-story-play-here]");
     const fromHere = await lineFrame("冬日归途","2025-01-02",2);

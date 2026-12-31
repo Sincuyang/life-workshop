@@ -1,0 +1,216 @@
+/* Short landscape sheets keep the original controls and draft mounted on rotation. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  [role="dialog"]:is([data-presentation-studio], [data-mobile-timeline-tools], .art-desk),
+  .rp-panel[role="dialog"]:has(> .replay-settings, > [data-event-range]) {
+    width: calc(100vw - 12px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    height: calc(100dvh - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height: none;
+    top: calc(4px + env(safe-area-inset-top));
+    left: calc(6px + env(safe-area-inset-left));
+    bottom: auto;
+    transform: none;
+    translate: none;
+    border-radius: 14px;
+  }
+  [data-presentation-studio][role="dialog"] > button:last-child,
+  .art-desk[role="dialog"] > button:last-child {
+    inset: 3px 4px auto auto;
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Jump and heading share one row. Keep both scrollers bounded by the
+     remaining space instead of by viewport units unrelated to the footer. */
+  [data-presentation-studio][role="dialog"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(164px, 28vw, 250px) 50px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  [data-presentation-studio] .presentation-heading {
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 50px;
+    padding: 4px 12px;
+    border: 0;
+  }
+  [data-presentation-studio] .presentation-heading h2 { font-size: 16px; flex-shrink: 0; }
+  [data-presentation-studio] .presentation-heading p { margin: 0; font-size: 11px; line-height: 1.35; }
+  [data-presentation-studio] [data-design-jump] {
+    grid-column: 2;
+    align-self: center;
+    margin: 0;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  [data-presentation-studio] .presentation-panes {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: clamp(152px, 30vw, 228px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    max-height: none;
+    overflow: hidden;
+    border-top: 1px solid hsl(var(--border));
+  }
+  [data-presentation-studio] .presentation-panes > :is(aside, div) {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 8px;
+    scroll-padding-block: 8px;
+  }
+  [data-presentation-studio] .presentation-panes aside { border-right: 1px solid hsl(var(--border)); }
+  [data-presentation-studio] .presentation-panes aside > div:first-child { margin: 0; padding-inline: 0; gap: 4px; }
+  [data-presentation-studio] [data-scheme-card] { padding: 5px; }
+  [data-presentation-studio] :is(button, select, input:not([type=checkbox]), label:has(> input[type=checkbox])) { min-height: 44px; }
+  [data-presentation-studio] :is(input, select, label, [data-design-anchor="manage"] > div) { min-width: 0; }
+  [data-presentation-studio] [data-design-anchor="manage"] > div:last-child { padding-top: 0; }
+  [data-presentation-studio] [data-presentation-group] { padding: 10px; }
+  [data-presentation-studio] :is([data-presentation-group="axis"],[data-presentation-group="card"],[data-presentation-group="image"]) > .grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(115px, 100%), 1fr));
+  }
+  [data-presentation-studio] .presentation-actions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    padding: 4px 10px;
+    align-items: center;
+  }
+  [data-presentation-studio] .presentation-actions > span { font-size: 11px; line-height: 1.35; }
+
+  /* Move section selection beside the options, leaving the full height for
+     the active filter group. No second sheet or nested menu is needed. */
+  .timeline-sheet[role="dialog"][data-mobile-timeline-tools] {
+    display: grid;
+    grid-template-columns: clamp(164px, 26vw, 206px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 6px 12px;
+    padding: 8px;
+  }
+  [data-mobile-timeline-tools] h2 { font-size: 16px; padding-left: 6px; }
+  [data-mobile-timeline-tools] .timeline-settings-tabs {
+    grid-column: 1;
+    grid-row: 2;
+    grid-template-columns: 1fr;
+    align-self: start;
+    max-height: 100%;
+    overflow-y: auto;
+    gap: 4px;
+  }
+  [data-mobile-timeline-tools] .timeline-settings-body {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    grid-template-columns: minmax(0,1fr);
+    align-content: start;
+    padding: 2px 6px 2px 2px;
+    gap: 8px;
+  }
+
+  /* The full settings form scrolls in the existing replay dialog. Keep the
+     close control at the top even after the user scrolls down to durations. */
+  .rp-panel[role="dialog"]:has(> .replay-settings) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    grid-auto-rows: max-content;
+    padding: 0 10px 4px;
+    scroll-padding-block: 50px;
+    overscroll-behavior: contain;
+  }
+  .rp-panel > .replay-settings {
+    grid-area: 1 / 1 / 2 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: 18px;
+  }
+  .rp-panel > .replay-settings > :not(fieldset) { grid-column: 1 / -1; }
+  /* Put duration immediately below speed, alongside the longer range group.
+     A custom selection can omit the content group altogether. */
+  .rp-panel > .replay-settings > fieldset:nth-of-type(2) { grid-area: 3 / 2 / 5; }
+  .rp-panel > .replay-settings > fieldset:last-of-type { grid-area: 4 / 1; }
+  .rp-panel > .replay-settings > fieldset:nth-of-type(3):not(:last-of-type) { grid-column: 1 / -1; }
+  .rp-panel > .replay-settings h2 {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    min-height: 44px;
+    padding: 10px 48px 8px 0;
+    background: hsl(var(--card));
+    font-size: 16px;
+  }
+  .rp-panel > .replay-settings + button:last-child {
+    grid-area: 1 / 2;
+    position: sticky;
+    top: 0;
+    right: 0;
+    z-index: 2;
+    align-self: start;
+    width: 44px;
+    height: 44px;
+  }
+  .rp-panel > .replay-settings > p { margin: 0; font-size: 12px; line-height: 1.5; }
+  .rp-panel > .replay-settings fieldset { min-width: 0; margin-top: 8px; padding-block: 4px; }
+  .rp-panel > .replay-settings :is(input:not([type=checkbox]),select,button) { min-height: 44px; min-width: 0; }
+  .rp-panel > .replay-settings [data-replay-apply] { bottom: 0; z-index: 1; }
+
+  /* Keep sources and filters to the left of the selectable event list.
+     Both panes scroll independently, with actions outside the list. */
+  .rp-panel[role="dialog"]:has(> [data-event-range]) { padding: 4px 10px 6px; overflow: auto; }
+  .rp-panel > [data-event-range] {
+    display: grid;
+    grid-template-columns: minmax(222px, 37%) minmax(0, 1fr);
+    grid-template-rows: auto 44px minmax(0, 1fr) 44px;
+    gap: 4px 14px;
+    height: 100%;
+    max-height: none;
+    align-items: center;
+  }
+  .rp-panel > [data-event-range] > h2 { font-size: 16px; }
+  .rp-panel > [data-event-range] > p {
+    margin: 0;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding-right: 42px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .rp-panel > [data-event-range] > .grid {
+    grid-area: 2 / 1 / 4;
+    align-self: stretch;
+    align-content: start;
+    overflow-y: auto;
+    gap: 6px;
+    padding: 3px;
+  }
+  .rp-panel > [data-event-range] > label { grid-area: 4 / 1; justify-self: start; gap: 4px; }
+  .rp-panel > [data-event-range] > button { grid-area: 4 / 1; justify-self: end; }
+  .rp-panel > [data-event-range] > :is(label,button) { min-height: 44px; font-size: 12px; }
+  .rp-panel > [data-event-range] :is(button, select, input[type=search]) { min-height: 44px; }
+  .rp-panel > [data-event-range] select { font-size: 12px; padding-inline: 5px; }
+  .rp-panel > [data-event-range] > .justify-between { grid-area: 2 / 2; }
+  .rp-panel > [data-event-range] > .overflow-y-auto { grid-area: 3 / 2; align-self: stretch; overscroll-behavior: contain; }
+  .rp-panel > [data-event-range] > :has(> [data-play-range]) { grid-area: 4 / 2; }
+  .rp-panel > [data-event-range] + button:last-child { inset: 2px 4px auto auto; width: 44px; height: 44px; }
+
+  /* Leave a full-height track for ArtDesk's preview and its own scrolling
+     inspector. The tab strip and save/cancel stay out of that scroller. */
+  .art-desk[role="dialog"] header { min-height: 50px; padding: 3px 52px 3px 10px; }
+  .art-desk[role="dialog"] .art-main:not(.reading) {
+    grid-template-columns: minmax(0, 1fr) clamp(292px, 46vw, 380px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .art-desk[role="dialog"] :is(header,section) :is(button,select,input:not([type=checkbox])) { min-height: 44px; }
+  .art-desk[role="dialog"] .art-tools :is(nav,footer) { gap: 4px; padding: 3px 5px; }
+  .art-desk[role="dialog"] .art-tools nav button { padding-inline: 3px; }
+  .art-desk[role="dialog"] .art-tools footer button { padding-inline: 5px; }
+  .art-desk[role="dialog"] .art-tools footer:has([data-art-apply]) { justify-content: flex-end; }
+  .art-desk[role="dialog"] .art-settings { min-height: 0; padding: 8px; }
+  .art-desk[role="dialog"] .art-settings label { min-width: 0; min-height: 44px; margin-block: 4px; }
+  .art-desk[role="dialog"] .art-controls { padding: 4px; gap: 4px; }
+  .art-desk[role="dialog"] .art-controls button { min-width: 44px; }
+  /* Preserve the existing scale of draggable path handles while drawing. */
+  .art-desk[role="dialog"] .art-scroll svg:not(:has([data-control])) { min-width: 0; }
+}

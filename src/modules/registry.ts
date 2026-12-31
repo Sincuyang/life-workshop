@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { BarChart3, BookOpen, CalendarDays, Cloud, Compass, DatabaseBackup, Download, FileText, Images, LayoutDashboard, LayoutTemplate, Milestone, Search, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, CalendarDays, Cloud, Compass, DatabaseBackup, Download, FileText, Images, LayoutDashboard, LayoutTemplate, Milestone, Search, Settings, type LucideIcon } from "lucide-react";
 import registry from "./registry.json";
 import { DashboardPage } from "../pages/DashboardPage";
 import { JournalPage } from "../pages/JournalPage";
@@ -12,6 +12,7 @@ import { BackupPage } from "../pages/BackupPage";
 import { CloudSyncPage } from "../pages/CloudSyncPage";
 import { Studio } from "../pages/Studio";
 import { MaterialsPage } from "../pages/MaterialsPage";
+import { SettingsPage } from "../pages/SettingsPage";
 import { DownloadPage } from "../pages/DownloadPage";
 import { EventContentWorkspace } from "../pages/EventContentWorkspace";
 
@@ -31,6 +32,7 @@ interface ModuleDefinition {
   subtitle: string;
   icon: string;
   nav?: AppModuleNav;
+  settingsGroup?: "data" | "app";
 }
 
 export interface AppModuleDefinition extends Omit<ModuleDefinition, "icon"> {
@@ -51,6 +53,7 @@ const COMPONENTS: Record<string, ComponentType> = {
   studio: Studio,
   materials: MaterialsPage,
   "content-library": MaterialsPage,
+  settings: SettingsPage,
   download: DownloadPage,
   "event-content": EventContentWorkspace,
 };
@@ -67,6 +70,7 @@ const ICONS: Record<string, LucideIcon> = {
   Cloud,
   BookOpen,
   LayoutTemplate,
+  Settings,
   Download,
   FileText,
 };

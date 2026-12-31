@@ -331,11 +331,25 @@ async function testReplace() {
   assert.equal(value(tables, "lifeBirthday"), "2000-01-02");
 }
 
+async function testWorkspaceOnlyEvent() {
+  const database=createDatabase([]);
+  const input=structuredClone(backup);
+  const {events,workspaces}=input.payload;
+  workspaces.push({...workspaces[0],id:"second",name:"第二个空间"});
+  events.push({...events[0],id:"legacy-event",title:"无栏目",workspaceId:"second",collectionId:undefined});
+  await loader(database).restoreBackup(input,"merge");
+  const row=[...database.tables.events.rows.values()].find(e=>e.title==="无栏目");
+  assert.notEqual(row.workspaceId,"second");
+  assert.match(database.tables.workspaces.rows.get(row.workspaceId).name,/第二个空间/);
+  assert.equal(row.collectionId,undefined,"cannot default to another workspace's first column");
+}
+
 if (require.main === module) {
   (async () => {
     // The browser's original visible legacy fixture stays unchanged when imported.
     Object.assign(backup.payload.events[0],{archivePolicy:"hidden",occurrenceStatus:"notOccurred",agendaPreference:"exclude"});
     await testMerge();
+    await testWorkspaceOnlyEvent();
     await testExistingBirthday();
     await testReplace();
     await testMaterialReferences();

@@ -6,6 +6,7 @@ import { useAppStore } from "../store";
 import type { TimelineEvent } from "../types";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { policyNames } from "./EventPolicyFields";
+import { AgendaSwipe } from "./AgendaSwipe";
 
 export type AgendaTab = "plans" | "review";
 interface Props {
@@ -127,7 +128,8 @@ export function AgendaReview({ tab, onChange, today, name, plans, overdue, rende
           </div>
           <ul className="divide-y">
             {overdue.map(event => <li key={event.id} data-review-row={event.id} className="py-3">
-              <div className="mb-2 flex items-center gap-1">
+              <AgendaSwipe event={event} disabled={busy || selected.length > 0} onBusyChange={setBusy}>
+              <div className="agenda-review-head mb-2 flex items-center gap-1">
                 <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
                   <input type="checkbox" checked={selection.has(event.id)} disabled={busy}
                     className="h-5 w-5 shrink-0 accent-[hsl(var(--primary))]" onChange={({target}) => {
@@ -145,6 +147,7 @@ export function AgendaReview({ tab, onChange, today, name, plans, overdue, rende
                 <button className="min-h-11 px-2 text-sm text-primary" disabled={busy} onClick={() => { change(null); onEdit(event.id); }}>改期 / 编辑</button>
               </div>
               {!selected.length && actions([event])}
+              </AgendaSwipe>
             </li>)}
           </ul>
         </> : <p className="py-6 text-center text-sm text-muted-foreground">没有需要在此确认的过期安排</p>)}

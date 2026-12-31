@@ -4,7 +4,7 @@ import type { MemoryLayout, PresentationRecord, TimelineEvent } from "../../type
 import { presentationGradients } from "../../presentations";
 import { colorsFor } from "../../lib/axisArt";
 import { buildAdaptiveScale } from "./adaptiveScale";
-import { evenCardBox, inverse, pack, project, visibleStacks, type Lens, type MemoryRow, type Metrics } from "./memoryProjection";
+import { evenCardBox, inverse, pack, project, visibleEven, visibleStacks, type Lens, type MemoryRow, type Metrics } from "./memoryProjection";
 
 
 const titleSymbols = /\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*/gu;
@@ -16,15 +16,29 @@ export function memoryGlyphs(event:TimelineEvent) {
     ...(event.title.match(titleSymbols)??[])].filter(Boolean)));
 }
 
-// Give each event a first choice before showing another sticker from the same event.
+// Rows are immutable for a content snapshot. Keep just the recent large
+// stacks so a continuous zoom cannot retain every past grouping.
+const summaries = new WeakMap<MemoryRow["items"],Map<string,string[]>>();
 function stackGlyphs(items:MemoryRow["items"], start:number, end:number) {
+  if(start===end)return items[start].glyphs??[];
+  const key=start+":"+end;
+  let cache=summaries.get(items);
+  const saved=cache?.get(key);
+  if(saved)return saved;
+  // Give each event a first choice before another sticker from the same event.
   const unique=new Set<string>();
   for(let i=start;i<=end;i++){
     const first=items[i].glyphs?.[0];
     if(first)unique.add(first);
   }
   for(let i=start;i<=end;i++)items[i].glyphs?.forEach(g=>unique.add(g));
-  return Array.from(unique);
+  const result=Array.from(unique);
+  if(end-start>=16){
+    if(!cache){cache=new Map();summaries.set(items,cache);}
+    if(cache.size>=24)cache.delete(cache.keys().next().value!);
+    cache.set(key,result);
+  }
+  return result;
 }
 
 interface Props {
@@ -57,8 +71,8 @@ export function MemoryLane({ row,lens,m,active,focus,top,config,scheme,onOpen,on
   const x=(u:number)=>project(u,lens,width);
   const marker=focus===undefined?width/2:x(focus);
   const distance=(w+Math.max(15,config.gap*.5))/lens.zoom;
-  const stacks=useMemo(()=>pack(row.items,strict,lanes,distance),[row.items,strict,lanes,distance]);
-  const visible=visibleStacks(stacks,lens,width,w);
+  const stacks=useMemo(()=>strict?pack(row.items,true,lanes,distance):null,[row.items,strict,lanes,distance]);
+  const visible=stacks?visibleStacks(stacks,lens,width,w):visibleEven(row.items.length,lanes,lens,width,w);
   const palette=useMemo(()=>{
     if(!bottom&&style.color)return [style.color];
     if(art)return colorsFor(art,row.items.slice(0,128).map(e=>({
@@ -97,6 +111,9 @@ export function MemoryLane({ row,lens,m,active,focus,top,config,scheme,onOpen,on
     const angle=bottom?0:Math.min(config.tilt,(box?.gap??Math.max(14,config.gap*.5))*25/height)*Math.sin(17*g.start+1);
     return {g,px,py,item,height,cardTop,rim,angle};
   });
+  // Layer slots are stateless. Regrouping dates while pinching must not
+  // reparent hundreds of marks. Only interactive cards retain identity by ID.
+  let markIndex=0;
   return <section data-memory-row={row.key} data-active={active} className="mw-lane" style={{top,height:rowHeight}}>
     <svg width={width} height={rowHeight} className="mw-cord" aria-hidden>
       <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" x2={width} y1="0" y2="0">
@@ -105,25 +122,44 @@ export function MemoryLane({ row,lens,m,active,focus,top,config,scheme,onOpen,on
       <polyline fill="none" points={points} stroke={stroke} strokeWidth={bottom?axis.thickness:style.weight}
         strokeOpacity={(bottom?art?.alpha??100:style.opacity)/100} strokeDasharray={bottom&&art?.texture===1?"15 8":undefined}/>
       {!bottom&&<polyline fill="none" points={points} stroke="#fff" opacity={style.opacity*.005} strokeWidth={style.weight*.62} strokeDasharray="1 4" strokeDashoffset={lens.center*lens.zoom%5}/>}
-      {labels.map(l=><g key={l.x} transform={"translate("+l.x+" "+y(l.x)+")"} className="mw-tick">
+      {labels.map((l,i)=><g key={i} transform={"translate("+l.x+" "+y(l.x)+")"} className="mw-tick">
         <line y2={bottom?10:-9} stroke="currentColor" opacity=".65"/>
         <text y={bottom?26:-30} textAnchor="middle" fill="currentColor">{l.text}</text>
       </g>)}
-      {pins.map(({g,px,cardTop,height})=>{
+      {pins.flatMap(({g,px,cardTop,height})=>{
         let last=-Infinity;
         const nodes=[];
         for(let i=g.start;i<=g.end;i++){
-          const entry=row.items[i],tx=x(strict?entry.u!:i),ty=y(tx);
-          if(tx-last<3)continue;
+          const entry=row.items[i],tx=x(strict?entry.u!:i);
+          if(tx-last<3){
+            // Skip a burst of photos on the same pixel, preserving the exact
+            // three-pixel hit threshold and first source id of the next mark.
+            if(g.end-i>8 && x(row.items[i+8].u!)-last<3){
+              let lo=i+9,hi=g.end+1;
+              while(lo<hi){
+                const mid=(lo+hi)>>>1;
+                if(x(row.items[mid].u!)-last<3)lo=mid+1;else hi=mid;
+              }
+              i=lo-1;
+            }
+            continue;
+          }
           last=tx;
+          // Cards are overscanned by a full card width. A connector can still
+          // cross the viewport even when its date mark is outside the stage.
+          const mark=tx>=-24 && tx<=width+24;
+          const link=bottom && config.links!=="none" &&
+            Math.max(px,tx)>=-24 && Math.min(px,tx)<=width+24;
+          if(!mark && !link)continue;
+          const ty=y(tx);
           const special=entry.important&&config.highlight;
           const diamond=special||axis.nodeStyle==="diamond";
           const fill=special?"#dc8c28":art?.node.fill||scheme.accentColor;
           const radius=art?Math.min(9,art.node.radius*.55):5;
-          nodes.push(<g key={entry.id} data-memory-anchor={entry.id}>
-            {bottom&&config.links!=="none"&&<line x1={px} y1={cardTop+height} x2={tx} y2={ty} stroke={fill}
+          nodes.push(<g key={markIndex++} data-memory-anchor={entry.id}>
+            {link&&<line x1={px} y1={cardTop+height} x2={tx} y2={ty} stroke={fill}
               strokeWidth="1.4" opacity=".78" strokeDasharray={config.links==="dashed"?"4 5":undefined}/>}
-            {(bottom||i!==g.start||style.clip==="none")&&<rect x={tx-radius} y={ty-radius} width={radius*2} height={radius*2}
+            {mark&&(bottom||i!==g.start||style.clip==="none")&&<rect x={tx-radius} y={ty-radius} width={radius*2} height={radius*2}
               transform={diamond?"rotate(45 "+tx+" "+ty+")":undefined} rx={diamond?1:radius}
               fill={axis.nodeStyle==="ring"?"white":fill} stroke={axis.nodeStyle==="ring"?fill:"#fff"} strokeWidth={2}/>}
           </g>);
@@ -133,6 +169,9 @@ export function MemoryLane({ row,lens,m,active,focus,top,config,scheme,onOpen,on
       {bottom&&<path d={"M"+(marker-6)+" "+(axisY-15)+"h12l-6 9Z"} fill="currentColor"/>}
     </svg>
     {pins.map(({g,item,px,py,cardTop,height,rim,angle})=>{
+      // Leave room for the shadow and press animation. Marks and connectors
+      // are clipped independently above, even if a stack's cover is offstage.
+      if(bottom && strict && (px < -w/2 - 48 || px > width+w/2+48)) return null;
       const media=content.showImages&&(!!box||height>79)&&(item.imageUrl||item.videoUrl);
       const clipScale=Math.max(.55,Math.min(1.1,w/190)*style.clipSize/100);
       const date=item.date||"未定日期";
@@ -148,8 +187,9 @@ export function MemoryLane({ row,lens,m,active,focus,top,config,scheme,onOpen,on
       const symbols=sample.length>0 && <span className="mw-glyphs" data-glyphs={sample.join("")} style={{fontSize:font}}>
         {sample.join("")}{extra>0&&<sup>+{extra}</sup>}
       </span>;
-      return <div key={item.id} data-memory-item={item.id} className="mw-anchor" style={{left:px,top:py}}>
-        <button className={"mw-card"+(media&&box&&height<138?" mw-photo-compact":"")+(!media?" mw-note":"")+(height<155||w<190?" mw-small":"")}
+      return <div key={item.id} data-memory-item={item.id} className="mw-anchor"
+        style={{left:px,top:py,transformOrigin:bottom?"0 "+(cardTop+height-py)+"px":"0 0"}}>
+        <button className={"mw-card"+(media&&box&&height<138?" mw-photo-compact":"")+(!media?" mw-note":"")+(glyphOnly&&!media?" mw-symbol":"")+(height<155||w<190?" mw-small":"")}
           aria-current={focus===g.start?"true":undefined}
           aria-label={glyphOnly ? item.title+(count>1?" · "+count+" 条":"") : undefined}
           title={date+" · "+item.title} onClick={()=>onOpen(g.start,g.end)}
@@ -158,7 +198,7 @@ export function MemoryLane({ row,lens,m,active,focus,top,config,scheme,onOpen,on
             boxShadow:paper.shadow==="none"?"none":undefined,borderWidth:paper.border==="strong"?2:paper.border==="none"?0:1,
             transform:"translateX(-50%) rotate("+angle+"deg)"}}>
           {media&&<span className="mw-media" style={{borderRadius:Math.min(image.radius,14)}}>
-            {item.imageUrl?<img src={item.imageUrl} draggable={false} alt="" style={{objectFit:image.fit==="contain"?"contain":"cover"}}/>
+            {item.imageUrl?<img src={item.imageUrl} decoding={bottom && strict ? "auto" : "async"} draggable={false} alt="" style={{objectFit:image.fit==="contain"?"contain":"cover"}}/>
             :<><video src={item.videoUrl} muted playsInline preload="metadata"/><Play size={21}/></>}
             {symbols}
           </span>}

@@ -61,6 +61,15 @@
 @media(max-width:470px){.rp-player header:has(.mp-open) h2{font-size:0}.rp-player header:has(.mp-open) h2 span{font-size:14px}.rp-player header .mp-open{gap:3px}}
 @media(max-width:370px){.rp-player header .mp-open svg{display:none}.rp-player header:has(.mp-open) h2 span{font-size:12px}}
 .mp-pick [data-pick-path]{display:block;white-space:normal;overflow-wrap:anywhere;color:var(--mint)}
+@media(max-width:540px){
+  .rp-player header:has([data-replay-events])>div{gap:2px}
+  .rp-player header:has([data-replay-events])>div button{padding-inline:6px;font-size:12px}
+  .rp-player header:has([data-replay-events]) .mp-open svg{display:none}
+  .rp-player header:has([data-replay-events]) h2 span{margin:0}
+}
+@media(max-height:540px){
+  [data-event-range]{max-height:none}
+}
 .mp-pick footer{width:100%;flex-wrap:wrap}
 @media(max-width:470px){
   .mp-pick footer{padding-bottom:max(8px,env(safe-area-inset-bottom));gap:2px;justify-content:space-between}
@@ -68,3 +77,8 @@
   .mp-pick footer .mp-go{min-width:82px}
 }
 .mp-omitted{text-align:center;font-size:12px;color:var(--rp-accent);padding:4px}
+
+@media(max-width:639px){
+  .rp-player header:has(.mp-open) nav {display:grid; grid-template-columns:repeat(5,minmax(0,1fr)) minmax(72px,1.9fr);gap:2px}
+  .rp-player header:has(.mp-open) nav :is(button,select) {width:100%;min-width:0;padding-inline:2px;justify-content:center;font-size:12px}
+}

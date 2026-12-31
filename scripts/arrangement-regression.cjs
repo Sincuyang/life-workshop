@@ -20,7 +20,17 @@ const db={
 };
 const store=new Map();
 global.localStorage={getItem:key=>store.get(key)??null,setItem:(key,raw)=>store.set(key,raw)};
-const model=load("projects",{"./arrangement":a,"../../db":{createId:id=>id,db}});
+const decisions=load("../../lib/eventDecisions",{
+  "../db":{db}, "../importantEvents":load("../../importantEvents"), "./eventPolicy":load("../../lib/eventPolicy"),
+});
+const notifications=[];
+const model=load("projects",{
+  "./arrangement":a,"../../db":{createId:id=>id,db},
+  "../../lib/eventDecisions":{...decisions,notifyEventChange:ids=>{
+    assert.equal(inTransaction,false,"notify only after commit");
+    notifications.push(ids);
+  }},
+});
 const p=model.project("项目",false,events);
 const rows=resolveRows(p.members,events);
 assert.equal(rows.length,2);
@@ -117,8 +127,12 @@ store.set(key,saved.raw);
     assert.equal(await move(),false);
   }
   assert.equal(updates.length,0);
+  assert.deepEqual(notifications,[]);
   current=linked;
   assert.equal(await move(),true);
+  assert.deepEqual(notifications,[[linked.id]]);
+  assert.equal(updates.length,1);
+  assert.equal(updates[0].date,"2024-03-06");
   assert.deepEqual(Object.keys(updates[0]).sort(),["date","updatedAt"]);
   console.log("PASS arrangement calendar, projection, anchor zoom, layouts, scoped metadata, stale and deleted references");
 })().catch(error=>{console.error(error);process.exitCode=1});

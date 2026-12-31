@@ -1,4 +1,4 @@
-// Real Edge/CDP validation of the memory-density workbench. Never touches the normal user profile.
+// Isolated Chromium/CDP validation of the memory-density workbench.
 // Run against a local Vite server with node --experimental-websocket. Allow isolated worktree ports.
 const { port: portNumber } = require("./run-verified-check.cjs").browserTarget(process.env.LW_TEST_PORT);
 const { spawn } = require("node:child_process");
@@ -38,6 +38,7 @@ async function main() {
     await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Shanghai" });
     const size = async (width, height) => {
       metrics={width,height,mobile:width<1000,deviceScaleFactor:1};
+      await send("Emulation.setTouchEmulationEnabled",{enabled:metrics.mobile,maxTouchPoints:5});
       await send("Emulation.setDeviceMetricsOverride",metrics);
       await sleep(280);
     };
@@ -73,6 +74,46 @@ async function main() {
     const before=await js("JSON.stringify(state().events)");
     await click("[data-enter-showcase]");
     const range='input[aria-label="展示缩放"]';
+    const position='[data-showcase-position] input';
+    const tools=async open=>{
+      // AppShell docks tools for every simulated touch viewport, including
+      // portrait tablets. Desktop controls remain directly on the canvas.
+      if(!metrics.mobile && metrics.width>=768)return;
+      await wait("!!one('[data-dock-toggle]')","phone navigation");
+      if(await js("one('[data-dock-toggle]').ariaExpanded!=='"+open+"'"))await click("[data-dock-toggle]");
+      await wait("!!one('[data-dock-panel]')?.getClientRects().length==="+open,"phone tools "+open);
+    };
+    const showControl=async selector=>{
+      await tools(true);
+      const target="one("+JSON.stringify(selector)+")";
+      await wait("!!"+target+"?.getClientRects().length",selector+" visible");
+      await js(target+".scrollIntoView({behavior:'instant',block:'nearest',inline:'nearest'})");
+      await check(`(()=>{
+        const el=${target},r=el.getBoundingClientRect();
+        return r.width>0&&r.height>0&&el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      })()`,selector+" reachable");
+    };
+    const toolClick=async selector=>{
+      await showControl(selector);
+      await click(selector);
+    };
+    async function slide(key) {
+      await showControl(position);
+      const p=await js(`(()=>{const el=one('[data-showcase-position] input'),r=el.getBoundingClientRect();
+        return {x:r.left+6,y:r.top+r.height/2,end:r.right-6,disabled:el.disabled}})()`);
+      assert.ok(!p.disabled && p.end>p.x+80,key+' reachable position control');
+      const touch=(type,x)=>send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:p.y}]:[]});
+      await touch('touchStart',p.x);
+      await sleep(90);
+      await check("+one('[data-showcase-position] input').value<500",key+" start");
+      const start=await js("one('.mw-date')?.textContent");
+      await touch('touchMove',(p.x+p.end)/2);
+      await touch('touchMove',p.end);
+      await touch('touchEnd');
+      await sleep(150);
+      await check("+one('[data-showcase-position] input').value>9500",key+" end");
+      if(start)assert.notEqual(await js("one('.mw-date').textContent"),start,key+" camera moved");
+    }
     const measure=()=>js(`(()=>{
       const lane=one('.mw-lane[data-active=true]'),rect=one('.mw-stage').getBoundingClientRect();
       const cards=[...lane.querySelectorAll('.mw-card')].map(c=>{
@@ -95,12 +136,16 @@ async function main() {
       for(const mode of ["single","wall","bottom"]){
         await setVal("[data-memory-layout-select]",mode,"change");
         await wait("!!one('.mw-card')","layout "+mode);
-        if(await js("one('.mw').dataset.rule!=='even'"))await click(".mw-segment button:last-child");
+        if(await js("one('.mw').dataset.rule!=='even'"))await toolClick(".mw-segment button:last-child");
         await wait("one('.mw').dataset.rule==='even'&&[...document.querySelectorAll('.mw-card img')].some(img=>img.naturalWidth>0)","real photos");
         const key=width+"-"+mode;
         const measurements=results[key]=[];
         for(const level of ["default",0,1000]){
-          if(level!=="default")await setVal(range,String(level));
+          if(level!=="default"){
+            await showControl(range);
+            await setVal(range,String(level));
+          }
+          await tools(false);
           await sleep(115);
           const m=await measure(); measurements.push(m);
           if(level!=="default")assert.equal(m.zoom,level,key+" slider");
@@ -113,24 +158,40 @@ async function main() {
         }
         const [normal,tight,large]=measurements;
         assert.ok(tight.card<=normal.card&&normal.card<=large.card&&tight.card<large.card,key+" visual scale");
+        await showControl(range);
         await setVal(range,String(normal.zoom));
-        await click(".mw-segment button:first-child");
+        if(width===390) {
+          await slide(key+' even');
+          assert.equal((await measure()).zoom,normal.zoom,key+" zoom retained");
+          await setVal(position,"5000");
+        }
+        await toolClick(".mw-segment button:first-child");
         await wait("one('.mw').dataset.rule==='strict'","strict");
-        await click(".mw-segment button:last-child");
+        if(width===390)await slide(key+' strict');
+        await toolClick(".mw-segment button:last-child");
+        await tools(false);
       }
     }
     // Locate a photo in the second year, then rotate from two visible rows to one.
     await size(390,844);
     await setVal("[data-memory-layout-select]","wall","change");
-    await click(".mw-date");
+    await toolClick(".mw-date");
     await wait("!!one('[role=dialog] input[type=date]')","date");
     await setVal("[role=dialog] input[type=date]","2025-04-01");
     await js("one('[role=dialog] input[type=date]').form.requestSubmit()");
     await wait("!!one('.mw-card[aria-current=true]')","second year focus");
     await size(844,390);
     await check("(()=>{const c=one('.mw-lane[data-active=true] [aria-current=true]'),s=one('.mw-stage').getBoundingClientRect();if(!c||!c.textContent.includes('山间日记 14'))return false;const r=c.getBoundingClientRect();return r.top>=s.top&&r.bottom<=s.bottom+1})()","located photo survives rotation");
-    await click('.mw-controls button[title="下一条"]');
+    await toolClick('.mw-controls button[title="下一条"]');
     await check("one('.mw-card[aria-current=true]')?.textContent.includes('山间日记 15')","step after locating first item");
+    await tools(false);
+    await size(390,844);
+    await setVal("[data-memory-layout-select]","free","change");
+    await wait("!!one('[data-free-showcase]')&&!!one('[data-dock-panel] .ar-zoom')","free canvas and docked controls");
+    await toolClick('.ar-zoom button[aria-label="放大"]');
+    await slide("free canvas");
+    await check("one('.ar-zoom button[aria-label=向后浏览]').disabled","canvas at end");
+    await tools(false);
     assert.equal(await js("JSON.stringify(state().events)"),before);
     assert.deepEqual(errors,[]);
     fs.writeFileSync(path.join(dir,"browser-result.json"),JSON.stringify({passed:true,results},null,2));

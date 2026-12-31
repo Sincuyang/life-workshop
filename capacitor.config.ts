@@ -8,6 +8,8 @@ const config: CapacitorConfig = {
     androidScheme: "https",
   },
   android: {
+    // Keep the WebView clear of system bars and cutouts under Android 15+ edge-to-edge.
+    adjustMarginsForEdgeToEdge: "auto",
     allowMixedContent: false,
     backgroundColor: "#f5f6f8",
   },

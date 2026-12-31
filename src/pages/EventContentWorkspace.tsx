@@ -1,6 +1,6 @@
 import { hiddenEvent } from "../lib/eventPolicy";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
@@ -40,6 +40,9 @@ const inputClass = "h-9 w-full rounded-lg border bg-background px-2.5 text-xs ou
 export function EventContentWorkspace() {
   const { eventId = "" } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const source = location.state?.fromJournal;
+  const journalLabel = source === "card" ? "返回卡片" : source === "calendar" ? "返回日历" : "";
   const [savingStructure,setSavingStructure]=useState(false);
   const {
     events, eventContentNodes, templateVersions, eventTemplates, contentLibraryItems, assets, assetRefs, assetUrls,
@@ -126,8 +129,18 @@ export function EventContentWorkspace() {
     });
   }
 
+  function goBack() {
+    if (journalLabel) {
+      if (window.history.state?.idx > 0) navigate(-1);
+      else navigate("/journal", {replace:true});
+      return;
+    }
+    if (event) selectEvent(event.id);
+    navigate("/timeline");
+  }
+
   if (!event) {
-    return <div className="grid h-full place-items-center text-center"><div><FolderTree className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><h2 className="text-sm font-semibold">找不到这个事件</h2><Button className="mt-4" variant="secondary" onClick={() => navigate("/timeline")}>返回时间线</Button></div></div>;
+    return <div className="grid h-full place-items-center text-center"><div><FolderTree className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><h2 className="text-sm font-semibold">找不到这个事件</h2><Button className="mt-4" variant="secondary" onClick={goBack}>{journalLabel || "返回时间线"}</Button></div></div>;
   }
 
   return (
@@ -143,11 +156,11 @@ export function EventContentWorkspace() {
               navigate("/materials?tab=templates&draft="+encodeURIComponent(id));
             }catch{setSavingStructure(false);window.alert("另存失败，请确认有内容模块后重试。")}
           }}>另存为模板</button>
-          <button type="button" onClick={() => { selectEvent(event.id); navigate("/timeline"); }} className="mb-2 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-3 w-3" />返回事件画布</button>
+          <button type="button" data-content-return onClick={goBack} className="mb-2 min-h-11 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-3 w-3" />{journalLabel || "返回事件画布"}</button>
           <h2 className="truncate text-sm font-semibold">{event.title}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{template ? `${template.name} · v${version?.version}` : "自由事件 · 未使用模板"} · {nodes.length} 个内容节点</p>
         </div>
-        <div className="border-b p-2.5"><div className="flex gap-1.5"><select aria-label="新增根模块类型" value={rootKind} onChange={(change) => setRootKind(change.target.value as TemplateNodeKind)} className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs outline-none">{nodeKinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select><Button size="sm" variant="secondary" className="h-8 px-2 text-xs" onClick={() => void addEventNode(event.id, null, rootKind).then((node) => { if (node) setSelectedNodeId(node.id); })}><Plus className="h-3 w-3" />根模块</Button></div></div>
+        <div className="border-b p-2.5"><div className="flex gap-1.5"><select aria-label="新增根模块类型" value={rootKind} onChange={(change) => setRootKind(change.target.value as TemplateNodeKind)} className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs outline-none">{nodeKinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select><Button data-add-root size="sm" variant="secondary" className="h-8 px-2 text-xs" onClick={() => void addEventNode(event.id, null, rootKind).then((node) => { if (node) setSelectedNodeId(node.id); })}><Plus className="h-3 w-3" />根模块</Button></div></div>
         <div className="scrollbar-thin min-h-0 flex-1 overflow-auto py-1" data-event-content-tree>{nodes.length ? renderTree(null) : <div className="p-5 text-center"><p className="text-xs text-muted-foreground">这个事件还没有结构化内容。</p><p className="mt-1 text-xs leading-4 text-muted-foreground">添加根模块，或从已发布模板创建新事件。</p></div>}</div>
         <div className="border-t p-3 text-xs leading-4 text-muted-foreground">拖动节点可在同一层级排序。模板内容已经复制到本次事件，这里的修改不会回写模板。</div>
       </aside>
@@ -173,11 +186,12 @@ export function EventContentWorkspace() {
             {selected.kind === "link" && <div className="grid max-w-xl gap-3"><label className="grid gap-1.5 text-xs font-medium">链接标题<input key={`${selected.id}-link-label`} defaultValue={String(selected.values.label ?? "")} onBlur={(change) => void setEventNodeValue(selected.id, "label", change.target.value.trim())} placeholder="链接显示的标题" className={inputClass} /></label><label className="grid gap-1.5 text-xs font-medium">网址<input data-node-primary-value type="url" key={`${selected.id}-link-url`} defaultValue={String(selected.values.value ?? "")} onBlur={(change) => void setEventNodeValue(selected.id, "value", change.target.value.trim())} placeholder="https://…" className={inputClass} /></label>{String(selected.values.value ?? "").startsWith("http") && <a href={String(selected.values.value)} target="_blank" rel="noreferrer" className="text-xs font-medium text-primary hover:underline">打开链接 ↗</a>}</div>}
             {selected.kind === "choice" && <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-3 py-2.5 text-xs"><label className="flex items-center gap-1.5"><input type="checkbox" checked={Boolean(selected.config.multiple)} onChange={(change) => void updateEventNode(selected.id, { config: { ...selected.config, multiple: change.target.checked } })} />允许多选</label><label className="flex items-center gap-1.5"><input type="checkbox" checked={Boolean(selected.config.allowCustom)} onChange={(change) => void updateEventNode(selected.id, { config: { ...selected.config, allowCustom: change.target.checked } })} />允许临时新增</label><span className="ml-auto text-xs text-muted-foreground">已选 {selected.selections.length} 项</span></div>
-              {selected.selections.length > 0 ? <div className="space-y-3">{selected.selections.map((selection) => <SelectionEditor key={selection.id} selection={selection} item={contentLibraryItems.find((item) => item.id === selection.libraryItemId)} onValue={(fieldId, value) => void setEventSelectionValue(selected.id, selection.id, fieldId, value)} onDelete={() => void deleteEventSelection(selected.id, selection.id)} />)}</div> : <div className="rounded-xl border border-dashed bg-card px-4 py-8 text-center"><ListChecks className="mx-auto mb-2 h-6 w-6 text-muted-foreground" /><p className="text-xs text-muted-foreground">还没有选择内容。可以从内容库添加已有选项。</p></div>}
+              {selected.selections.length > 0 ? <div className="space-y-3">{selected.selections.map((selection) => <SelectionEditor key={selection.id} selection={selection} item={contentLibraryItems.find((item) => item.id === selection.libraryItemId)} onValue={(fieldId, value) => void setEventSelectionValue(selected.id, selection.id, fieldId, value)} onDelete={() => void deleteEventSelection(selected.id, selection.id)} />)}</div> : <div className="rounded-xl border border-dashed bg-card px-4 py-8 text-center"><ListChecks className="mx-auto mb-2 h-6 w-6 text-muted-foreground" /><p className="text-xs text-muted-foreground">还没有选择内容。可从人生素材箱添加已有选项。</p></div>}
               <div className="grid min-w-0 gap-3 rounded-xl border bg-card p-3">
+                <p data-option-source className="text-sm font-medium">人生素材箱 · 内容库</p>
                 <MaterialPicker key={selected.id} groupId={groupId} selectedIds={selectedIds} onPick={item => void pick(item.id)} />
                 <div className="flex min-w-0 gap-1.5">
-                  <select data-add-selection aria-label="从内容库选择一个选项" value={selectionId}
+                  <select data-add-selection aria-label="从人生素材箱的内容库选择一个选项" value={selectionId}
                     onChange={change => setOptionToAdd(change.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-2 text-xs">
                     <option value="">从内容库选择一个选项</option>
                     {eligible.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -216,7 +230,7 @@ function SelectionEditor({
 }) {
   const fields: ContentFieldDefinition[] = item?.fields ?? [];
   return <div className="rounded-xl border bg-card p-3" data-selection-id={selection.id}>
-    <div className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-primary" /><strong className="min-w-0 flex-1 truncate text-xs font-medium">{selection.label}</strong>{item ? <span className="text-xs text-muted-foreground">内容库 · {item.name}{item.archived ? "（已停用）" : ""}</span> : <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground">{selection.libraryItemId ? "原选项已失效" : "仅本事件"}</span>}<button title="移除此选项" onClick={onDelete} className="grid h-7 w-7 place-items-center rounded text-destructive hover:bg-destructive/10"><X className="h-3.5 w-3.5" /></button></div>
+    <div className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-primary" /><strong className="min-w-0 flex-1 truncate text-xs font-medium">{selection.label}</strong>{item ? <span className="text-xs text-muted-foreground">人生素材箱 · 内容库 · {item.name}{item.archived ? "（已停用）" : ""}</span> : <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground">{selection.libraryItemId ? "原选项已失效" : "仅本事件"}</span>}<button title="移除此选项" onClick={onDelete} className="grid h-7 w-7 place-items-center rounded text-destructive hover:bg-destructive/10"><X className="h-3.5 w-3.5" /></button></div>
     {fields.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2.5">{fields.map((field) => <label key={field.id} className="grid gap-1 text-xs text-muted-foreground"><span>{field.label}{selection.overrides[field.id] !== undefined && <em className="ml-1 not-italic text-primary">已个性化</em>}</span><FieldControl field={field} value={selection.overrides[field.id] ?? item?.values[field.id]} onCommit={(value) => onValue(field.id, value)} compact /></label>)}</div>}
   </div>;
 }

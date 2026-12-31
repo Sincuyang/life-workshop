@@ -63,3 +63,33 @@ for(const [width,height] of [[320,205],[390,555],[844,174],[820,815],[1366,545],
   }
 }
 console.log("PASS",count,"even layouts: readable bounds, gutter, staggered anchors, strict isolation, zoom focus");
+
+// Oracle advances one date at a time. Optimized packing must preserve absolute
+// lane parity, every duplicate date and the exact spacing boundary.
+function sequential(items,lanes,distance){
+  const ends=Array(lanes).fill(-Infinity), stacks=[];
+  for (const [i,{u}] of items.entries()){
+    let lane=-1;
+    for(let j=0;j<lanes;j++){
+      const n=(i+j)%lanes;
+      if(u-ends[n]>=distance){lane=n;break;}
+    }
+    if(lane<0 || items[i-1]?.u===u) stacks.at(-1).end=i;
+    else {
+      ends[lane]=u;
+      stacks.push({start:i,end:i,lane,u});
+    }
+  }
+  return stacks;
+}
+const dense=Array.from({length:10000},(_,i)=>({u:i<3000?1:Math.floor(i/4)+(i%4===3?.125:0)}));
+for(const lanes of [1,2,3]){
+  for(const distance of [0,.125,1,1.125,44,3000])
+    assert.deepEqual(p.pack(dense,true,lanes,distance),sequential(dense,lanes,distance));
+  const all=p.pack(dense,false,lanes,1);
+  for(const center of [0,1.25,4999.875,9999]) for(const zoom of [.5,90,212.5]){
+    const lens={center,zoom};
+    assert.deepEqual(p.visibleEven(dense.length,lanes,lens,390,230),p.visibleStacks(all,lens,390,230));
+  }
+}
+console.log("PASS 10000 entries: strict / even packing and viewport equivalence");

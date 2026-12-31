@@ -20,6 +20,17 @@ export function dateToAxisX(value: string) {
   return timeToAxisX(bounded);
 }
 
+/** Preserve the pixel offset from the real date and axis at a new zoom. */
+export function projectFixedCard(event: TimelineEvent, from: number, to: number): TimelineEvent {
+  if (from === to) return event;
+  const dateX = dateToAxisX(event.date);
+  return {
+    ...event,
+    x: dateX + (event.x - dateX) * from / to,
+    y: AXIS.y + (event.y - AXIS.y) * from / to,
+  };
+}
+
 export function axisXToDate(x: number) {
   const result = new Date(axisXToTime(x));
   return `${result.getFullYear()}-${String(result.getMonth() + 1).padStart(2, "0")}-${String(result.getDate()).padStart(2, "0")}`;
